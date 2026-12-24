@@ -16,8 +16,9 @@ COLOURS = 'rust', 'maroon', 'black', 'white', 'cream', 'orange', 'pale', 'ring',
 SHADES_SKIN = [(48, 34, 31), (40, 30, 29), (26, 22, 23), (234, 229, 225), (206, 182, 162), (78, 52, 42), (100, 72, 58), (50, 34, 31), (40, 28, 27), (110, 80, 64), (120, 110, 106), (52, 45, 43), (88, 58, 42), (58, 34, 26), (196, 176, 164)]
 # Degrees the hair turns from straight back towards the belly, by the place along the trunk (x). Measured on photograph cq16.
 TURN = (0, 8, 14, 21, 34, 44), (8, 20, 39, 46, 50, 46)
-M_REAR = np.array([(9.93, -8.40), (9.32, -8.76), (8.76, -9.27), (8.37, -9.97), (8.13, -10.8), (8.0, -11.8)])      # rear edge of the white of the chin in the open mouth, side view (x, z)
-UNDER_REAR = (1.0, 1.42, 1.78, 2.12), (8.0, 8.1, 8.8, 9.45)       # the same edge from straight below (distance from the middle, x): it runs inwards to the end of the V
+# White hairs lie backwards over the black: their roots end this far (cm) in front of the drawn edge.
+LAP = .35
+M_REAR = np.array([(10.0, -8.40), (9.84, -8.85), (9.52, -9.35), (9.22, -9.95), (9.06, -10.6), (9.0, -11.8)])      # rear edge of the roots of the white of the chin in the open mouth, side view (x, z): the expression sheet, moved forward by the lap
 soft = lambda x, width: 1/(1+np.exp(-np.clip(x/width, -30, 30)))
 
 
@@ -182,6 +183,7 @@ class Map:
         # The white of cheek and brow: longer, coarser hairs in locks, each with its own point over the red.
         coarse = self.colour[:, COLOURS.index('strand')]
         self.length, self.depth = self.length*(1+.22*coarse*soft(y-3.4, .3)), self.depth*(1+.12*coarse)
+        self.length, self.depth = self.length*(1-.3*self.flat)+.48*self.hang, self.depth*(1-.6*self.flat)+.46*self.hang
         self.gather, self.uneven, self.fine = self.gather+.18*coarse, self.uneven+.5*coarse, self.fine-.35*coarse
         self.fine = self.fine+.2*w['head']*self.colour[:, COLOURS.index('white')]
         self.way = self.way*np.c_[s*0+1, s, s*0+1]                      # back to the side it belongs to
@@ -416,12 +418,12 @@ class Map:
         o = np.argsort(t[:, 1])
         v = r[:, 0]-np.interp(r[:, 1], t[o, 1], t[o, 0])
         below = soft(-7.9-r[:, 2], .15)
-        V = np.vstack([D.UNDERCHIN[:, ::-1]-[0, A.HEAD[0]], [(2.1, 9.1), (2.5, 8.2), (3.2, 7.8)]])          # how far back the white of the chin runs, by the distance from the middle: the V of the view from below
+        V = np.vstack([D.UNDERCHIN[:, ::-1]-[0, A.HEAD[0]-LAP], [(2.4, 9.8), (3.2, 9.6)]])          # how far back the white of the chin runs, by the distance from the middle: the V of the view from below
         chin = soft(r[:, 0]-np.interp(r[:, 1], *V.T), .15)*soft(lipz-r[:, 2]+.05, .08)*soft(3.3-r[:, 1], .2)
-        # Beside the lip it begins in the corner of the mouth, and its rear edge slants down and back: the expression sheet, mouth shut and open. Under the jaw both sides end level with it.
+        # Beside the lip it begins in the corner of the mouth, and its rear edge runs down from there close behind the lip: the expression sheet, mouth shut and open.
         j_ = np.flatnonzero((r[:, 0] > 7) & (r[:, 1] > .9) & (np.abs(up) < 8) & (up < .3))
         far_ = M.follow(r[j_], M.FULL)
-        side_ = np.zeros(len(p)); side_[j_] = soft(far_[:, 0]-np.maximum(np.interp(-far_[:, 2], -M_REAR[:, 1], M_REAR[:, 0]), 8.6), .10)*soft(-up[j_]+.02, .06)*soft(-7.7-r[j_, 2], .15)
+        side_ = np.zeros(len(p)); side_[j_] = soft(far_[:, 0]-np.interp(-far_[:, 2], -M_REAR[:, 1], M_REAR[:, 0]), .10)*soft(-up[j_]+.02, .06)*soft(-7.7-r[j_, 2], .15)*soft(r[j_, 0]-np.interp(r[j_, 1], *V.T), .15)
         beside = soft(r[:, 1]-1.55, .12)*(np.abs(up) < 8)
         chin = chin*(1-beside)+side_*beside
         edge = np.exp(-((r[:, 0]-np.interp(r[:, 1], *V.T)+.25)/.22)**2)*below*soft(3.-r[:, 1], .2)*(1-chin)
@@ -458,6 +460,8 @@ class Map:
         white = np.maximum(white, .95*strip)
         above_nose = .50*np.exp(-(self.pad/.24)**2)*soft(r[:, 2]+6.3, .12)*np.exp(-(r[:, 1]/.75)**4)       # short dark hair runs up from the nose into the white
         white = white*(1-above_nose)
+        # The white at the sides of the chin hangs lower than the black between them.
+        self.hang, self.flat = chin*soft(-8.5-r[:, 2], .15)*soft(r[:, 0]-11.7, .5)*soft(2.5-r[:, 1], .3), (1-chin)*below*soft(1.5-r[:, 1], .3)*soft(r[:, 0]-10.2, .8)
         coarse = white*soft(np.maximum(cheek, brow)-np.maximum.reduce([muzzle, chin, strip]), .08)
         rest = 1-white
         black = rest*np.maximum.reduce([throat, .75*socket, ear*.97, np.minimum(2.*lip, .90)*(lip > .04), .45*above_nose])

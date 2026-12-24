@@ -11,7 +11,8 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 import animal
 import fur
-from coat import M_REAR as REAR, UNDER_REAR
+import coat
+from coat import LAP
 import mesh
 import rig
 from shape import M, back, chain, own
@@ -19,6 +20,8 @@ from shape import M, back, chain, own
 LICK = np.array([(10.6, 0, -7.9), (11.6, 0, -8.25), (12.6, 0, -8.68), (13.4, 0, -8.92), (14.1, 0, -8.98), (14.7, 0, -8.74), (15.08, 0, -8.25), (15.27, 0, -7.7), (15.28, 0, -7.15), (15.12, 0, -6.7)])       # middle of the tongue that licks the nose, in the head
 OPEN = .6                                               # degrees: below this the lips are shut
 EXT = 4                                                 # the skins beside the lips run on by so many columns behind each corner, under the fur of the cheek
+# Where the white below the open lip ends, seen from the jaw: x by the distance from the middle. The skin of the chin slips so that the edge of its white comes to lie on this line (rig.SLIP).
+OPEN_EDGE = coat.D.UNDERCHIN_OPEN[:, 1], coat.D.UNDERCHIN_OPEN[:, 0]-coat.A.HEAD[0]
 CUTS = np.array([3., 5, 7, 10, 14, 19, 26])              # degrees of the mouth at which the hair above the upper lip is measured
 LAG, LOOSE = .055, .9                                   # when the skin changes its speed, the tips of the hair go on as before by this share, seen over so many seconds
 
@@ -186,15 +189,6 @@ class Actor:
             self._rest = both(line), both(low)
         return self._rest
 
-    def beside(self):
-        """Share of white in the fur of the chin where the drawn skin of the lower lip ends, for each of its columns."""
-        c = self.pale()
-        stay = np.unique(self.s.q[self.lips()])
-        stay = stay[(self.coat.up[stay] < 0) & (self.rig.h[stay, 0] > 6.5)]
-        g, i = cKDTree(self.rig.h[stay]).query(self.rest()[1], k=24)
-        k = gaussian_filter1d(c[stay[i]].mean(1), 2, mode='nearest')
-        return np.r_[[k[0]]*EXT, k, [k[-1]]*EXT]
-
     @staticmethod
     def edges(angle):
         """The drawn lines of the upper and the lower lip, which meet in one corner."""
@@ -308,9 +302,10 @@ class Actor:
         in_ = M.step((d-bare)/.45)                      # 0 at the bare edge of the lip
         dark |= rng.random(n) < .6*(1-M.step((d-bare)/.09))         # a few short dark hairs beside it
         # Where the fur of the chin already covers it no dark hair comes out through the white.
-        keep = (white | dark | (near_ < .3)) & ~(dark & (rng.random(n) < .12)) & (d > bare+rng.uniform(-.03, .03, n))
+        middle = ~white & ~dark & (y < 1.)                # the point of the V: near-black fur closes the skin up to the chin
+        keep = (white | dark | middle | (near_ < .3)) & ~(dark & (rng.random(n) < .12)) & (d > bare+rng.uniform(-.03, .03, n))
         long = np.where(dark, rng.uniform(.15, .27, n), rng.uniform(.34, .58, n)*(.55+.45*in_))
-        long = np.where(white | dark, long, rng.uniform(.6, 1.1, n))
+        long = np.where(white | dark, long, np.where(middle, rng.uniform(.5, .85, n), rng.uniform(.6, 1.1, n)))
         t = np.linspace(0, 1, 9)
         shade = rng.random(n)
         tone = np.zeros((n, 9, 3))
@@ -318,8 +313,8 @@ class Actor:
         W, K, T = pick((226, 214, 202), (248, 245, 240), (254, 254, 253)), pick((24, 20, 20), (34, 28, 28), (54, 46, 44)), pick((50, 22, 14), (112, 46, 23), (140, 62, 33))
         for m, c_ in ((white & ~dark, W), (dark, K), (~white & ~dark, T)):
             tone[m] = np.stack([np.interp(t, (0, .35, 1), c_[:, k]) for k in range(3)], 1)[None]
-        low = (~white & ~dark)*M.step((d-.35)/.6)       # towards the throat the red darkens to black
-        tone += (pick((14, 11, 12), (9, 8, 9), (26, 18, 15))[[0]*3+[1]*4+[2]*2][None]-tone)*(.92*low)[:, None, None]
+        low = (~white & ~dark)*np.maximum(M.step((d-.2)/.5), M.step((1.3-y)/.3))       # towards the throat the red darkens to black
+        tone += (pick((14, 11, 12), (9, 8, 9), (26, 18, 15))[[0]*3+[1]*4+[2]*2][None]-tone)*(np.where(middle, 1, .92)*low)[:, None, None]
         tone *= (.80+.24*shade)[:, None, None]
         radius = np.where(dark, .0030, .0036)[:, None]*(1-.85*t[None]**1.7)*rng.uniform(.8, 1.2, (n, 1))
         self._grown = [a[keep] for a in (u, w, long, rng.normal(0, .16, n), np.where(dark, rng.uniform(.10, .30, n), rng.uniform(.30, .75, n))*(.15+.85*in_)*np.where((w < EXT) | (w > C-1-EXT), .3, 1), rng.normal(0, .10, n), dark)]
@@ -372,11 +367,10 @@ class Actor:
         return self.coat.colour[:, [COLOURS.index(k) for k in ('white', 'cream', 'strand', 'smoke', 'grey')]].sum(1)
 
     def chin_white(self, g, u, w, p):
-        """Share of white in the fur of the skin below the lower lip, at the share `u` of the way to the chin, column `w`: up to the slanting line below the corner, and towards the chin like the fur there."""
-        next_ = np.interp(w, np.arange(g.shape[1]), gaussian_filter1d(M.step((self.beside()-.25)/.4), 2, mode='nearest'))
-        far_ = M.step((u-.10)/.70)
-        back_ = np.minimum(np.interp(-p[..., 2], -REAR[:, 1], REAR[:, 0]), np.interp(np.abs(p[..., 1]), *UNDER_REAR))
-        return np.maximum(M.step((p[..., 0]-back_+.12)/.30), next_*far_)
+        """Share of white in the fur of the skin below the lower lip, at the share `u` of the way to the chin, column `w`: a band along the lip as wide as with the mouth shut, and towards the chin like the fur there."""
+        q = M.turn(p.reshape(-1, 3), -M.FULL).reshape(p.shape)          # seen from the jaw
+        behind = (w < EXT-.5) | (w > g.shape[1]-EXT-.5)
+        return M.step((q[..., 0]-np.interp(np.abs(q[..., 1]), *OPEN_EDGE)-LAP+.12)/.24)*~behind
 
     def bare_rim(self):
         """How wide the lower lip is bare outside its dark roll, for each column of the skin below it: photographs of open mouths show a dark edge without fur, narrower at the corners."""

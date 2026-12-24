@@ -48,11 +48,21 @@ def follow(p, angle, below=True):
     shut = 1-np.maximum(t, 1e-6)**(PART[0]*np.clip(1-k, 0, 1)**PART[1])
     q[:, 1] *= 1-.10*k*np.exp(-((t-.45)/.28)**2)*(1-step(-up/1.2))                 # and the sides of the lip run in towards the front
     q += M.turn(np.array([[.32, 0, -.10]]), angle, np.zeros(3))*(k*step((x-12.)/1.)*step((-up-.12)/.5))[:, None]          # the front of the chin stays blunt
+    # The skin under the chin is loose and goes along with the lip: the band of white below it keeps its shape and runs out to the corners, as in the shut mouth.
+    y = np.abs(p[:, 1])
+    under = step((-up-.10)/.3)*k
+    on = np.interp(x, *SLIP[:2])*np.interp(y, (0, .5, 1.), (.5, .8, 1))
+    lift = np.interp(x+on, *SLIP[3:])-np.interp(x, *SLIP[3:])
+    q += M.turn(np.c_[on, 0*on, lift], angle, np.zeros(3))*under[:, None]
+    q[:, 1] += np.sign(p[:, 1])*under*np.interp(x, SLIP[0], SLIP[2])*np.interp(y/np.interp(x, *EDGE), (0, 1, 1.7), (0, 1, .1))
     shut = shut*(1-step(-up/1.3))*step((x-M.CORNER[0]+.5)/.5)
     edge = p-np.c_[0*up, 0*up, up]
     return q+(M.follow(edge, angle, False)+np.c_[0*up, 0*up, up]-q)*shut[:, None]
 
 
+# How far (cm) that skin slips over the jaw in the wide open mouth, by the place x along the shut jaw: forwards, and outwards at the edge of the white; and the under side of the jaw (x, z) it slips on.
+SLIP = (4, 7, 9, 10, 10.5, 11, 11.5, 12, 12.5, 13.1), (0, .6, .95, 1., .9, .75, .55, .4, .2, 0), (0, .3, .55, .55, .37, .24, .17, .14, .14, 0), M.A.JAW[:, 0], M.A.JAW[:, 2]
+EDGE = (10, 10.5, 11, 11.5, 12, 12.5, 12.92, 13.1), (1.9, 1.72, 1.48, 1.22, .92, .58, .3, .3)
 PART = 1.3, .8                                          # in a mouth that just opens the gap grows from the corner to the front with this power of the way, and how fast that ends
 
 

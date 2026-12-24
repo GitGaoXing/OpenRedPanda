@@ -803,8 +803,11 @@ def gaussian(v, k=2):
 
 
 # From below, between the white of the two sides of the chin: how far forward the near-black fur of the throat reaches (x), by the distance from the middle.
-# A V whose point lies 1.2 cm behind the front of the lower lip. The coat of the model reads the same line.
-UNDERCHIN = np.array([(52.62, 0), (52.5, .22), (52.2, .56), (51.8, .9), (51.3, 1.24), (50.8, 1.5), (50.0, 1.75)])
+# The white is a band along the lower lip, about 1.1 cm wide: the point of the V lies 0.75 cm behind the front of the lip. The coat of the model reads the same line.
+UNDERCHIN = np.array([(53.08, 0), (52.92, .25), (52.5, .58), (52.0, .92), (51.5, 1.22), (51.0, 1.48), (50.5, 1.72), (50.0, 1.9)])
+# The same edge with the mouth wide open, in the frame of the jaw (it turns with it): the skin of the chin goes along with the lip, so the white stays one band
+# from corner to corner with the black point in the middle, just as in the shut mouth.
+UNDERCHIN_OPEN = np.array([(53.2, 0), (53.08, .2), (52.85, .4), (52.6, .6), (52.38, .8), (52.18, .95), (51.9, 1.1), (51.58, 1.3), (51.25, 1.55), (50.95, 1.9), (50.8, 2.4)])
 # Edge of the black throat on the underside of the head, left half: behind the chin, inside the cheeks. From frames of the animal on its back and with its head raised.
 THROAT = [(51.05, 0), (51.0, 1.3), (50.6, 2.1), (49.6, 3.0), (48.4, 4.0), (47.2, 4.9), (46.0, 5.55), (44.9, 6.1), (43.6, 6.6), (41, 6.9)]
 
@@ -830,11 +833,11 @@ def jaw(s, big=False):
         j = j.union(Polygon([(x[0]+.1, k*y[0]), (x[0]-.95, k*(y[0]+.02)), (x[0]-.55, k*(y[0]-.45)), (x[0]+.1, k*1.2)]).buffer(.05))
     s.fill(j, WHITE)
     for i in range(70 if big else 22):          # the white fur points backwards and laps over the black throat
-        a = np.array([s.rng.uniform(50.95, 51.3), s.rng.choice([-1, 1])*s.rng.uniform(1.35, 2.2)])
+        a = np.array([s.rng.uniform(50.95, 51.3), s.rng.choice([-1, 1])*s.rng.uniform(1.9, 2.3)])
         L = s.rng.uniform(.35, .8)
         s.line(curve([a, a+[-L*.5, .02*np.sign(a[1])], a+[-L, .06*np.sign(a[1])]], 6), WHITE, w*s.rng.uniform(.9, 1.6))
     side = curve(UNDERCHIN[::-1], 50)
-    g = Polygon(np.r_[[(48, 1.9)], side, (side*[1, -1])[::-1], [(48, -1.9)]]).buffer(0)
+    g = Polygon(np.r_[[(48, 1.95)], side, (side*[1, -1])[::-1], [(48, -1.95)]]).buffer(0)
     s.fill(g.intersection(box(49.8, -5, 60, 5)), BLACK)
     q = curve(np.array(THROAT), 60)
     back = Polygon(np.r_[q, (q*[1, -1])[::-1]]).buffer(.05)          # there the throat is black from side to side

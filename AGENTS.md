@@ -31,8 +31,8 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 Done: the drawings, the body, the coat, the rig, the four motions, the Blender export and the live page.
 
-The drawings and the model agree, including the V of white under the chin with the mouth shut and open, and the thickness of the tail.
-The owner has not yet reviewed the chin and the tail in their present form.
+The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
+The owner approved the chin with the mouth shut. The chin of the open mouth and the tail wait for the owner's review.
 
 Next steps:
 
@@ -68,13 +68,16 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 25 % thicker, and a round belly that
   makes the trunk about 15 % deeper than in the photographs. The dense fur of the tail fills the drawn outline, loose tips
   stand out beyond it.
-- The V under the chin is one line, `UNDERCHIN` in `docs/turnaround/sheet.py`, read by the sheets and by `adult/coat.py`.
+- The rear edge of the white under the chin is drawn once for the shut mouth (`UNDERCHIN`) and once for the open one (`UNDERCHIN_OPEN`, in the
+  frame of the jaw), both in `docs/turnaround/sheet.py` and read by the sheets and the model. `SLIP` in `adult/rig.py` moves the loose skin
+  of the chin with the lip, so that the first line comes to lie on the second. After a change compare both states enlarged, at one scale.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. It turns outwards and is never laid back. Seen from the front it is a
   butterfly with a smooth waist; its hairs run across the lock, outwards and slightly down.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
-- Chin white in front; from below a white V with near-black fur between its sides.
+- Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point
+  behind its middle. The pattern is the same with the mouth shut and open; the white never runs back in separate points.
 - Open mouth: lower lip round from the front, no white behind the corner of the mouth, dark middle of the lower lip.
 
 ## Checking a change
