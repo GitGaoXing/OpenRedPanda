@@ -1,22 +1,72 @@
 # Working on the red panda
 
-Goal: a photorealistic and cute adult Chinese red panda with skeletal animation.
-Setup and commands: `README.md`. Evidence for every measurement: `docs/turnaround/README.md`.
+This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and four motions
+(standing, walking, yawning, standing up in threat). Goal: photorealistic and cute, with natural movement.
 
-## Source of truth
+Data flows one way: size table and face lines (`docs/turnaround/`) -> drawings, and -> body -> coat -> fur and rig -> motion ->
+stills, Blender file, live web page (`adult/`).
 
-- Shape comes from the size table `docs/turnaround/panda.py` and the face lines `docs/turnaround/lines.json`. Change the
-  table, never one view or the mesh alone, then redraw the sheets and rebuild the model.
-- Head tables and lines are stored unscaled; `grown()` puts a point of the head on the animal, `shrunk()` takes it back.
-- Lines marked `trial` are being tried out: lower belly, flatter back, black fur under the raised elbow. They become part
-  of the table once the owner confirms them; until then the sheets still show the earlier shape.
-- Get the bare mesh right first, then fur and colour.
+## Set up a new machine
+
+Needs [uv](https://docs.astral.sh/uv/), Python 3.11 (uv fetches it) and, for rendering, a GPU and 10-20 GB of free memory.
+Everything was developed and run on an Apple silicon Mac; other systems are untested.
+
+```sh
+cd adult
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r ../requirements.txt
+.venv/bin/python -W ignore film.py still out/three.png stand three 12 16    # check: about a minute, writes a small picture
+```
+
+Look at `adult/out/three.png`: a furred red panda standing, seen from the front left. If it is there, the setup works.
+`adult/out/` holds results and caches; it is not in git and is rebuilt on demand.
+
+## Read before changing anything
+
+1. `README.md`: commands for stills, the Blender file, the live page and the drawings.
+2. `adult/README.md` (Chinese): what each file does, poses and views, known approximations.
+3. `docs/turnaround/README.md` (Chinese): where every measurement comes from, and at the end how certain it is.
+
+## Where the work stands
+
+Done: the drawings, the body, the coat, the rig, the four motions, the Blender export and the live page.
+
+Waiting for the owner's decision:
+
+- Trial values: deeper belly and flatter back (`trial` in `docs/turnaround/panda.py`), longer hair under the belly and on the
+  upper arm (`Trial` in `adult/coat.py`), black fur from below the raised elbow to the chest. The committed sheets still show the
+  shape without them.
+- The look of the ears and the face.
+- Whether the inner ends of the white brows should sit higher at rest; the resting face looks a little stern.
+
+Next steps:
+
+1. Show the model on the live page and collect the owner's verdict on the points above.
+2. Make confirmed trial values permanent: remove the `trial` marks, redraw the sheets they affect (at least body, structure,
+   head and threat) and correct `docs/turnaround/README.md`.
+3. Render new high-quality stills once the look is settled.
+4. Later: other ages, and a low-polygon version for games. Neither has been started here.
+
+Keep this section true: update it in the same commit as the work it describes.
+
+## How to make a change
+
+1. Find where the cause lives. Shape and proportions: `docs/turnaround/panda.py` or `lines.json`. Hair length, direction and
+   colour: `adult/coat.py`. Movement: `adult/motion.py` and `adult/rig.py`. Never patch the mesh or a single view.
+2. For a change of appearance, first write down what the reference shows, feature by feature and from several views.
+3. Get the bare body right first, then fur and colour.
+4. Check a small still, then the live page; then judge the result as described under "Checking a change".
+
+Head tables and face lines are stored unscaled: `grown()` puts a point of the head on the animal, `shrunk()` takes it back.
 
 ## References
 
-- One animal rules shape, markings and colours: Beiguo (贝果), adult, winter coat of November and December 2026.
-- Label every other reference cub, juvenile or adult, and never mix their proportions.
-- Photographs and video frames stay out of this repository. Only traced lines, measurements and links go in.
+- One animal rules shape, markings and colours: Beiguo (贝果), adult, winter coat of November and December 2026. The videos are
+  cited by their Bilibili number (BV...) and time in `docs/turnaround/README.md`.
+- Label every other reference cub, juvenile or adult, and never mix their proportions. Use the Chinese red panda, not the
+  Himalayan one (*Ailurus fulgens*).
+- Photographs and video frames stay out of this repository, because they are private or may not be re-uploaded. Only traced
+  lines, measurements and links go in. If one is needed and cannot be found from its link, ask the owner.
 - Before measuring against a traced line, check on the enlarged photo which surface it follows. Check every mark of the
   face in a front and a side photo, and account for how far the ears are turned.
 
@@ -34,6 +84,7 @@ Setup and commands: `README.md`. Evidence for every measurement: `docs/turnaroun
 ## Checking a change
 
 - Judge likeness strictly and feature by feature, from the front, side, three-quarter, back and top.
+- After a change of the head, run `agree_head.py` in `docs/turnaround/`: surface and drawings agree within about 2 mm.
 - Look at motion on the live page. Render stills only once the look is settled; do not render long clips.
 - One render at a time, and no code edits while a clip is rendering. `film.py clip` skips frames that exist: delete a
   clip's old frames after a change.
