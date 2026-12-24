@@ -275,7 +275,7 @@ class Rig:
         e, f = mesh.even(*self.CELLS)
         self.even = e, mesh.normals(e, f)[0], averages(f, len(e))
         self.from_even = read(e, self.even[1], v, n)
-        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+(S.DRAWINGS/'poses.py').read_bytes()+str(len(v)).encode()
+        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'surface.py', 'mouth.py', 'lines.json'))+str(len(v)).encode()
         path = HERE/'out'/f'weights_{len(v)}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
         if path.exists():
             self.w = np.load(path)
