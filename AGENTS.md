@@ -36,15 +36,13 @@ The owner has reviewed the model on the live page and named two things to change
 - The extent of the white fur on the chin when the mouth is open.
 - The tail: thicker and fluffier. In the model it looks thinner than in the drawings.
 
+The drawings and the model agree on everything else, including the fuller belly, the flatter back, the raised arms and the lips.
+
 Next steps:
 
-1. Bring the drawings in line with the model. Deeper belly and flatter back (`trial` in `docs/turnaround/panda.py`), longer hair
-   under the belly and on the upper arm (`Trial` in `adult/coat.py`) and black fur from below the raised elbow to the chest are
-   in the model; the committed sheets still show the shape without them. Redraw the affected sheets (at least body, structure,
-   head and threat), remove the marks and correct `docs/turnaround/README.md`.
-2. Change chin and tail as named above.
-3. Render new high-quality stills once the look is settled.
-4. Later: other ages, and a low-polygon version for games. Neither has been started here.
+1. Change chin and tail as named above, size table and drawings first, then the model.
+2. Render new high-quality stills once the look is settled.
+3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 
@@ -71,8 +69,8 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 
 ## Decisions to keep
 
-- Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 12 % thicker (the owner
-  wants it thicker still).
+- Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 12 % thicker (the owner wants it thicker
+  still), and a round belly that makes the trunk about 15 % deeper than in the photographs.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. It turns outwards and is never laid back. Seen from the front it is a
   butterfly with a smooth waist; its hairs run across the lock, outwards and slightly down.

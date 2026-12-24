@@ -147,7 +147,7 @@ class Map:
         depth, length = depth*(1-.30*w['head']*self.nape), length*(1+.10*w['head']*self.nape)
         ruff = w['head']*step((y-3.6)/2)*step((1-z)/3)*step((11.5-x)/2)
         length = length*(1+.35*ruff)
-        # Trial: longer hair under the belly, on the lower flank and on the upper arm down to the elbow, so that the arm has no visible root.
+        # Longer hair under the belly, on the lower flank and on the upper arm down to the elbow, so that the arm has no visible root.
         low = np.clip(w['trunk']+.8*w['fore'], 0, 1)*step((22-p[:, 2])/7)*step((p[:, 0]-7)/5)*step((43-p[:, 0])/4)*step((p[:, 2]-7)/4)
         length, depth = length*(1+.45*low), depth*(1+.12*low)
         self.length, self.depth = length, np.maximum(depth, .05)

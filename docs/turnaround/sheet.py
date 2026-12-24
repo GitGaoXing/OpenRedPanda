@@ -1098,7 +1098,7 @@ def body_sheet(stem, build):
     K = s.k
     tip = A.axis()[1][-1]
     up = lambda z: A.grown([0, 0, z])[2]
-    H = [('地面', 0), ('肚子', 12.8), ('下巴', up(A.HEAD[2]+A.CHIN)), ('眼睛', up(A.LINES['pupil'][0][2])), ('头顶', up(A.HEAD[2]+A.SKULL[:, 1].max())), ('背最高点', 30.6)]
+    H = [('地面', 0), ('肚子', A.UNDER), ('下巴', up(A.HEAD[2]+A.CHIN)), ('眼睛', up(A.LINES['pupil'][0][2])), ('头顶', up(A.HEAD[2]+A.SKULL[:, 1].max())), ('背最高点', A.BACK)]
     X = [('鼻尖', A.NOSE), ('眼睛', A.grown(A.LINES['pupil'][0])[0]), ('肩关节', 38.5), ('背最高点', A.TRUNK[A.TRUNK[:, 1].argmax(), 0]), ('髋关节', A.JOINTS['hind'][0][1][0]), ('尾根（毛）', A.RUMP), ('尾尖', A.tail('side').bounds[0])]
     for n, z in H:
         s.raw(110, gz-z*K, end, gz-z*K, dash='' if z == 0 else '7 6', width=2 if z == 0 else 1.2)
@@ -1139,7 +1139,7 @@ def body_sheet(stem, build):
     wide = lambda g: g.bounds[2]-g.bounds[0]
     way, line = A.axis()
     long = (way+PchipInterpolator(*A.TAIL.T)(way)).max()-np.interp(-A.RUMP, -line[:, 0], way)
-    rows = [('鼻尖到尾根（毛）', A.NOSE-A.RUMP), ('尾长（尾根到毛尖）', long), ('背高', 30.6), ('躯干厚', 30.6-12.8), ('躯干宽', wide(p_trunk)), ('肩、肘外侧宽', wide(unary_union([F['foreL'], F['foreR']]))), ('胯外侧宽', wide(unary_union([F['hindL'], F['hindR']]))),
+    rows = [('鼻尖到尾根（毛）', A.NOSE-A.RUMP), ('尾长（尾根到毛尖）', long), ('背高', A.BACK), ('躯干厚', A.BACK-A.UNDER), ('躯干宽', wide(p_trunk)), ('肩、肘外侧宽', wide(unary_union([F['foreL'], F['foreR']]))), ('胯外侧宽', wide(unary_union([F['hindL'], F['hindR']]))),
             ('头宽（脸颊）', wide(F['head'])), ('两耳外侧宽', A.SIZE*wide(unary_union([A.band('front', 1), A.band('front', -1)]))), ('两撮白毛外侧宽', A.SIZE*wide(unary_union([A.tuft('front', 1), A.tuft('front', -1)]))), ('头长（鼻尖到后脑的毛）', A.SIZE*(A.TIP-A.HEAD[0]-A.SKULL[0, 0])), ('肩到髋', np.linalg.norm(np.subtract(A.JOINTS['fore'][1][1], A.JOINTS['hind'][0][1])[[0, 2]])), ('左右脚中心距', 8.8), ('尾巴粗', 2*A.TAIL[:, 1].max())]
     for i, (n, v) in enumerate(rows):
         y = 1100+i*37

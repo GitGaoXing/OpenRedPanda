@@ -850,11 +850,8 @@ def lip_sections(s, x, y):
 BARE, SKIN_DARK = '#2b2526', '#4a403e'
 
 
-def lip_middle(s, x, y):
-    """Close-ups of the middle of the lower lip: a rim without hair, below it dark skin with short thin black hair, and long white hairs that reach in from its edges."""
-    rng = np.random.default_rng(5)
-    w0, d0, _ = S.PATCH[0]
-    H, W = 780, 1180
+def pens(s, y, H, W):
+    """What a row of close-ups is drawn with: a panel, a filled shape, one hair and a label with its line."""
     def panel(cx, title):
         s.text(cx, y-22, title, 28, anchor='middle', bold=True)
         s.out.append(f'<rect x="{cx-W/2:.0f}" y="{y:.0f}" width="{W}" height="{H}" rx="14" fill="{GROUND}"/>')
@@ -873,6 +870,15 @@ def lip_middle(s, x, y):
         s.raw(*a, *b, SOFT, 1.5, '')
         s.out.append(f'<circle cx="{a[0]:.0f}" cy="{a[1]:.0f}" r="4" fill="{SOFT}"/>')
         s.text(b[0]+(8 if anchor == 'start' else -8), b[1]+8, text, 23, colour, anchor, halo=True)
+    return panel, poly, hair, note
+
+
+def lip_middle(s, x, y):
+    """Close-ups of the middle of the lower lip: a rim without hair, below it dark skin with short thin black hair, and long white hairs that reach in from its edges."""
+    rng = np.random.default_rng(5)
+    w0, d0, _ = S.PATCH[0]
+    H, W = 780, 1180
+    panel, poly, hair, note = pens(s, y, H, W)
     white = lambda: ('#ffffff', '#f7f3ec', '#e6dfd4', '#cfc6b9')[rng.integers(4)]
     black = lambda: ('#1f1a1a', '#332b2a', '#4a403d', '#6a5f5a')[rng.integers(4)]
     def chin(q, lip, far, first=0., w0=w0, d0=d0):
@@ -993,6 +999,91 @@ def lip_middle(s, x, y):
     note(q3([skin_[min(i2+10, 299)]+[.20, -.12]])[0], (cx+200, y+560), '白毛：长两三倍')
     note(q3([(-.60, -.14)])[0], (cx-330, y+95), '粉色内侧', 'end')
     s.text(x, y+H+42, '块的宽和高量自三张张嘴照片（用下犬牙尖间距 1.9 当尺子）：两张宽约 1.5、高约 0.6，一张更大；个体之间不一样。毛的长短和剖面弧度是看照片估的。', 23, SOFT)
+
+
+def lip_upper(s, x, y):
+    """Close-ups of the upper lip: the corner of the open mouth from the front, and a cut behind the corner tooth. Fur ends at the bare dark rim, inside there is none."""
+    rng = np.random.default_rng(8)
+    H = 780
+    white = lambda: ('#ffffff', '#f7f3ec', '#e6dfd4', '#cfc6b9')[rng.integers(4)]
+    brown = lambda: ('#c98f5e', '#b87a4a', '#d9a878', '#a5673a')[rng.integers(4)]
+    path = lambda q, p, c, w, o=1: s.out.append('<path d="M'+'L'.join(f'{a:.1f} {b:.1f}' for a, b in q(p))+f'" fill="none" stroke="{c}" stroke-width="{w}" stroke-opacity="{o}" stroke-linecap="round" stroke-linejoin="round"/>')
+    # 1. The left corner of the open mouth, counted from the corner; the middle of the face is to the left.
+    W, k = 1720, 400
+    cx = x+860
+    panel, poly, hair, note = pens(s, y, H, W)
+    q = lambda p: np.c_[cx+130+np.asarray(p, float)[:, 0]*k, y+400-np.asarray(p, float)[:, 1]*k]
+    top = curve([(-2.6, .02), (-1.7, .06), (-.95, .15), (-.45, .11), (-.15, .05), (0, 0)], 200)
+    low = curve([(0, 0), (-.27, -.42), (-.62, -.90), (-1.1, -1.42), (-1.7, -1.95)], 200)
+    chin = curve([(0, 0), (-.08, -.44), (-.24, -.92), (-.58, -1.42), (-1.1, -2.0)], 200)
+    muzzle = curve([(0, 0), (.24, .10), (.46, .34), (.60, .70), (.64, 1.2)], 120)
+    face = np.r_[[(-2.6, 1.2), (2.4, 1.2)], curve([(2.4, .52), (1.5, .02), (.75, -.40), (.25, -.62), (-.10, -.72)], 80), chin[90:], low[::-1], top[::-1]]
+    snout, strip = Polygon(np.r_[top, muzzle, [(-2.6, 1.2)]]).buffer(0), Polygon(np.r_[low, chin[::-1]]).buffer(0)
+    mouth = Polygon(np.r_[top, low, [(-2.6, -1.95)]]).buffer(0)
+    panel(cx, '上嘴角放大 · 张大嘴，从正面看（左边是嘴里）')
+    poly(q(face), '#e3bd92')
+    poly(q(np.array(snout.exterior.coords)), '#f3ede3')
+    poly(q(np.array(strip.exterior.coords)), '#f3ede3')
+    head = Polygon(face).buffer(0)
+    roots = rng.uniform((-2.62, -1.6), (2.2, 1.2), (16500, 2))
+    roots = roots[np.argsort(roots[:, 1])]          # the upper hairs lie over the lower ones
+    edge_ = LineString(np.r_[top, low])
+    for a in roots:
+        g = Point(a)
+        if not head.contains(g):
+            continue
+        pale = snout.contains(g) or strip.contains(g)
+        gap = edge_.distance(g)
+        d = np.array([.35+.35*max(a[0], 0)+rng.normal(0, .12), -1.]) if not strip.contains(g) else np.array([1., -.75+rng.normal(0, .15)])
+        n = rng.uniform(70, 115) if pale else rng.uniform(90, 140)
+        if a[1] > np.interp(a[0], top[:, 0], top[:, 1], right=-9) and a[0] < 0:
+            n = min(n, gap*k+rng.uniform(2, 16))    # over the edge of the lip they reach by a millimetre at most
+        if n > 14:
+            hair(q([a])[0], d*[1, -1], n, white() if pale else brown(), 4 if pale else 3.4, rng.normal(0, .1))
+    poly(q(np.array(mouth.exterior.coords)), '#8a4f50')
+    poly(q(np.r_[top[:125]-[0, .16], curve([(-1.0, -.02), (-.70, -.22), (-.78, -.66), (-1.15, -1.1), (-1.7, -1.6)], 60), [(-2.6, -1.95)]]), '#5d3337', .8)
+    for a, b, h in ((-1.02, .30, .66), (-1.52, .28, .56), (-2.0, .26, .5)):          # back teeth above
+        v = np.linspace(0, np.pi, 30)
+        z0 = float(np.interp(a, top[:, 0], top[:, 1]))-.05
+        poly(q(np.c_[a+b*.8*np.sign(np.cos(v))*np.abs(np.cos(v))**.7, z0-h*.7*np.sin(v)**.8]), TOOTH, 1, '#6b5a50', 1.8)
+    n_ = lambda p: np.gradient(p, axis=0)/np.linalg.norm(np.gradient(p, axis=0), axis=1)[:, None]
+    for p, w in ((top, .05+.05*np.linspace(1, 0, 200)), (low, .05+.10*np.linspace(0, 1, 200))):          # the rim without hair, inside the edge of the fur
+        t = n_(p)
+        poly(q(np.r_[p+np.c_[-t[:, 1], t[:, 0]]*.012, (p+np.c_[t[:, 1], -t[:, 0]]*w[:, None])[::-1]]), BARE)
+    s.out.append('</g>')
+    note(q([(.13, .16)])[0], (cx+430, y+90), '白毛一直长到上嘴角')
+    note(q([(.52, -.10)])[0], (cx+510, y+560), '嘴角后面是棕毛，没有白')
+    note(q([(-.20, -.42)])[0], (cx+300, y+700), '下唇的白：到嘴角收成零')
+    note(q([(-1.32, .10)])[0], (cx-560, y+90), '上唇边：无毛的黑皮', 'end')
+    note(q([(-.50, -.34)])[0], (cx-420, y+640), '黑边里面没有毛', 'end')
+    # 2. The cut behind the corner tooth.
+    W, k3 = 1180, 450
+    cx = x+2500
+    panel, poly, hair, note = pens(s, y, H, W)
+    q3 = lambda p: np.c_[cx+90+np.asarray(p, float)[:, 0]*k3, y+560-np.asarray(p, float)[:, 1]*k3]
+    skin_ = curve([(0, 0), (.10, .10), (.20, .34), (.28, .66), (.30, 1.0), (.27, 1.35)], 300)
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(skin_, axis=0), axis=1))]
+    bare = .11
+    panel(cx, '上唇剖面 · 犬牙后面')
+    for i in np.argsort(-along):                    # the fur lies down over the skin, the lower hairs on the inside
+        if along[i] < bare+.02:
+            continue
+        for _ in range(2):
+            hair(q3([skin_[i]])[0], [rng.uniform(.18, .55), 1.], min(rng.uniform(110, 165), (along[i]+.16)*k3), ('#ffffff', '#f4efe6', '#b7ad9f')[rng.integers(3)], 6, rng.uniform(-.12, 0))
+    inner = curve([(0, 0), (-.09, .0), (-.15, .12), (-.17, .38), (-.30, .52)], 40)
+    tooth = curve([(-.36, .50), (-.38, .22), (-.50, .02), (-.62, .22), (-.64, .50)], 60)
+    poly(q3(tooth), TOOTH, 1, '#6b5a50', 2)
+    flesh = np.r_[inner, [(-.36, .50), (-.64, .50), (-1.35, .72), (-1.35, 1.35)], skin_[::-1]]
+    poly(q3(flesh), '#f2dfcb', 1, INK, 2)
+    path(q3, np.r_[inner[8:], [(-.36, .50)]], '#c9716f', 12)
+    path(q3, [(-.64, .50), (-1.35, .72)], '#c9716f', 12)
+    path(q3, np.r_[inner[14::-1], skin_[:np.searchsorted(along, bare)]], BARE, 17)
+    s.out.append('</g>')
+    note(q3([(.42, .62)])[0], (cx+300, y+150), '白毛：只在唇外面')
+    note(q3([(.03, .0)])[0], (cx+130, y+700), f'无毛的黑皮，约 {bare*A.SIZE*10:.0f} 毫米')
+    note(q3([(-.16, .22)])[0], (cx-300, y+640), '粉色内侧，没有毛', 'end')
+    s.text(cx-W/2+20, y+H-24, '右边是嘴外面', 21, SOFT)
+    s.text(x, y+H+42, '上唇和下唇的黑边在嘴角接成一圈。位置照打哈欠的照片和三维模型，剖面的弧度是估计。', 23, SOFT)
 
 
 # ---------------------------------------------------------------- ears
@@ -1141,7 +1232,7 @@ def ears(s, x, y, k):
 
 NOTES = ('眼皮：闭上时是一条深色线，在睁眼时的中心附近，外角比内角高约 5 毫米；上面的毛和额头同色，只有内眼角那半边贴着线的一窄条发暗。两张贝果闭眼照片和一张侧面照片一致。左右眼可以不一样。',
          f'张嘴：两张侧面照片量到 10 度和 24 度，贝果打哈欠的正面视频推算 22 到 33 度，图上全开取 {M.FULL} 度。下颌整块绕转轴转，长度不变；下唇是软的，从嘴角到下巴前端连成一条弧线，比牙床垂得低，露出粉色内侧。',
-         '脸上的白毛：白脸颊和嘴套的白都长在上颌一侧，张嘴时不动；只有下巴的白跟着下颌走。两块白在嘴角碰到一点，嘴角后面直接是棕毛；下巴的白从嘴角往后下方斜着变宽，照侧面和正面的哈欠照片。从正面看到的下唇两边的白是毛翻过唇沿朝上的那一面，见下唇剖面。下唇边是一圈裸露的黑皮，正中往下有一小块深色皮肤，长着又短又稀的黑毛，两边的长白毛插进来，没有硬边。',
+         '脸上的白毛：白脸颊和嘴套的白都长在上颌一侧，张嘴时不动；只有下巴的白跟着下颌走。两块白在嘴角碰到一点，嘴角后面直接是棕毛；下巴的白从嘴角往后下方斜着变宽，照侧面和正面的哈欠照片。从正面看到的下唇两边的白是毛翻过唇沿朝上的那一面，见下唇剖面。下唇边是一圈裸露的黑皮，正中往下有一小块深色皮肤，长着又短又稀的黑毛，两边的长白毛插进来，没有硬边。上唇的白毛只在唇外面，一直到上嘴角；黑边里面没有毛。',
          '牙和下颌：牙的大小按一具雄性头骨标本（密歇根大学 114841 号），牙列往后上翘的角度和转轴按另一具带下颌的头骨扫描（NSMT-M13747），跟侧面照片里露出的下牙相差约 2 毫米。舌根留在喉咙里，只有舌头前部跟着下颌下去。',
          '耳朵：每只单独转，大约四分之一秒转完；耳朵和耳下白毛是一整块，一起动。它绕耳根靠头顶前缘的竖轴往外转，同时整体往上、往后滑，下端往外摆，所以正面看变窄、变高，白毛的尖往外翘起。耳背的黑毛跟着耳朵走；耳后头上的黑毛不转，只被往后带一点，转 17 度时上缘约 1.2 厘米、下缘约 0.6 厘米，白毛前面露出一窄条黑。依据是贝果头不动、只转一只耳朵的画面，正面和侧面各两帧。贝果的画面里没有耳朵往后倒的，打哈欠时也没有。',
          '估计、没有直接量到的：软腭和喉咙的形状、伸舌头的长度。')
@@ -1160,7 +1251,7 @@ def lines(text, wide=146):
 
 
 def page(stem='14-face'):
-    s = Face(3900, 7440, 50)
+    s = Face(3900, 8400, 50)
     s.text(60, 66, '表情图：眼皮、张嘴、口腔、牙、耳朵转动', 36, bold=True)
     s.text(60, 106, '嘴缝以上、眼皮以外都是头部五视图原样；会动的部分在同一个头上变形，所以正面、侧面、剖面的位置互相对得上。单位厘米。红色是尺寸和转轴。', 23, SOFT)
     eyes(s, 100, 150, 165)
@@ -1176,9 +1267,10 @@ def page(stem='14-face'):
     s.text(3510, y, '伸舌头 · 侧面', 28, anchor='middle', bold=True); tongue_out(s, 3510, y+440, 72)
     lip_sections(s, 100, 2890)
     lip_middle(s, 100, 3850)
-    ears(s, 700, 5020, 43)
+    lip_upper(s, 100, 4810)
+    ears(s, 700, 5980, 43)
     for i, n in enumerate(sum(map(lines, NOTES), [])):
-        s.text(100, 6985+i*46, n, 25)
+        s.text(100, 7945+i*46, n, 25)
     s.save(stem)
 
 

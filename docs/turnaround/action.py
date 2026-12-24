@@ -68,6 +68,8 @@ def tail(s, b, V, start=-1, line=True):
         k = np.flatnonzero((b.way >= a) & (b.way <= (99 if e is None else e+.25)))
         g = P.band(half[k[::2] if len(k) > 8 else k], V).buffer(.03)
         s.fill(g.intersection(shape), S.coat(a+1e-3 if e is None else (a+e)/2))
+    if n[len(n)//2]@eye < -.3:                      # seen from the front the far end shows below the rings
+        s.fill(shape.difference(P.shadow(b.tail[b.way <= edges[-13]], V).buffer(.03)), DARK)
     if line:
         s.line(edge(shape), INK, 2.2*s.k/22+.5)
 
@@ -177,6 +179,9 @@ def claws(s, b, n, fill=DARK, line=INK):
     S.toes(s, 'side', k, kind, put=put, fill=fill, line=line, width=max(s.k/22, .55))
 
 
+THROAT = [(-6.2, -.9), (-5.5, -2.5), (-4.98, -4.4), (-4.68, -6.6), (-4.55, -9.)]          # outline of the throat of the raised pose, counted from the tip of the nose, after the 3D model
+
+
 def paint(s, b, view):
     """The coat, from the back to the front."""
     V, w = SEEN[view], 2.2*s.k/22+.5
@@ -213,10 +218,10 @@ def paint(s, b, view):
         if raised:
             whole = unary_union([whole.buffer(2).buffer(-4).buffer(2), whole.intersection(box(-99, -9, 99, 9)), skull, root])
             whole = sleek(whole, b.head(A.grown(A.HEAD+[3.4, 0, 2.6]))@V[:2].T, max(b.tail[np.searchsorted(b.way, 9.)]@V[:2].T, key=lambda q: q[1]))
-            jut = nose+S.curve([(4, -1.6), (-3.4, -1.6), (-6.6, -.5)], 30)            # the chin stands clear of the neck: a corner under the jaw, then the throat goes down
-            jut = Polygon(np.vstack([jut, nose+S.curve([(-6.6, -.5), (-6.4, -2.4), (-6.1, -4.4), (-5.8, -6.6)], 30), nose+np.array([(4, -6.6)])]))
+            jut = nose+S.curve([(4, -1.6), (-3.4, -1.6), (-6.2, -.9)], 30)            # loose skin and fur fill the corner between chin and chest: from under the jaw the throat runs into the chest in one line
+            jut = Polygon(np.vstack([jut, nose+S.curve(THROAT, 40), nose+np.array([(4, THROAT[-1][1])])]))
             whole = whole.difference(jut.buffer(0).difference(skull))
-            kink = S._point(nose+[-6.1, -4.2]).buffer(2.2)
+            kink = S._point(nose+THROAT[-1]).buffer(2.6)
             whole = whole.difference(kink).union(soften(whole, .7).intersection(kink)).buffer(.03).buffer(-.03)
             whole = whole.union(P.shadow(b.tail[(b.way > 8.4) & (b.way < 9)], V))
         else:                                           # body and tail have one outline
@@ -274,18 +279,18 @@ def paint(s, b, view):
     if lifted(b):                                       # the neck is narrow between raised arms: a gap in the shape of a V sets each forearm off from the head
         for n in ('foreR', 'foreL'):
             m, limb = (1 if n[-1] == 'L' else -1), legs[n].buffer(-.2).buffer(.2)
-            tip = b.legs[n].joints[2][2]+3.9
-            inner = [min(abs(x) for x, _ in limb.intersection(box(-99, z-.05, 99, z+.05)).envelope.exterior.coords) for z in np.arange(tip, tip+9, .5)]
-            gap = Polygon([(m*6.9, tip+9), (m*6.8, tip+4), (m*(inner[0]-.35), tip)]+[(m*x, z) for x, z in zip(inner, np.arange(tip, tip+9, .5))])
+            tip = b.legs[n].joints[2][2]+6.7
+            inner = [min(abs(x) for x, _ in limb.intersection(box(-99, z-.05, 99, z+.05)).envelope.exterior.coords) for z in np.arange(tip, tip+6.1, .5)]
+            gap = Polygon([(m*6.9, tip+6), (m*6.8, tip+3), (m*(inner[0]-.35), tip)]+[(m*x, z) for x, z in zip(inner, np.arange(tip, tip+6.1, .5))])
             whole = whole.difference(gap.buffer(0).difference(limb))
         whole = whole.buffer(.3).buffer(-.3)
         for n in ('foreR', 'foreL'):                    # the forearm runs into the chest in one slope, no bulge outside the elbow (red strokes of the review; from the joint, outwards and up)
             m, e = (1 if n[-1] == 'L' else -1), b.legs[n].joints[2]@V[:2].T
-            slope = S.curve([(3.75, 5.2), (3.4, 3.8), (3.1, 2.8), (2.75, 1.8), (2.2, .2), (1.6, -1.3), (.85, -2.6)], 40)
-            off = Polygon(np.r_[slope, [(9, -2.6), (9, 5.2)]]*[m, 1]+e).buffer(0)
-            near = box(*(e+[-7, -5]), *(e+[7, 7])).difference(box(-abs(e[0])+.5, -9, abs(e[0])-.5, 999))
+            slope = S.curve([(7., 6.6), (5.9, 5.7), (4.75, 4.4), (3.85, 2.8), (3.05, .9), (2.2, -1.4), (1.5, -3.8), (1., -6.2)], 60)
+            off = Polygon(np.r_[slope, [(12, -6.2), (12, 6.6)]]*[m, 1]+e).buffer(0)
+            near = box(*(e+[-9, -8]), *(e+[9, 6.2])).difference(box(-abs(e[0])+.5, -9, abs(e[0])-.5, 999))
             cutdown = whole.difference(off)
-            whole = unary_union([cutdown.difference(near), cutdown.buffer(.8).buffer(-3.3).buffer(2.5).intersection(near.buffer(.02))]).buffer(.02).buffer(-.02)
+            whole = unary_union([cutdown.difference(near), soften(cutdown.buffer(.8).buffer(-3.3).buffer(2.5), .9).intersection(near.buffer(.02))]).buffer(.02).buffer(-.02)
     s.fill(whole, DARK)
     flank = torso.difference(unary_union([black, *legs.values()]).buffer(1.2).buffer(-1.2))
     flank = unary_union([g for g in S.each(flank) if g.area > 3 and abs(g.centroid.x) > 3]).intersection(box(-99, b.line[1][2], 99, 999))
@@ -519,7 +524,7 @@ def threat(stem='9-threat'):
     s = Sheet(3560, 2060, k)
     b = P.threat()
     s.text(60, 66, '站起来恐吓', 36, bold=True)
-    s.text(60, 106, '骨头和肉的尺寸全部来自五视图的尺寸表，只转关节。单位厘米，量到毛的外沿。后脚整个脚掌踩平，后腿接近伸直；骨盆前倾，腰往后弯，胸口竖直；尾巴斜着拖到地上。大臂垂在胸口两侧，小臂往上举，手在头两边。', 23, SOFT)
+    s.text(60, 106, '骨头和肉的尺寸全部来自五视图的尺寸表，只转关节。单位厘米，量到毛的外沿。后脚整个脚掌踩平，后腿接近伸直；骨盆前倾，腰往后弯，胸口竖直；尾巴斜着拖到地上。大臂垂在胸口两侧，小臂往上、往外举，手在头两边。', 23, SOFT)
     gy = 1920
     crown = b.skull[..., 2].max()
     ears = b.head(A.grown(A.LINES['ear_tip']))[:, 2].max()+.6
@@ -544,7 +549,7 @@ def threat(stem='9-threat'):
     g, f = b.legs['hindL'], b.legs['foreL']
     x, y = 2700, 800
     s.text(x, y, '核对结果', 27, bold=True)
-    rows = [('头顶高', f'{crown:.1f}'), ('手尖高', f'{hand:.1f}'), ('四脚站立时的背高', '30.6'), ('后腿伸直到', f'{g.stretch*100:.0f}%')]
+    rows = [('头顶高', f'{crown:.1f}'), ('手尖高', f'{hand:.1f}'), ('四脚站立时的背高', f'{A.BACK:.1f}'), ('后腿伸直到', f'{g.stretch*100:.0f}%')]
     rows += [(WORD[n]+'（站立恐吓 / 四脚站）', f'{v:.0f}° / {stand.legs["hindL" if n in g.angles else "foreL"].angles[n]:.0f}°') for n, v in [*list(g.angles.items())[:2], *list(f.angles.items())[:2]]]
     com = centre(b)
     sole = g.solid[1]; sole = sole[sole[..., 2] < .35][:, 0]; turned = g.frames[3].R[:, 0]; flat = (g.solid[1][g.solid[1][..., 2] < .35])@turned
@@ -556,16 +561,16 @@ def threat(stem='9-threat'):
     out = f.joints[2]-f.joints[1]
     for q in (f'大臂往下垂，只向外张开 {np.degrees(np.arctan2(out[1], -out[2])):.0f}°，大半被胸口的毛盖住；',
               '举起来的是小臂。手肘在胸廓旁边，比下巴低，从这里往外才看得到手臂。',
-              '小臂的走向和踩平的后脚，另参照了猫站起来的照片。',
+              '小臂从侧面看是竖直的，从正面看往外斜 30°，手掌比它竖一点。',
               f'骨盆只抬起 43°（四脚站是 0°），剩下的靠腰往后弯，所以后腰是凹的。',
-              '身体和腿的角度照用户给的侧面照片，外形平均差 0.5 厘米；',
-              f'图上身子特意短 3 厘米，头顶所以是 {crown:.0f}。另外五张照片蹲得更低：头顶 55–66。',
+              '身体和腿的角度照用户给的侧面照片；',
+              f'图上身子特意短 3 厘米，头顶所以是 {crown:.0f}。另外五张照片蹲得更低：头顶 55–67。',
               '头往前探、低 14°，后颈到后背是一条弧，照 BV1fXm2BJEZm 的侧面站立；',
-              '脖子伸长时毛贴下去，下巴后面看得到脖子。',
+              '下巴和胸口之间被松皮和厚毛填满，没有尖缺口；肘下到胸口是黑的。',
               '手尖的高低每次不同，从耳朵根到头顶上面一点都有。',
               f'重心按体积估算。脚掌着地长 {np.ptp(flat):.1f} 厘米，重心落在脚掌中间，不靠尾巴也站得住。',
               '姿态参考（都不是贝果）：',
-              'BV1aw411R7Y7 7.5 秒、9.5 秒、16.5 秒；',
+              'BV1aw411R7Y7 7.5 秒、9.5 秒、16.5 秒；BV1VvWC6rENZ 64 秒；',
               'BV1J84y1X7pc 1.5 秒、29.5 秒；BV1fXm2BJEZm 40.7–41.2 秒；',
               '小红书号 42955415459 的一张。',
               '正面图里头是平视的。照片多半从上往下拍、头又低着，',
@@ -592,14 +597,14 @@ def idle(stem='10-idle'):
         s.view(view, x, gy)
         (paint(s, b, view) if view == 'side' else ahead(s, b)); bones(s, b, view, 3.6, ('L',) if view == 'side' else ('L', 'R'))
         s.text(x-(200 if view == 'side' else 0), gy+50, n, 27, anchor='middle', bold=True)
-    for n, z in (('背 30.6', 30.6), ('肚皮 12.8', 12.8)):
+    for n, z in ((f'背 {A.BACK:.1f}', A.BACK), (f'肚皮 {A.UNDER:.1f}', A.UNDER)):
         s.raw(60, gy-z*k, 2150, gy-z*k); s.text(66, gy-z*k-8, n, 20, SOFT)
     s.view('side', 1330, gy)
     for n, (i, kind) in dict(肩=(1, 'foreL'), 肘=(2, 'foreL'), 腕=(3, 'foreL'), 髋=(0, 'hindL'), 膝=(1, 'hindL'), 踝=(2, 'hindL')).items():
         x, y = s.px(b.legs[kind].joints[i]@SEEN['side'][:2].T)[0]
         d = -1 if n == '腕' else 1
         s.text(x+18*d, y-10, n, 24, '#fff' if n not in '肩髋' else BONE, 'start' if d > 0 else 'end', True)
-    m = 30.6/(815-318)*k
+    m = A.BACK/(815-318)*k
     for name, q in CATLINE.items():
         q = np.array([(2850+(a-90)*m, gy-(815-c)*m) for a, c in q])
         s.out.append('<path d="M'+'L'.join(f'{a:.1f} {c:.1f}' for a, c in q)+f'" fill="none" stroke="{FARBONE}" stroke-width="5"/>')
