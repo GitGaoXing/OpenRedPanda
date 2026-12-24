@@ -29,14 +29,14 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body, the coat, the rig, the four motions, the Blender export and the live page.
+Done: the drawings, the body, the coat, the rig, the four motions, the Blender and glTF exports and the live page.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner approved the face on the live page with the mouth shut and open. The tail has drawn no objection.
 
 Next steps:
 
-1. Work through the known deviations from common modelling practice, listed at the end of `adult/README.md`.
+1. New edge flow for the whole skin, with loops round eyes, mouth and joints: item 1 of `adult/TODO.md`, on which most others there depend.
 2. Render new high-quality stills once the look is settled.
 3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 

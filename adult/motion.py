@@ -25,6 +25,16 @@ def smooth(table):
 P.SWING, P.GROUND = ({k: smooth(t) for k, t in d.items()} for d in (P.SWING, P.GROUND))
 P.LIFT = dict(P.LIFT, hind=3.7)                         # the swinging hind foot clears the ground as on photograph cq7
 soft = lambda t: np.clip(t, 0, 1)**2*(3-2*np.clip(t, 0, 1))
+
+
+def rolling(kind, p, step=P.footstep):
+    """poses.footstep, but the toes take their time to fold as the foot leaves the ground: they begin a frame before it does. The moments drawn on the walking sheet stay as they are."""
+    q, foot, toes, down = step(kind, p)
+    s = (p-P.DUTY)/(1-P.DUTY)
+    return q, foot, foot*float(soft((s+.10)/.38)), down
+
+
+P.footstep = rolling
 wave = lambda t, period, when=0.: np.sin(2*np.pi*(t-when)/period)
 unit = lambda a: a/np.linalg.norm(a)
 

@@ -233,21 +233,32 @@ class Lips:
         key = kind, round(float(angle), 4)
         if key not in self._ways:
             if len(self._ways) > 600: self._ways.clear()
-            g = self.rest[kind]
-            whole = follow(g.reshape(-1, 3), angle, kind == 'low').reshape(g.shape)
-            base = whole[:, EXTRA:EXTRA+self.n]
-            at = ROWS-4                                 # the skin of the last rows only follows
-            rows = (self._lower if kind == 'low' else self._upper)(angle, base[at], base[-1])
-            rows = gaussian_filter1d(rows, 1.5, axis=1, mode='nearest')
-            # The same shares of the way from the lip outwards as in the shut mouth, so that the pattern stretches evenly.
-            s = np.r_[np.zeros((1, self.n)), np.cumsum(np.linalg.norm(np.diff(rows, axis=0), axis=2), 0)]
-            to = np.linspace(0, 1, ROWS)
-            new = np.stack([interp1d(s[:, j]/s[-1, j], rows[:, j], axis=0)(to) for j in range(self.n)], 1)
-            new = gaussian_filter1d(new, .7, axis=0, mode='nearest')*np.r_[0, np.ones(ROWS-1)][:, None, None]+new*np.r_[1, np.zeros(ROWS-1)][:, None, None]
-            d = (new-base)*self.out(angle)[None, :, None]
-            d = np.concatenate([np.repeat(d[:, :1], EXTRA, 1), d, np.repeat(d[:, -1:], EXTRA, 1)], 1)*self.fade[None, :, None]
-            self._ways[key] = np.concatenate([d, across(whole+d)-across(whole)], 2)
+            both = {k: self._way(k, angle) for k in WIDE}
+            # Behind the corners the skin is whole: there both sides have to bring the line to the same place.
+            edge = {k: (w+d)[0] for k, (w, d) in both.items()}
+            shut = step(np.abs(np.arange(-EXTRA, self.n+EXTRA)-(self.n-1)/2)-(self.n-1)/2)[:, None]
+            for k, (whole, d) in both.items():
+                gap = ((edge['low']+edge['high'])/2-edge[k])*shut
+                d = d+gap[None]*(1-step(np.arange(ROWS)/6))[:, None, None]
+                self._ways[k, key[1]] = np.concatenate([d, across(whole+d)-across(whole)], 2)
         return self._ways[key]
+
+    def _way(self, kind, angle):
+        """Where `follow` puts the grid of one lip, and how far it moves beyond that."""
+        g = self.rest[kind]
+        whole = follow(g.reshape(-1, 3), angle, kind == 'low').reshape(g.shape)
+        base = whole[:, EXTRA:EXTRA+self.n]
+        at = ROWS-4                                 # the skin of the last rows only follows
+        rows = (self._lower if kind == 'low' else self._upper)(angle, base[at], base[-1])
+        rows = gaussian_filter1d(rows, 1.5, axis=1, mode='nearest')
+        # The same shares of the way from the lip outwards as in the shut mouth, so that the pattern stretches evenly.
+        s = np.r_[np.zeros((1, self.n)), np.cumsum(np.linalg.norm(np.diff(rows, axis=0), axis=2), 0)]
+        to = np.linspace(0, 1, ROWS)
+        new = np.stack([interp1d(s[:, j]/s[-1, j], rows[:, j], axis=0)(to) for j in range(self.n)], 1)
+        new = gaussian_filter1d(new, .7, axis=0, mode='nearest')*np.r_[0, np.ones(ROWS-1)][:, None, None]+new*np.r_[1, np.zeros(ROWS-1)][:, None, None]
+        d = (new-base)*self.out(angle)[None, :, None]
+        d = np.concatenate([np.repeat(d[:, :1], EXTRA, 1), d, np.repeat(d[:, -1:], EXTRA, 1)], 1)*self.fade[None, :, None]
+        return whole, d
 
     def skin(self, kind, angle):
         """That skin with the mouth open by `angle`: rows from the lip outwards, columns from the right corner to the left one."""

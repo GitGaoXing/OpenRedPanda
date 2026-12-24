@@ -34,6 +34,7 @@ All commands run in `adult/`. Results go to `adult/out/`, which is not part of t
 .venv/bin/python -W ignore mesh.py .2 .11                                   # body only: a quick check of the installation
 .venv/bin/python -W ignore film.py still out/three.png stand three 22 64    # one still: pose, view, pixels per centimetre, samples
 .venv/bin/python -W ignore blend.py out/red-panda.blend                     # a Blender 4.5 file with rig, fur and motions
+.venv/bin/python -W ignore blend.py out/red-panda.glb                       # glTF for other programs: no fur, but skeleton, shape keys and motions
 .venv/bin/python -W ignore web.py out/web                                   # data of the live page, about 10 minutes
 ```
 

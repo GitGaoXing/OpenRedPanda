@@ -15,7 +15,8 @@ import mesh
 import rig
 from shape import M, back, chain, own
 
-LICK = np.array([(10.6, 0, -7.9), (11.6, 0, -8.25), (12.6, 0, -8.68), (13.4, 0, -8.92), (14.1, 0, -8.98), (14.7, 0, -8.74), (15.08, 0, -8.25), (15.27, 0, -7.7), (15.28, 0, -7.15), (15.12, 0, -6.7)])       # middle of the tongue that licks the nose, in the head
+LICK = np.array([(11.6, 0, -8.25), (12.6, 0, -8.68), (13.4, 0, -8.92), (14.1, 0, -8.98), (14.7, 0, -8.74), (15.08, 0, -8.25), (15.27, 0, -7.7), (15.28, 0, -7.15), (15.12, 0, -6.7)])       # way of the tongue over the lip and the nose, in the head
+TONGUE = 34, 40                                         # rows of the tongue from its root to its tip, points round each
 OPEN = .6                                               # degrees: below this the lips are shut
 LAG, LOOSE = .055, .9                                   # when the skin changes its speed, the tips of the hair go on as before by this share, seen over so many seconds
 
@@ -141,14 +142,7 @@ class Actor:
             out.setdefault(name, []).append((np.asarray(v), np.asarray(t)))
         rows = {}
         for k, (v, _, t) in M.build(angle, tongue).items():
-            if k == 'tongue0':                          # a round tip without the notch of the drawn one
-                v = v.copy(); v[-21:] = v[-42:-21]*.35+v[-42:-21].mean(0)*.65+M.turn(np.array([[.10, 0, -.40]]), angle, np.zeros(3))
-            if k[:6] == 'tongue':
-                r = M.turn(v, -angle)                   # as long as it stays in the mouth, its tip does not reach down into the skin of the chin
-                r[:, 2] += np.maximum(-8.58-3*tongue-r[:, 2], 0)*M.step((r[:, 0]-11.6)/.5)
-                v = M.turn(r, angle)
-                add('tongue', v, t)
-            elif k[:2] in ('up', 'lo') and k not in ('upper', 'lower') and 'M2' not in k:          # the last molars lie behind the corner of the lips
+            if k[:2] in ('up', 'lo') and k not in ('upper', 'lower') and 'M2' not in k:          # the last molars lie behind the corner of the lips
                 v, t, root = self.tooth(k, v, t, angle)
                 add('teeth', v, t)
                 rows.setdefault(k[:2], []).append(root)
@@ -164,21 +158,7 @@ class Actor:
             r = np.interp(line[:, 0], (11.6, 12.6), (.16, .115))+.012*np.sin(at*17)
             line = line+[0, 0, .03 if way == 'up' else -.07]
             add('ridge', *M.ribbon(*[np.vstack([g, g[:1]]) for g in chain(line, r, 20)])[:2])
-        # The tip of the tongue on its way over the lip and the nose: a flat strip along the middle of the face.
-        way_ = gaussian_filter1d(np.stack([np.interp(np.linspace(0, len(LICK)-1, 60), np.arange(len(LICK)), LICK[:, i]) for i in range(3)], 1), 4, axis=0, mode='nearest')
-        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way_, axis=0), axis=1))]
-        u = np.sin(np.linspace(0, np.pi/2, 26))         # rows close together at the tip
-        mid = np.stack([np.interp(u*(s[-1]*(.12+.88*lick) if lick else .01), s, way_[:, i]) for i in range(3)], 1)
-        go = np.gradient(mid, axis=0); go /= np.linalg.norm(go, axis=1)[:, None]+1e-9
-        face_ = np.c_[-go[:, 2], 0*go[:, 0], go[:, 0]]          # its upper side looks back at the face while it curls up
-        half = (np.interp(u, (0, .45, .75, 1), (.60, .66, .74, .70))*np.sqrt(np.clip(1-np.clip((u-.66)/.34, 0, 1)**2, 0, 1))+.001)*(1 if lick else .01)
-        if not lick:                                    # it waits below the other tongue
-            mid = M.turn(np.tile([[10.5, 0, -8.3]], (26, 1))+np.outer(u, [.01, 0, 0]), angle); face_ = np.tile([[0, 0, 1.]], (26, 1))
-        a_ = np.linspace(0, 2*np.pi, 41)
-        thick = np.minimum(half/.45, 1)
-        # Seen across: a flat pad with round edges that wraps a little round the nose, and a groove along the middle of both sides.
-        body = [mid+np.outer(half*np.cos(t), [0, 1, 0])+face_*(thick*(.13*np.sign(np.sin(t))*np.abs(np.sin(t))**.7+.16*np.cos(t)**2-.045*np.sign(np.sin(t))*np.exp(-(np.cos(t)/.13)**2)))[:, None] for t in a_]
-        add('tongue', *M.ribbon(*body)[:2])
+        add('tongue', *self.tongue(angle, tongue, lick))
         rim = M.rim()
         n = len(rim)
         U, L = self.lips.edges(angle)
@@ -277,6 +257,48 @@ class Actor:
         return done
 
     @staticmethod
+    def tongue(angle, out=0., lick=0.):
+        """The tongue, one closed body with the same points and faces in every pose: rows from the root to the tip, each a ring. In the mouth it has the upper side of the
+        drawing (mouth.tongue) and lies in the lower jaw; `out` slides its front forwards. To `lick` it leaves the jaw from the root on and runs along LICK, up to its end at 1."""
+        rows, round_ = TONGUE
+        u = np.sin(np.linspace(0, np.pi/2, rows))       # rows close together at the tip
+        a = np.linspace(0, 2*np.pi, round_+1)
+        c, s = np.cos(a), np.sin(a)
+        at = np.linspace(0, 1, 26)
+        drawn = M.tongue(out)[0][0].reshape(26, 21, 3)
+        if out:                                         # the drawing lifts the front of any tongue that comes out by the same amount: here it rises bit by bit
+            drawn[..., 2] -= (.28*M.step((at-.25)/.6)*(1-M.step(out/.3)))[:, None]
+        some = lambda k: np.interp(u, at, k)
+        tip = lambda start: np.sqrt(np.clip(1-np.clip((u-start)/(1-start), 0, 1)**2, 0, 1))+.001
+        x = some(drawn[:, 10, 0])
+        half = np.interp(u, (0, .2, .5, .8), (.95, 1., 1., .88))*tip(.8)
+        across = np.linspace(-1, 1, 21)
+        top = np.stack([some(np.array([np.interp(k, across, r) for r in drawn[:, :, 2]])) for k in c], 1)
+        edge = top[:, :1]
+        z = edge+np.where(s >= 0, top-edge, -.12*np.abs(s))*tip(.8)[:, None]
+        lying = np.stack([np.repeat(x[:, None], round_+1, 1), half[:, None]*c, z], 2)
+        # As long as it stays in the mouth its underside does not reach down into the skin of the chin.
+        lying[..., 2] += np.maximum(-8.58-3*out-lying[..., 2], 0)*M.step((lying[..., 0]-11.6)/.5)
+        lying = M.lay(lying.reshape(-1, 3), angle).reshape(lying.shape)
+        if lick:
+            mid = lying[:, [0, round_//2]].mean(1)
+            way = np.vstack([mid[u < .55][::4], LICK])
+            way = gaussian_filter1d(np.stack([np.interp(np.linspace(0, len(way)-1, 90), np.arange(len(way)), way[:, i]) for i in range(3)], 1), 5, axis=0, mode='nearest')
+            far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]
+            long = np.linalg.norm(np.diff(mid, axis=0), axis=1).sum()
+            line = np.stack([np.interp(u*(long+(far[-1]-long)*lick), far, way[:, i]) for i in range(3)], 1)
+            go = np.gradient(line, axis=0); go /= np.linalg.norm(go, axis=1)[:, None]+1e-9
+            face = np.c_[-go[:, 2], 0*u, go[:, 0]]      # its upper side looks back at the face while it curls up
+            half = np.interp(u, (0, .45, .75, 1), (.80, .72, .74, .70))*tip(.72)
+            thick = np.minimum(half/.45, 1)
+            # Seen across: a flat pad with round edges that wraps a little round the nose, and a groove along the middle of both sides.
+            high = .13*np.sign(s)*np.abs(s)**.7+.16*c**2-.045*np.sign(s)*np.exp(-(c/.13)**2)
+            licking = line[:, None]+(half[:, None]*c)[..., None]*[0, 1, 0]+face[:, None]*(thick[:, None]*high)[..., None]
+            share = (M.step(lick/.3)*M.step((u-.05)/.45))[:, None, None]
+            lying = lying+(licking-lying)*share
+        return M.ribbon(*lying)[:2]
+
+    @staticmethod
     def tooth(name, v, t, angle):
         """A tooth of the drawing with a rounded, closed tip, and the middle of its root. The roots of the lower ones stay inside the lip."""
         v = v.copy()
@@ -320,10 +342,9 @@ class Actor:
             if k == 'tongue':                           # paler and rougher on top, deeper red in the groove and at the root
                 g = np.random.default_rng(2)
                 c = c*(1+g.normal(0, .035, len(c)))[:, None]
-                tip = np.arange(len(c))-(len(c)-26*41)   # the one that licks the nose: rows across, one after another round its section
-                j, i = np.divmod(np.maximum(tip, 0), 26)
-                deep = np.exp(-(np.cos(j/40*2*np.pi)/.10)**2)
-                c = np.where((tip >= 0)[:, None], c*np.stack([1.05-.12*deep-.10*(1-i/25), 1.05-.35*deep-.15*(1-i/25), 1.05-.32*deep-.12*(1-i/25)], 1), c)
+                i, j = np.divmod(np.arange(len(c)), TONGUE[1]+1)
+                back_, deep = 1-i/(TONGUE[0]-1), np.exp(-(np.cos(j/TONGUE[1]*2*np.pi)/.10)**2)
+                c = c*np.stack([1.05-.12*deep-.10*back_, 1.05-.35*deep-.15*back_, 1.05-.32*deep-.12*back_], 1)
             if k == 'teeth':                            # yellower towards the root
                 c = c*np.array([1., .97, .93])
             out[k] = w, t, c, tint[k][1]

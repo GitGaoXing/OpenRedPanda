@@ -391,7 +391,8 @@ class Rig:
         side = far**2-new[:, 1]**2-new[:, 2]**2
         front = np.sqrt(np.maximum(side, .01))
         w = step((1.5-np.hypot(new[:, 1], new[:, 2]))/.6)*(q[:, 0] > 0)
-        new[:, 0] = q[:, 0]+(np.where(over | (b > lo-.25), front, q[:, 0])-q[:, 0])*w*k*step(np.abs(gone)/.12)
+        w = w*np.where(over, 1, 1-step((lo-b-.02)/.55))                     # below the gap less and less, or the lower lid would get a ridge where that ends
+        new[:, 0] = q[:, 0]+(front-q[:, 0])*w*k*step(np.abs(gone)/.12)
         return Y.c+new@Y.m
 
     def _eye_lines(self):

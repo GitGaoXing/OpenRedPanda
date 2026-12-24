@@ -1,6 +1,7 @@
 """Writes a Blender file one can open and play: skin with a skeleton, shape keys for mouth and lids, thinned fur that follows the skin, studio, and the clips as actions.
 
     blend.py OUT.blend [PIXELS_PER_CM the fur is thinned for]
+    blend.py OUT.glb                                             the same animal without fur as glTF, in metres, for other programs: a lighter skin in the colours of the fur, skeleton, shape keys, clips
 
 The films are not made from this file but by film.py, which also keeps the flesh round at sharply bent joints and lets the tips of the hair hang back.
 """
@@ -43,6 +44,14 @@ def opening(angle):
 
 def mouth_name(angle):
     return f'mouth{angle:02.0f}'
+
+
+LICKS = .25, .5, .75, 1.                                  # moments of the tongue on its way over the nose
+
+
+def licking(much):
+    """Shares of the keys of LICKS, in the same way."""
+    return {f'lick{j+1}': w for j, w in enumerate(np.maximum(1-np.abs(np.arange(1, len(LICKS)+1)-np.interp(much, (0, *LICKS), np.arange(len(LICKS)+1))), 0))}
 
 
 WAY = 0., .3, .45, .6, .72, .82, .91, 1.                    # moments of the raise at which the skin of the arms is kept as shape keys
@@ -119,12 +128,137 @@ def bearer(bpy, hair, collection):
     return o
 
 
+def grow(bpy, st, x, skin, bind, W):
+    """The hairs as curves that follow the skin."""
+    s = x.s
+    # Fur: every hair knows its place on the skin by a map in which each face has a cell of its own.
+    q = s.q
+    n = int(np.ceil(np.sqrt(len(q))))
+    cell = np.c_[np.arange(len(q)) % n, np.arange(len(q))//n].astype(float)
+    corner = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])*.9+.05
+    uv = (cell[:, None]+corner[None])/n
+    layer = skin.data.uv_layers.new(name='roots')
+    layer.data.foreach_set('uv', uv.astype('f').ravel())
+    skin.add_rest_position_attribute = True
+    code = lambda c: c[:, 0].astype(np.int64)*len(s.v)+c[:, 2]
+    order = np.argsort(code(q)); known = code(q)[order]
+    tree = bpy.data.node_groups.new('fur on skin', 'GeometryNodeTree')
+    tree.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+    tree.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    a, d, z = tree.nodes.new('NodeGroupInput'), tree.nodes.new('GeometryNodeDeformCurvesOnSurface'), tree.nodes.new('NodeGroupOutput')
+    tree.links.new(a.outputs[0], d.inputs[0]); tree.links.new(d.outputs[0], z.inputs[0])
+    from scipy.spatial import cKDTree
+    middle = cKDTree(s.v[q].mean(1))
+    for name, c in st.hair.items():
+        _, _, _, corners, w = x.hairs[name]
+        o = next(o for o in bpy.data.objects if o.data == c)
+        o.name = f'fur {name}'
+        if name == 'tufts':
+            # The lock goes with the ear (see film.py), but the skin below it does not, so each hair gets a small unseen face of its own.
+            under_ = bearer(bpy, x.hairs[name][0], st.scene.collection)
+            bind(under_, np.einsum('ij,ijk->ik', w, W[corners]).repeat(4, 0))
+            m_ = int(np.ceil(np.sqrt(len(w))))
+            at = (np.c_[np.arange(len(w)) % m_, np.arange(len(w))//m_]+.5)/m_
+            c.surface, c.surface_uv_map = under_, 'roots'
+            c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', at.astype('f').ravel())
+            o.parent = under_
+            o.modifiers.new('fur on skin', 'NODES').node_group = tree
+            continue
+        if name in ('tufts', 'fans', 'whiskers', 'bristles'):
+            f = middle.query(x.hairs[name][0][:, 0])[1]
+            at = np.full((len(f), 2), .5)
+        else:
+            k = np.clip(np.searchsorted(known, code(corners)), 0, len(known)-1)
+            f = order[k]
+            lost = known[k] != code(corners)
+            f[lost] = middle.query(x.hairs[name][0][lost, 0])[1]
+            at = np.c_[w[:, 1]+w[:, 2], w[:, 2]+w[:, 3]]
+            at[lost] = .5
+        c.surface, c.surface_uv_map = skin, 'roots'
+        c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', ((cell[f]+.05+.9*np.clip(at, .01, .99))/n).astype('f').ravel())
+        o.parent = skin
+        o.modifiers.new('fur on skin', 'NODES').node_group = tree
+
+
+def furred(x):
+    """Colour of the skin with the fur gone: that of the hairs around each point, and its own where none grow."""
+    from scipy.spatial import cKDTree
+    from fur import linear
+    from studio import SHADES_SKIN
+    c = x.coat
+    base = c.colour@linear(np.array(SHADES_SKIN))
+    base = base+(np.array([.006, .005, .005])-base)*c.dark[:, None]
+    roots, tint = (np.concatenate([f(x.hairs[k]) for k in ('guard', 'middle')]) for f in (lambda h: h[0][:, 0], lambda h: h[2].mean(1)))
+    gap, i = cKDTree(roots).query(x.s.v, k=8, workers=8)
+    much = np.clip((.45-gap[:, 5])/.25, 0, 1)*np.clip((c.pad-.03)/.05, 0, 1)*(1-c.wet)
+    return base+(tint[i].mean(1)-base)*much[:, None]
+
+
+def export(bpy, out, objects, rigged, tone):
+    """Writes the objects as glTF. It knows no hair, no nodes and only metres."""
+    unit = .01
+    me = objects[0].data
+    me.color_attributes['tint'].data.foreach_set('color', np.c_[tone, np.ones(len(tone))].astype('f').ravel())
+    for o in objects:
+        for name in ('nose', 'rough'):
+            if name in o.data.attributes:
+                o.data.attributes.remove(o.data.attributes[name])
+        o.modifiers.remove(o.modifiers['round joints']) if 'round joints' in o.modifiers else None
+        rough = o.data.materials[0].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value
+        mat = bpy.data.materials.new(o.name); mat.use_nodes = True
+        n = mat.node_tree.nodes; b = n['Principled BSDF']; b.inputs['Roughness'].default_value = .8 if o.name == 'skin' else rough
+        a = n.new('ShaderNodeVertexColor'); a.layer_name = 'tint'
+        mat.node_tree.links.new(a.outputs[0], b.inputs['Base Color'])
+        o.data.materials.clear(); o.data.materials.append(mat)
+        o.data.color_attributes.active_color_index = o.data.color_attributes.render_color_index = list(o.data.color_attributes.keys()).index('tint')
+        keys = o.data.shape_keys
+        for data in [o.data.vertices]+([k.data for k in keys.key_blocks] if keys else []):
+            v = np.empty(3*len(data), 'f'); data.foreach_get('co', v); data.foreach_set('co', v*unit)
+        o.data.update()
+    bpy.context.view_layer.objects.active = rigged
+    bpy.ops.object.mode_set(mode='EDIT')
+    ends = [(k, k.head*unit, k.tail*unit) for k in rigged.data.edit_bones]
+    for k, a, e in ends:
+        k.head, k.tail = a, e
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for act in bpy.data.actions:
+        for bag in act.layers[0].strips[0].channelbags:
+            for c in bag.fcurves:
+                p = np.empty(2*len(c.keyframe_points), 'f'); c.keyframe_points.foreach_get('co', p)
+                if c.data_path.endswith('.location'):
+                    p[1::2] *= unit
+                c.keyframe_points.foreach_set('co', p)
+                for k in c.keyframe_points:
+                    k.interpolation = 'LINEAR'
+                c.update()
+    bpy.context.scene.unit_settings.scale_length = 1.
+    # A clip moves the skeleton and the shape keys of several objects: tracks of one name become one clip.
+    for owner, kind in [(rigged, 'OBJECT')]+[(o.data.shape_keys, 'KEY') for o in objects if o.data.shape_keys]:
+        name = 'skeleton' if kind == 'OBJECT' else next(o.name for o in objects if o.data.shape_keys == owner)
+        owner.animation_data.action = None
+        for act in bpy.data.actions:
+            track = owner.animation_data.nla_tracks.new(); track.name = act.name
+            strip = track.strips.new(act.name, 1, act)
+            strip.action_slot = next(s for s in act.slots if s.target_id_type == kind and s.name_display == name)
+            strip.action_frame_start, strip.action_frame_end = act.frame_range              # before it had a slot it was one frame long
+            strip.frame_start, strip.frame_end = act.frame_range
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in (rigged, *objects):
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_yup=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_morph=True, export_morph_normal=False,
+                              export_all_influences=True, export_vertex_color='MATERIAL', export_extras=False, export_optimize_animation_size=True)
+
+
 def main(out, px=9.):
     t0 = time.time()
     say = lambda *a: print(*a, round(time.time()-t0, 1), 's', flush=True)
-    x = film.Actor(px, fine=False)
+    plain = str(out).endswith('.glb')
+    x = film.Actor(px, fine=(.42, .17) if plain else False)
     r, s = x.rig, x.s
-    for name, n in dict(guard=2, middle=4, under=6).items():                  # fewer and thicker hairs, so that the file opens and plays
+    if plain:
+        tone = furred(x)
+        x.hairs = {}
+    for name, n in dict(guard=2, middle=4, under=6).items() if not plain else ():                  # fewer and thicker hairs, so that the file opens and plays
         p, w, *more = x.hairs[name]
         x.hairs[name] = (p[::n], w[::n]*n**.55, *(m[::n] for m in more))
     small = lambda k, w: w if k in ('teeth', 'tongue') else (w-[9.6, 0, -7.6])*[.72, .72, .45]+[9.6, 0, -7.6]
@@ -201,60 +335,18 @@ def main(out, px=9.):
             for angle in MOUTH:
                 key(o, mouth_name(angle), back(x.mouth(angle)[name][0]))
             if name == 'tongue':                        # over the nose, with the lips a little apart
-                key(o, 'lick', back(x.mouth(1., 0., 1.)[name][0]))
+                w0, at = back(x.mouth(1.)[name][0]), lambda *a: back(x.tongue(*a)[0])
+                for j, much in enumerate(LICKS):
+                    key(o, f'lick{j+1}', w0+at(8., 0., much)-at(8.))
+                key(o, 'tongue_out', w0+at(26., .5)-at(26.))
         bind(o, w)
     for o, n in zip(st.balls, 'LR'):
         o.name = f'eye.{n}'
         w = np.zeros((len(o.data.vertices), len(bones)), 'f'); w[:, 7] = 1
         bind(o, w)
-    # Fur: every hair knows its place on the skin by a map in which each face has a cell of its own.
-    q = s.q
-    n = int(np.ceil(np.sqrt(len(q))))
-    cell = np.c_[np.arange(len(q)) % n, np.arange(len(q))//n].astype(float)
-    corner = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])*.9+.05
-    uv = (cell[:, None]+corner[None])/n
-    layer = skin.data.uv_layers.new(name='roots')
-    layer.data.foreach_set('uv', uv.astype('f').ravel())
-    skin.add_rest_position_attribute = True
-    code = lambda c: c[:, 0].astype(np.int64)*len(s.v)+c[:, 2]
-    order = np.argsort(code(q)); known = code(q)[order]
-    tree = bpy.data.node_groups.new('fur on skin', 'GeometryNodeTree')
-    tree.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
-    tree.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
-    a, d, z = tree.nodes.new('NodeGroupInput'), tree.nodes.new('GeometryNodeDeformCurvesOnSurface'), tree.nodes.new('NodeGroupOutput')
-    tree.links.new(a.outputs[0], d.inputs[0]); tree.links.new(d.outputs[0], z.inputs[0])
-    from scipy.spatial import cKDTree
-    middle = cKDTree(s.v[q].mean(1))
-    for name, c in st.hair.items():
-        _, _, _, corners, w = x.hairs[name]
-        o = next(o for o in bpy.data.objects if o.data == c)
-        o.name = f'fur {name}'
-        if name == 'tufts':
-            # The lock goes with the ear (see film.py), but the skin below it does not, so each hair gets a small unseen face of its own.
-            under_ = bearer(bpy, x.hairs[name][0], st.scene.collection)
-            bind(under_, np.einsum('ij,ijk->ik', w, W[corners]).repeat(4, 0))
-            m_ = int(np.ceil(np.sqrt(len(w))))
-            at = (np.c_[np.arange(len(w)) % m_, np.arange(len(w))//m_]+.5)/m_
-            c.surface, c.surface_uv_map = under_, 'roots'
-            c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', at.astype('f').ravel())
-            o.parent = under_
-            o.modifiers.new('fur on skin', 'NODES').node_group = tree
-            continue
-        if name in ('tufts', 'fans', 'whiskers', 'bristles'):
-            f = middle.query(x.hairs[name][0][:, 0])[1]
-            at = np.full((len(f), 2), .5)
-        else:
-            k = np.clip(np.searchsorted(known, code(corners)), 0, len(known)-1)
-            f = order[k]
-            lost = known[k] != code(corners)
-            f[lost] = middle.query(x.hairs[name][0][lost, 0])[1]
-            at = np.c_[w[:, 1]+w[:, 2], w[:, 2]+w[:, 3]]
-            at[lost] = .5
-        c.surface, c.surface_uv_map = skin, 'roots'
-        c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', ((cell[f]+.05+.9*np.clip(at, .01, .99))/n).astype('f').ravel())
-        o.parent = skin
-        o.modifiers.new('fur on skin', 'NODES').node_group = tree
-    say('fur')
+    if not plain:
+        grow(bpy, st, x, skin, bind, W)
+        say('fur')
     # Clips.
     st.scene.render.fps = 30
     inv = np.linalg.inv
@@ -272,7 +364,7 @@ def main(out, px=9.):
             now = T@rest
             pose.append(np.array([inv(local[j])@(now[j] if u < 0 else inv(now[u])@now[j]) for j, u in enumerate(up)]))
             arms = {f'raise{j}.{n}': w for n, side in zip('LR', raising(b)) for j, w in enumerate(side)}
-            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'lick': look.lick},
+            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'tongue_out': look.tongue/.5}, **licking(look.lick),
                               **{f'ear_drag.{n}': r.lag(turn, lay) for n, (turn, lay) in zip('LR', look.ears)}))
         act = bpy.data.actions.new(name); act.use_fake_user = True
         rigged.animation_data_create().action = act
@@ -306,6 +398,10 @@ def main(out, px=9.):
                     ks.key_blocks[k].slider_min = -1
                     curve(bag, f'key_blocks["{k}"].value', 0, [f[k] for f in faces])
     st.scene.frame_start, st.scene.frame_end = 1, frames-1
+    if plain:
+        say('clips')
+        export(bpy, out, [skin, *st.solid.values(), *st.balls], rigged, tone)
+        return say('saved')
     # A camera to begin with, and quick settings.
     cam = motion.CLIPS['threat'].camera(0.)
     st.scene.render.filepath = '//'
