@@ -1083,7 +1083,76 @@ def lip_upper(s, x, y):
     note(q3([(.03, .0)])[0], (cx+130, y+700), f'无毛的黑皮，约 {bare*A.SIZE*10:.0f} 毫米')
     note(q3([(-.16, .22)])[0], (cx-300, y+640), '粉色内侧，没有毛', 'end')
     s.text(cx-W/2+20, y+H-24, '右边是嘴外面', 21, SOFT)
-    s.text(x, y+H+42, '上唇和下唇的黑边在嘴角接成一圈。位置照打哈欠的照片和三维模型，剖面的弧度是估计。', 23, SOFT)
+    s.text(x, y+H+42, '上唇和下唇的黑边在嘴角接成一圈。位置照打哈欠的照片和三维模型，剖面的弧度是估计。从正下方看的下巴：花纹照贝果闭嘴抬头的画面，张开后的位置按下颌转动推算，没有这个角度的照片。', 23, SOFT)
+
+
+def chin_below(s, x, y):
+    """The wide open mouth from straight below: the white of the chin is a V, its rear edge runs from the corner of the mouth back and inwards, the throat between is black."""
+    rng = np.random.default_rng(11)
+    H, W, k = 780, 620, 80
+    white = lambda: ('#ffffff', '#f7f3ec', '#e6dfd4', '#cfc6b9')[rng.integers(4)]
+    brown = lambda: ('#c98f5e', '#b87a4a', '#d9a878', '#a5673a')[rng.integers(4)]
+    black = lambda: ('#1f1a1a', '#332b2a', '#3a3130', '#574b49')[rng.integers(4)]
+    cx = x+3455
+    panel, poly, hair, note = pens(s, y, H, W)
+    q = lambda p: np.c_[cx+np.asarray(p, float)[:, 1]*k, y+40+(15.3-np.asarray(p, float)[:, 0])*k]
+    mirror = lambda p: Polygon(np.r_[p, (np.asarray(p)*[1, -1])[::-1]]).buffer(0)
+    rim = M.rim(); rim = rim[len(rim)//2:]
+    L, U = (gaussian_filter1d(np.r_[e[:0:-1]*[1, -1, 1], e], 5, axis=0, mode='nearest')[len(e)-1:, :2] for e in (M.follow(rim, M.FULL), M.follow(rim, M.FULL, False)))
+    v = S.UNDERCHIN-[A.HEAD[0], 0]
+    v = M.follow(np.c_[v, np.interp(v[:, 0], A.JAW[:, 0], A.JAW[:, 2])], M.FULL)[:-1, :2]
+    end = L[-1]
+    rear = curve([end, (9.45, 2.12), (8.8, 1.78), (8.1, 1.42)], 40)          # from the corner of the mouth back and inwards
+    chin = mirror(np.r_[L, rear, curve(v[::-1], 40)])
+    lower = mirror(np.r_[L, curve([end, (9.3, 2.42), (8.2, 2.30), (6.6, 1.9)], 40), [(6.6, 0)]])
+    whole = Polygon([(a-A.HEAD[0], b) for a, b in A.head('bottom').exterior.coords]) if A.head('bottom').geom_type == 'Polygon' else None
+    snout = Polygon([(a-A.HEAD[0], b) for a, b in max(each(S.lips_below(A.head('bottom'))), key=lambda g: g.area).exterior.coords]).buffer(0)
+    dark = mirror(curve(np.array(S.THROAT)-[A.HEAD[0], 0], 60)[:, :2]).buffer(.05)
+    mouth = mirror(np.r_[U, L[::-1]])
+    panel(cx, '张大嘴 · 从正下方看')
+    poly(q(np.array(whole.exterior.coords)), '#e3bd92')
+    poly(q(np.array(dark.exterior.coords)), BLACK)
+    poly(q(np.array(snout.exterior.coords)), '#f3ede3')
+    poly(q(np.array(lower.exterior.coords)), BLACK)
+    poly(q(np.array(chin.exterior.coords)), '#f3ede3')
+    for o in (1., .8, .6, .45):                     # dark skin under the middle of the lip
+        w = np.linspace(-.62*o, .62*o, 30)
+        lip_ = np.interp(np.abs(w), L[:, 1], L[:, 0])
+        poly(q(np.r_[np.c_[lip_, w], np.c_[lip_-.55*o*(1-(w/.62/o)**2), w][::-1]]), SKIN_DARK, .3)
+    patch = L[0]
+    roots = rng.uniform((5.4, -4.2), (15, 4.2), (15000, 2))
+    roots = roots[np.argsort(roots[:, 0])]          # the front hairs lie over those behind
+    for a in roots:
+        g = Point(a)
+        if mouth.contains(g) or not whole.contains(g):
+            continue
+        low = lower.contains(g)
+        pale = chin.contains(g) if low else snout.contains(g)
+        side = low and not pale and abs(a[1]) > np.interp(a[0], (6.6, 8.1, 9.6), (9, 1.3, 1.45))          # beside the white the jaw is brown and passes into black
+        rust = (low and not pale and chin.buffer(.12).contains(g)) or side or (not low and not pale and not dark.contains(g))
+        r = np.hypot((a[1])/.62, (a[0]-patch[0])/.42) if low else 9
+        if low and r < 1.15 and rng.random() < 1-M.step((r-.5)/.6):
+            hair(q([a])[0], [a[1]*.5+rng.normal(0, .2), 1], rng.uniform(12, 20), black(), 2.4)
+            continue
+        d = [a[1]*(.10 if low else .16)+rng.normal(0, .14), 1.]
+        hair(q([a])[0], d, rng.uniform(26, 44)*(.8 if pale else 1.1), white() if pale else brown() if rust else black(), 2.6, rng.normal(0, .1))
+    poly(q(np.array(mouth.exterior.coords)), '#8a4f50')
+    for row in (M.UPPER,):
+        for n, a, b, d, g_, h in row:
+            for g in (1, -1):
+                w = np.linspace(0, 2*np.pi, 30)
+                o = np.c_[a+d*np.cos(w), g*b+g_*np.sin(w)]
+                if mouth.contains(Point(a, g*b)):
+                    poly(q(np.array(Polygon(o).intersection(mouth.buffer(-.04)).exterior.coords)), TOOTH, 1, '#6b5a50', 1.4)
+    for e, w in ((U, 9), (L, 8)):
+        e = np.r_[e[:0:-1]*[1, -1], e]
+        s.out.append('<path d="M'+'L'.join(f'{a:.1f} {b:.1f}' for a, b in q(e))+f'" fill="none" stroke="{BARE}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round"/>')
+    w = np.linspace(0, 2*np.pi, 60)
+    poly(q(np.c_[14.35+.75*np.sin(w), .98*np.sign(np.cos(w))*np.abs(np.cos(w))**.8]), '#1f1b1c')
+    s.out.append('</g>')
+    note(q([(9.35, -1.35)])[0], (cx-150, y+610), '两边的白', 'end')
+    note(q([(8.5, .0)])[0], (cx+70, y+710), '中间近黑')
+    note(q([(9.3, .42)])[0], (cx+110, y+640), '棕只有一条细边')
 
 
 # ---------------------------------------------------------------- ears
@@ -1268,6 +1337,7 @@ def page(stem='14-face'):
     lip_sections(s, 100, 2890)
     lip_middle(s, 100, 3850)
     lip_upper(s, 100, 4810)
+    chin_below(s, 100, 4810)
     ears(s, 700, 5980, 43)
     for i, n in enumerate(sum(map(lines, NOTES), [])):
         s.text(100, 7945+i*46, n, 25)

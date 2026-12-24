@@ -11,7 +11,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 import animal
 import fur
-from coat import M_REAR as REAR
+from coat import M_REAR as REAR, UNDER_REAR
 import mesh
 import rig
 from shape import M, back, chain, own
@@ -375,8 +375,8 @@ class Actor:
         """Share of white in the fur of the skin below the lower lip, at the share `u` of the way to the chin, column `w`: up to the slanting line below the corner, and towards the chin like the fur there."""
         next_ = np.interp(w, np.arange(g.shape[1]), gaussian_filter1d(M.step((self.beside()-.25)/.4), 2, mode='nearest'))
         far_ = M.step((u-.10)/.70)
-        back_ = np.interp(-p[..., 2], -REAR[:, 1], REAR[:, 0])
-        return np.maximum(M.step((p[..., 0]-back_+.12)/.30)*(1-far_*(1-next_)), next_*far_)
+        back_ = np.minimum(np.interp(-p[..., 2], -REAR[:, 1], REAR[:, 0]), np.interp(np.abs(p[..., 1]), *UNDER_REAR))
+        return np.maximum(M.step((p[..., 0]-back_+.12)/.30), next_*far_)
 
     def bare_rim(self):
         """How wide the lower lip is bare outside its dark roll, for each column of the skin below it: photographs of open mouths show a dark edge without fur, narrower at the corners."""

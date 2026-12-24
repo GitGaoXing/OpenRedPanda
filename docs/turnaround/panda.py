@@ -90,7 +90,7 @@ HINDTOES = np.array([(4.3, 2.15, .85), (2.05, 1.55, .95), (1.35, .5, 1), (1.35, 
 # Bones of the hand under the fur, left forepaw. The false thumb is an enlarged bone at the inner side of the wrist, behind the base of the first toe; it is not a toe.
 FALSE_THUMB, PISIFORM = np.array([35.9, 2.75, 1.0]), np.array([35.2, 5.6, 1.3])
 # Tail: way along its axis, radius. The axis leaves the rump at ROOT and falls by DROP degrees, a little less towards the tip.
-TAIL = np.array([(0, 3.78), (3, 4.15), (7, 4.3), (12, 4.3), (18, 4.26), (25, 4.26), (31, 4.14), (34.9, 3.58), (37.2, 2.52), (38.4, 0.78)])
+TAIL = np.array([(0, 3.8), (3, 4.35), (7, 4.7), (12, 4.8), (18, 4.8), (25, 4.8), (31, 4.65), (34.9, 4.0), (37.2, 2.8), (38.4, 0.86)])
 RUMP = 1.4                              # where the tail leaves the body as the fur shows it; the bones turn at ROOT, 2.8 cm further forward
 ROOT, DROP = np.array([4.2, 0, 23.3]), (21, 13)
 

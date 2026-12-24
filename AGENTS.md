@@ -31,16 +31,12 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 Done: the drawings, the body, the coat, the rig, the four motions, the Blender export and the live page.
 
-The owner has reviewed the model on the live page and named two things to change, in the drawings and in the model:
-
-- The extent of the white fur on the chin when the mouth is open.
-- The tail: thicker and fluffier. In the model it looks thinner than in the drawings.
-
-The drawings and the model agree on everything else, including the fuller belly, the flatter back, the raised arms and the lips.
+The drawings and the model agree, including the V of white under the chin with the mouth shut and open, and the thickness of the tail.
+The owner has not yet reviewed the chin and the tail in their present form.
 
 Next steps:
 
-1. Change chin and tail as named above, size table and drawings first, then the model.
+1. Collect the owner's review of chin and tail on the live page.
 2. Render new high-quality stills once the look is settled.
 3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
@@ -69,8 +65,10 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 
 ## Decisions to keep
 
-- Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 12 % thicker (the owner wants it thicker
-  still), and a round belly that makes the trunk about 15 % deeper than in the photographs.
+- Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 25 % thicker, and a round belly that
+  makes the trunk about 15 % deeper than in the photographs. The dense fur of the tail fills the drawn outline, loose tips
+  stand out beyond it.
+- The V under the chin is one line, `UNDERCHIN` in `docs/turnaround/sheet.py`, read by the sheets and by `adult/coat.py`.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. It turns outwards and is never laid back. Seen from the front it is a
   butterfly with a smooth waist; its hairs run across the lock, outwards and slightly down.

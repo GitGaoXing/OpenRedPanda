@@ -17,6 +17,7 @@ SHADES_SKIN = [(48, 34, 31), (40, 30, 29), (26, 22, 23), (234, 229, 225), (206, 
 # Degrees the hair turns from straight back towards the belly, by the place along the trunk (x). Measured on photograph cq16.
 TURN = (0, 8, 14, 21, 34, 44), (8, 20, 39, 46, 50, 46)
 M_REAR = np.array([(9.93, -8.40), (9.32, -8.76), (8.76, -9.27), (8.37, -9.97), (8.13, -10.8), (8.0, -11.8)])      # rear edge of the white of the chin in the open mouth, side view (x, z)
+UNDER_REAR = (1.0, 1.42, 1.78, 2.12), (8.0, 8.1, 8.8, 9.45)       # the same edge from straight below (distance from the middle, x): it runs inwards to the end of the V
 soft = lambda x, width: 1/(1+np.exp(-np.clip(x/width, -30, 30)))
 
 
@@ -150,6 +151,8 @@ class Map:
         # Longer hair under the belly, on the lower flank and on the upper arm down to the elbow, so that the arm has no visible root.
         low = np.clip(w['trunk']+.8*w['fore'], 0, 1)*step((22-p[:, 2])/7)*step((p[:, 0]-7)/5)*step((43-p[:, 0])/4)*step((p[:, 2]-7)/4)
         length, depth = length*(1+.45*low), depth*(1+.12*low)
+        # The hair of the tail stands off all round like a bottle brush: its dense part, not only its longest tips, fills the drawn outline.
+        length, depth = length*(1+.22*w['tail']), depth*(1+.26*w['tail'])
         self.length, self.depth = length, np.maximum(depth, .05)
         self.way = tangent(way, m)
         self.free = np.clip(ear*(1-.6*(1-front)), 0, 1)                  # hair that stands straight off the skin instead of following it
@@ -158,7 +161,7 @@ class Map:
         self.fine = 1+1.1*only+2*ear*np.maximum(front, rimmed)
         self.mixed = 1-.6*ear-.3*only
         self.uneven = 1+.2*only
-        self.ragged = 1-.35*only-.2*ear*(1-rimmed)+.9*ear*rimmed-.35*w['tail']
+        self.ragged = 1-.35*only-.2*ear*(1-rimmed)+.9*ear*rimmed-.10*w['tail']
         # Bare skin: nose, edges of the lids, lips, lining of the mouth.
         pit = np.zeros(len(p)); k = np.flatnonzero((x > 13) & (z < -5)); pit[k] = np.clip(-(skin.nose(h[k])+.012)/.03, 0, 1)
         hole = np.full(len(p), 9.)                                       # around the nostrils no sheen
@@ -413,12 +416,12 @@ class Map:
         o = np.argsort(t[:, 1])
         v = r[:, 0]-np.interp(r[:, 1], t[o, 1], t[o, 0])
         below = soft(-7.9-r[:, 2], .15)
-        V = np.array([(0, 10.9), (.6, 10.7), (1.2, 10.1), (1.7, 9.3), (2.1, 8.4), (2.5, 7.8), (3.2, 7.8)])          # how far back the white of the chin runs, by the distance from the middle
+        V = np.vstack([D.UNDERCHIN[:, ::-1]-[0, A.HEAD[0]], [(2.1, 9.1), (2.5, 8.2), (3.2, 7.8)]])          # how far back the white of the chin runs, by the distance from the middle: the V of the view from below
         chin = soft(r[:, 0]-np.interp(r[:, 1], *V.T), .15)*soft(lipz-r[:, 2]+.05, .08)*soft(3.3-r[:, 1], .2)
-        # Beside the lip it begins in the corner of the mouth, and its rear edge slants down and back: the expression sheet, mouth shut and open.
+        # Beside the lip it begins in the corner of the mouth, and its rear edge slants down and back: the expression sheet, mouth shut and open. Under the jaw both sides end level with it.
         j_ = np.flatnonzero((r[:, 0] > 7) & (r[:, 1] > .9) & (np.abs(up) < 8) & (up < .3))
         far_ = M.follow(r[j_], M.FULL)
-        side_ = np.zeros(len(p)); side_[j_] = soft(far_[:, 0]-np.interp(-far_[:, 2], -M_REAR[:, 1], M_REAR[:, 0]), .10)*soft(-up[j_]+.02, .06)*soft(-7.7-r[j_, 2], .15)
+        side_ = np.zeros(len(p)); side_[j_] = soft(far_[:, 0]-np.maximum(np.interp(-far_[:, 2], -M_REAR[:, 1], M_REAR[:, 0]), 8.6), .10)*soft(-up[j_]+.02, .06)*soft(-7.7-r[j_, 2], .15)
         beside = soft(r[:, 1]-1.55, .12)*(np.abs(up) < 8)
         chin = chin*(1-beside)+side_*beside
         edge = np.exp(-((r[:, 0]-np.interp(r[:, 1], *V.T)+.25)/.22)**2)*below*soft(3.-r[:, 1], .2)*(1-chin)
@@ -430,6 +433,7 @@ class Map:
         socket = np.exp(-(np.maximum(self.lid, 0)/(.17-.06*step((z+3.6)/.6)))**3)          # the dark rim of the eye is narrow above and wide below
         # Under the head everything behind the edge of the jaw is black.
         throat = below*soft(-v, .18)*(1-chin)
+        throat = np.maximum(throat, below*soft(np.interp(r[:, 1], *V.T)-.26-r[:, 0], .10)*soft(2.3-r[:, 1], .2)*(1-chin))         # and between the white sides of the chin, up to the point of the V
         g = np.array(D.curve(D.BORDER, 120))[::-1]
         low = soft(np.interp(p[:, 0], g[:, 0], g[:, 1])-p[:, 2], .25)*soft(46.5-p[:, 0], .5)
         throat = np.maximum(throat, low)

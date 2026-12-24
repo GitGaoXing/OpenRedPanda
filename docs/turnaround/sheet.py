@@ -802,6 +802,9 @@ def gaussian(v, k=2):
     return gaussian_filter1d(np.asarray(v, float), k)
 
 
+# From below, between the white of the two sides of the chin: how far forward the near-black fur of the throat reaches (x), by the distance from the middle.
+# A V whose point lies 1.2 cm behind the front of the lower lip. The coat of the model reads the same line.
+UNDERCHIN = np.array([(52.62, 0), (52.5, .22), (52.2, .56), (51.8, .9), (51.3, 1.24), (50.8, 1.5), (50.0, 1.75)])
 # Edge of the black throat on the underside of the head, left half: behind the chin, inside the cheeks. From frames of the animal on its back and with its head raised.
 THROAT = [(51.05, 0), (51.0, 1.3), (50.6, 2.1), (49.6, 3.0), (48.4, 4.0), (47.2, 4.9), (46.0, 5.55), (44.9, 6.1), (43.6, 6.6), (41, 6.9)]
 
@@ -830,7 +833,7 @@ def jaw(s, big=False):
         a = np.array([s.rng.uniform(50.95, 51.3), s.rng.choice([-1, 1])*s.rng.uniform(1.35, 2.2)])
         L = s.rng.uniform(.35, .8)
         s.line(curve([a, a+[-L*.5, .02*np.sign(a[1])], a+[-L, .06*np.sign(a[1])]], 6), WHITE, w*s.rng.uniform(.9, 1.6))
-    side = curve(np.array([(50.0, 1.75), (50.8, 1.5), (51.3, 1.24), (51.8, .9), (52.2, .56), (52.5, .22), (52.62, 0)]), 50)
+    side = curve(UNDERCHIN[::-1], 50)
     g = Polygon(np.r_[[(48, 1.9)], side, (side*[1, -1])[::-1], [(48, -1.9)]]).buffer(0)
     s.fill(g.intersection(box(49.8, -5, 60, 5)), BLACK)
     q = curve(np.array(THROAT), 60)
@@ -839,7 +842,7 @@ def jaw(s, big=False):
         s.fill(g.buffer(-r).difference(back), '#%02x%02x%02x' % c)
     dark = unary_union([q.intersection(j) for q in chin_patch('bottom')])
     s.fill(dark, LIP, PATCH[0][2])
-    s.line(LineString([(52.6, 0), (53.35, 0)]).difference(dark.buffer(.03)), '#b99472', w*1.2)      # thin line in the middle of the chin
+    s.line(LineString([(UNDERCHIN[0, 0], 0), (53.35, 0)]).difference(dark.buffer(.03)), '#b99472', w*1.2)      # thin line in the middle of the chin
     for k in (1, -1):
         for i in range(60 if big else 14):      # white hairs lean over the brown edge, brown ones into the black
             t = int(47-41*s.rng.random()**1.3)
@@ -858,6 +861,14 @@ def jaw(s, big=False):
             a = np.array([s.rng.uniform(50.6, 53.2), s.rng.uniform(-1.9, 1.9)])
             if j.buffer(-.15).contains(_point(a)):
                 s.line([a, a+[-.35, .06*np.sign(a[1])]], SOFT, w*.5)
+
+
+def brush(s, view, shape):
+    """The tail is the longest, loosest fur of all: long hairs stand off all along its outline."""
+    kept, s.rng = s.rng, np.random.default_rng(7)          # its own chance, so that the other hairs of a sheet stay where they are
+    for x, long, lift, gap in ((.5, .8, .45, .30), (-3., 1.0, .85, .20), (-6., 1.5, .62, .24)):          # longer and longer from the root on
+        s.hair(edge(shape).intersection(box(-60, -20, x, 40)), lay(view), long, lift, gap, '#7d5138', 1.5, shape)
+    s.rng = kept
 
 
 def draw(s, view, big=False, hairy=True):
@@ -891,6 +902,7 @@ def draw(s, view, big=False, hairy=True):
             s.line(q, SOFT, 1.3); s.hair(q, lambda _: (-.3, -1), .8, .25, .3, SOFT, 1.0)
         if hairy:
             s.hair(cut(edge(body), None, box(50.5, 0, 70, 22).union(box(-5, -1, 60, .3))), lay(view), 1.0, .2, .36, INK, 1.2, body)
+            brush(s, view, body)
         toes(s, view, 1, 'fore'); toes(s, view, 1, 'hind')
         with s.head():
             face(s, view, 1, big); nose(s, view, small, big); ear(s, view, 1, own, big)
@@ -960,6 +972,7 @@ def draw(s, view, big=False, hairy=True):
             nose(s, view, small, big)
         if hairy:
             s.hair(cut(edge(bulk), None, head), lay(view), 1.0, .2, .36, INK, 1.2, bulk)
+            brush(s, view, bulk)
             s.hair(cut(edge(head), box(45.0, -20, 52.0, 20)), lambda q: (-1, .3*np.sign(q[1])), .9, .3, .3, INK, 1.1, head)
         if hairy and not big:                   # coat of the belly: back and outwards from the middle line
             for i in range(170):
@@ -980,6 +993,8 @@ def draw(s, view, big=False, hairy=True):
                 s.fill(v, DARK); s.line(v, INK, 2)
         s.fill(bulk, RUST); rings(s, view, p)
         s.line(edge(bulk), INK, W)
+        if hairy:
+            brush(s, view, bulk)
         with s.head():
             q = nape[:np.argmax(nape[:, 1])+1]
             back = np.r_[(q*[1, -1])[::-1], q[1:]]
