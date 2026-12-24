@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小熊猫三维模型</title>
+<style>
+:root { --paper: #fffdf8; --ink: #2c2825; --soft: #6f675f; --line: #ded5c9; --on: #a84a22; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: #a2a09a; display: flex; flex-direction: column; overflow: hidden; }
+#stage { position: relative; flex: 1; min-height: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+canvas:focus-visible { outline: 3px solid var(--on); outline-offset: -3px; }
+#wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 12px 20px; border-radius: 8px; max-width: 80%; }
+#wait[hidden] { display: none; }
+#bar { background: var(--paper); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.set { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.set > span { color: var(--soft); margin-right: 2px; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; min-height: 34px; cursor: pointer; }
+button:hover { border-color: var(--soft); }
+button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+input[type=range] { accent-color: var(--on); width: 150px; }
+#note { color: var(--soft); min-width: 7em; font-variant-numeric: tabular-nums; }
+#clock { font-variant-numeric: tabular-nums; color: var(--soft); min-width: 6.5em; }
+@media (max-width: 700px) { #bar { gap: 8px 12px; padding: 8px 10px; } button { padding: 5px 9px; } input[type=range] { width: 110px; } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" tabindex="0" aria-label="小熊猫三维模型，拖动旋转，滚轮缩放，右键拖动平移"></canvas><div id="wait" role="status">正在载入…</div></div>
+<div id="bar">
+  <div class="set" id="clips"><span>动作</span></div>
+  <div class="set"><button id="play" aria-pressed="true">暂停</button><input id="time" type="range" min="0" max="1000" value="0" aria-label="进度"><span id="clock"></span></div>
+  <div class="set" id="speeds"><span>速度</span></div>
+  <div class="set" id="views"><span>角度</span></div>
+  <div class="set"><span>显示</span><button id="fur" aria-pressed="true">毛</button><button id="bones" aria-pressed="false">骨架</button></div>
+  <div class="set"><button id="save">存成图片</button><span id="note" role="status"></span></div>
+</div>
+<script type="module">
+import {Live} from './live.js';
+const $ = id => document.getElementById(id), wait = $('wait'), canvas = $('c'), ask = new URLSearchParams(location.search);
+const CLIPS = {idle: '站定', walk: '走路', yawn: '打哈欠、舔鼻子', threat: '站起来恐吓'};
+const VIEWS = {three: ['斜前', 48, 6], front: ['正面', 90, 2], side: ['侧面', 0, 2], rear: ['斜后', -45, 12], back: ['背面', -90, 6], top: ['俯视', 0, 86], head: ['头部', 60, 4, 'head']};
+const press = (box, on) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === on));
+const button = (box, k, text, act) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = text; b.onclick = act; box.append(b); };
+window.CLIPS = CLIPS;
+let live, dirty = true, held = false;
+const fail = e => { console.error(e); wait.hidden = false; wait.textContent = `没有打开：${e.message}`; };
+const progress = (what, got, all) => { wait.hidden = false; wait.textContent = `正在载入${what}… ${(got/1e6).toFixed(0)}${all ? ` / ${(all/1e6).toFixed(0)}` : ''} MB`; };
+
+function view(k) {
+  const [, turn, lift, focus] = VIEWS[k];
+  Object.assign(live, {turn, lift, focus: focus || 'middle', far: 1, off: [0, 0, 0]}); live.fit(); press($('views'), k); dirty = true;
+}
+async function clip(k) {
+  try { await live.choose(k, progress); wait.hidden = true; press($('clips'), k); play(true); } catch (e) { fail(e); }
+}
+function play(on) { live.playing = on; $('play').textContent = on ? '暂停' : '播放'; $('play').setAttribute('aria-pressed', on); dirty = true; }
+
+try {
+  live = window.live = new Live(canvas, ask.get('from') || 'model');
+  const first = CLIPS[ask.get('clip')] ? ask.get('clip') : 'idle';
+  await live.open(first, progress);
+  for (const [k, text] of Object.entries(CLIPS)) if (live.model.clips[k]) button($('clips'), k, text, () => clip(k));
+  for (const [k, [text]] of Object.entries(VIEWS)) button($('views'), k, text, () => view(k));
+  for (const s of [.25, .5, 1]) button($('speeds'), String(s), s === 1 ? '原速' : `${s} 倍`, () => { live.speed = s; press($('speeds'), String(s)); });
+  press($('clips'), first); press($('speeds'), '1'); view(VIEWS[ask.get('view')] ? ask.get('view') : first === 'yawn' ? 'head' : 'three');
+  wait.hidden = true;
+  if (ask.get('at')) { live.time = +ask.get('at'); play(false); }
+  if (ask.get('amount')) { live.amount = +ask.get('amount'); live.auto = false; }
+  if (ask.get('scale')) { live.scale = +ask.get('scale'); live.auto = false; }
+  requestAnimationFrame(loop);
+  if (!ask.get('light')) live.more().then(() => { dirty = true; }, e => console.warn('fine hair', e));
+} catch (e) { fail(e); }
+
+$('play').onclick = () => play(!live.playing);
+$('time').oninput = e => { play(false); live.time = e.target.value/1000*live.act.long*.99999; dirty = true; };
+const flip = (id, key) => { $(id).onclick = () => { live[key] = !live[key]; $(id).setAttribute('aria-pressed', live[key]); dirty = true; }; };
+flip('fur', 'fur'); flip('bones', 'skeleton');
+$('save').onclick = async () => {
+  play(false); $('save').disabled = true;
+  try {
+    live.draw(); while (!live.done) { for (let i = 0; i < 4 && !live.done; i++) live.draw(); $('note').textContent = `正在精修 ${Math.round(100*live.count/live.all)}%`; await new Promise(r => setTimeout(r)); }
+    const b = await live.picture(), l = document.createElement('a');
+    l.href = URL.createObjectURL(b); l.download = `小熊猫-${live.act.name}-${live.time.toFixed(2)}秒.png`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000);
+  } finally { $('save').disabled = false; dirty = true; }
+};
+
+// One finger or the left button turns, two fingers or the right button move, the wheel or a pinch brings it nearer.
+const down = new Map(); let span = 0;
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); down.set(e.pointerId, e); span = 0; });
+const lift_ = e => { down.delete(e.pointerId); span = 0; };
+canvas.addEventListener('pointerup', lift_); canvas.addEventListener('pointercancel', lift_);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+const shift = (dx, dy) => { const c = live.cam, k = c.pixel*c.far*devicePixelRatio; live.off = live.off.map((v, i) => v-dx*k*c.x[i]+dy*k*c.y[i]); };
+const nearer = k => { live.far = Math.min(3, Math.max(.12, live.far*k)); dirty = true; };
+canvas.addEventListener('pointermove', e => {
+  const was = down.get(e.pointerId); if (!was || !live?.cam) return;
+  const dx = e.clientX-was.clientX, dy = e.clientY-was.clientY; down.set(e.pointerId, e); dirty = true;
+  if (down.size === 2) {
+    const [a, b] = [...down.values()], d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+    if (span) nearer(span/d); span = d; shift(dx/2, dy/2);
+  } else if (e.buttons & 2 || e.shiftKey) shift(dx, dy);
+  else { live.turn += dx*.4; live.lift = Math.min(88, Math.max(-60, live.lift+dy*.3)); press($('views'), ''); }
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (live) nearer(Math.exp(e.deltaY*(e.ctrlKey ? .01 : .0015))); }, {passive: false});
+canvas.addEventListener('keydown', e => {
+  const k = {ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 4], ArrowDown: [0, -4]}[e.key];
+  if (k) { live.turn += k[0]; live.lift = Math.min(88, Math.max(-60, live.lift+k[1])); } else if (e.key === '+' || e.key === '=') nearer(.9); else if (e.key === '-') nearer(1.1); else if (e.key === ' ') play(!live.playing); else return;
+  e.preventDefault(); dirty = true;
+});
+new ResizeObserver(() => { const r = Math.min(devicePixelRatio, 2); canvas.width = Math.max(2, canvas.clientWidth*r); canvas.height = Math.max(2, canvas.clientHeight*r); if (live?.act) live.fit(); dirty = true; }).observe(canvas);
+
+let before = 0, slow = 16, calm = 0, limit = 1.5, rest = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const ms = now-before; before = now;
+  if (document.hidden || !live.act || $('save').disabled) return;
+  live.tick(Math.min(ms, 100)/1000);
+  const moving = live.playing || live.blend > 0;
+  if (!moving && !dirty && live.done) return;
+  dirty = false;
+  // Fewer picture points, then fewer and wider hairs, where the graphics chip is slow; more again where it has time.
+  if (moving && ms < 250) slow += (ms-slow)*.06;
+  if (moving && live.auto && ++calm > 40) {
+    if (slow > 21) { if (live.scale > 1) limit = live.scale = Math.max(1, live.scale-.25); else live.amount = Math.max(.1, live.amount*.75); calm = 0; rest = now+15000; }
+    else if (slow < 17.6 && now > rest) { if (live.amount < 1) live.amount = Math.min(1, live.amount*1.2); else if (live.scale < limit) live.scale += .25; calm = 0; }
+  }
+  try { live.draw(); } catch (e) { fail(e); live.act = null; return; }
+  $('time').value = live.time/live.act.long*1000;
+  $('note').textContent = moving || live.done || !live.count ? '' : `正在精修 ${Math.round(100*live.count/live.all)}%`;
+  $('clock').textContent = `${live.time.toFixed(1)} / ${live.act.long.toFixed(1)} 秒`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+.venv/
+out/
+__pycache__/
+*.pyc
+.DS_Store
+CLAUDE.local.md
+
+# Written next to the PNG sheets by the scripts in docs/turnaround
+/docs/turnaround/*.svg
+
+# Photographs and video frames are references only and never go into this repository
+*.jpg
+*.jpeg
+*.heic
+*.webp
+*.mp4
+*.mov
+photo-check*
