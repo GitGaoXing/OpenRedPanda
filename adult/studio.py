@@ -55,9 +55,8 @@ class Studio:
 
     `solids` are meshes with their own colours: name -> (vertices, quads, colour per vertex, roughness); `balls` are centre, line of sight and radius of the eyeballs.
     """
-    def __init__(self, skin_, coat, hairs, solids, balls, samples, ground=None, clear=False, light=None, open_=None, cheek=None):
-        """`open_` marks the faces of the skin that stay when the mouth opens, `cheek` the vertices that are then pink."""
-        build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light, open_, cheek)
+    def __init__(self, skin_, coat, hairs, solids, balls, samples, ground=None, clear=False, light=None):
+        build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light)
 
     def lids(self, shut):
         """The moist line of the lower lid disappears between the shut lids."""
@@ -65,25 +64,13 @@ class Studio:
         if shut != self.shut:
             self.shut = shut
             k = np.where(self.left, 1-np.clip(1.3*shut[0], 0, 1), 1-np.clip(1.3*shut[1], 0, 1))*self.wet
-            for m, tone in self.tones:
-                c = tone+(np.array([.15, .14, .165])-tone)*k[:, None]
-                m.color_attributes['tint'].data.foreach_set('color', np.column_stack([c, np.ones(len(c))]).ravel())
-
-    def blush(self, share):
-        """The inner side of the cheeks turns from the colour of the shut skin to pink as the lips part beside it."""
-        m, _ = self.tones[1]
-        self.tones[1] = m, self.tones[0][1]*(1-(self.cheek*share)[:, None])+np.array([.27, .075, .072])*(self.cheek*share)[:, None]
-        self.shut = None
-
-    def gape(self, yes):
-        self.skins[0].hide_render, self.skins[1].hide_render = yes, not yes
+            c = self.tone+(np.array([.15, .14, .165])-self.tone)*k[:, None]
+            self.skin.data.color_attributes['tint'].data.foreach_set('color', np.column_stack([c, np.ones(len(c))]).ravel())
 
     def move(self, vertices, hairs, solids, balls):
         def put(m, v):
             m.vertices.foreach_set('co', np.asarray(v, 'f').ravel()); m.update()
-        for o in self.skins:
-            if not o.hide_render:
-                put(o.data, vertices)
+        put(self.skin.data, vertices)
         for name, points in hairs.items():
             c = self.hair[name]
             c.position_data.foreach_set('vector', np.asarray(points, 'f').ravel())
@@ -130,7 +117,7 @@ class Studio:
         r.resolution_x, r.resolution_y = 2*round(wide*px/2), 2*round(high*px/2)
 
 
-def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light, open_=None, cheek=None):
+def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light):
     # The shader archive of Cycles 4.5 now and then gets an empty path and ends the process.
     os.environ['CYCLES_METAL_DISABLE_BINARY_ARCHIVES'] = '1'
     import bpy
@@ -189,7 +176,7 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
     # Skin under the hair, bare nose and lids.
     base = coat.colour@fur.linear(np.array(SHADES_SKIN))
     base = base+(np.array([.006, .005, .005])-base)*coat.dark[:, None]
-    self.shut, self.tones, self.wet, self.left = None, [], coat.wet, skin_.v[:, 1] > 0
+    self.shut, self.wet, self.left = None, coat.wet, skin_.v[:, 1] > 0
     mat, b = material('skin', 'tint', .5)
     b.inputs['Specular IOR Level'].default_value = .06
     # Leather of the nose: grained, with a sheen of sky on the upper side and dark below.
@@ -205,18 +192,11 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
     grain = mat.node_tree.nodes.new('ShaderNodeTexVoronoi'); grain.inputs['Scale'].default_value = 16
     bump = mat.node_tree.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = .5; bump.inputs['Distance'].default_value = .03
     mat.node_tree.links.new(grain.outputs['Distance'], bump.inputs['Height']); mat.node_tree.links.new(bump.outputs[0], b.inputs['Normal'])
-    self.skins, self.cheek = [], cheek
-    for q in (skin_.q, None if open_ is None else skin_.q[open_]):
-        if q is None:
-            continue
-        tone = base if cheek is None or not self.skins else base*(1-cheek[:, None])+np.array([.27, .075, .072])*cheek[:, None]
-        self.skins.append(solid('skin', skin_.v, q, tone, mat))
-        m = self.skins[-1].data
-        self.tones.append((m, tone))
-        m.attributes.new('nose', 'FLOAT', 'POINT').data.foreach_set('value', coat.nose.astype('f'))
-        m.attributes.new('rough', 'FLOAT', 'POINT').data.foreach_set('value', (.6-.18*coat.dark-.22*coat.wet).astype('f'))
-    for o in self.skins[1:]:
-        o.hide_render = True
+    self.skin = solid('skin', skin_.v, skin_.q, base, mat)
+    m = self.skin.data
+    self.tone = base
+    m.attributes.new('nose', 'FLOAT', 'POINT').data.foreach_set('value', coat.nose.astype('f'))
+    m.attributes.new('rough', 'FLOAT', 'POINT').data.foreach_set('value', (.6-.18*coat.dark-.22*coat.wet).astype('f'))
     self.lids((0, 0))
 
     def wet_eye():

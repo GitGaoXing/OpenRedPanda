@@ -82,17 +82,16 @@ vec3 shown(vec3 c) { c = max(c, 0.); return mix(12.92*c, 1.055*pow(c, vec3(1./2.
 vec3 linear(vec3 c) { return mix(c/12.92, pow((c+.055)/1.055, vec3(2.4)), step(.04045, c)); }
 `;
 const SURFACE_V = HEAD+FETCH+`
-layout(location=0) in uint id; layout(location=1) in vec4 tone; layout(location=2) in vec4 extra; layout(location=3) in vec4 more; layout(location=4) in float leaves;
-uniform mat4 view; uniform float mouth, gone;
+layout(location=0) in uint id; layout(location=1) in vec4 tone; layout(location=2) in vec4 extra; layout(location=3) in vec4 more;
+uniform mat4 view;
 out vec3 p, n, c; out vec4 e, m; out float rough;
 void main() {
   p = at(id); n = texelFetch(normals, cell(id), 0).xyz; c = tone.rgb; rough = tone.a; e = extra; m = more;
   gl_Position = view*vec4(p, 1);
-  if ((mouth > leaves) != (gone > .5)) gl_Position = vec4(0, 0, 2, 0)/0.;
 }`;
 const SURFACE_F = HEAD+LIGHT+`
 in vec3 p, n, c; in vec4 e, m; in float rough;
-uniform int kind; uniform vec3 plain; uniform float bare, mouth, away; uniform vec2 shut; uniform vec3 up, glintA[2], glintB[2];
+uniform int kind; uniform vec3 plain; uniform float bare, away; uniform vec2 shut; uniform vec3 up, glintA[2], glintB[2];
 out vec4 o;
 float hash(vec3 q) { q = fract(q*.3183099+.1); q *= 17.; return fract(q.x*q.y*q.z*(q.x+q.y+q.z)); }
 float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
@@ -115,12 +114,9 @@ void main() {
     glow = vec3(1.05)*smoothstep(.966, .986, one)+vec3(.23, .245, .29)*(.10*smoothstep(.45, .90, two)+.42*smoothstep(.85, 1.06, two));
     float cover = smoothstep(.55, .92, s == 0 ? shut.x : shut.y); glow *= 1.-cover; col = mix(col, vec3(.004, .003, .003), cover);
   }
-  float lid = m.y > 98. ? smoothstep(.04, .45, (m.x-99.)/.9)*max(shut.x, shut.y) : 0.;
-  float share = m.y < 98. ? smoothstep(m.x, m.y+2., mouth) : 0.;
   if (kind == 0) {
     wet = e.y*(1.-clamp(1.3*shut.x, 0., 1.))+e.z*(1.-clamp(1.3*shut.y, 0., 1.));
     col = mix(col, vec3(.15, .14, .165), wet);
-    col = mix(col, vec3(.27, .075, .072), e.w*share);
     nose = clamp(2.*e.x-1., 0., 1.);
     if (nose > .02) {                             // leather of the nose
       vec3 q = vec3(m.zw, m.z*m.w*.3);
@@ -133,11 +129,9 @@ void main() {
   }
   float s = max(dot(N, sun), 0.), day = through(shadow, fromSun, p, vec3(9), .10, soft, sum ? 4 : 8).x;
   if (kind == 1) shine = .03;
-  if (bare < .5 && kind == 0) col *= mix(1., .35+1.1*noise(vec3(m.z*55., m.w*14., 3.)), clamp(1.-3.*max(max(e.x, e.w), max(e.y, e.z)), 0., 1.)*(1.-lid));        // short down on the skin between the hairs
+  if (bare < .5 && kind == 0) col *= mix(1., .35+1.1*noise(vec3(m.z*55., m.w*14., 3.)), clamp(1.-3.*max(e.x, max(e.y, e.z)), 0., 1.));        // short down on the skin between the hairs
   if (bare > .5 && kind == 0) col = mix(plain, col, smoothstep(.1, .5, e.x));
-  if (bare > .5 && kind == 1) col = mix(col, plain, e.w);
   if (kind == 0) shine = bare > .5 ? .03 : .008+.05*max(wet, nose);
-  if (kind == 0 && bare < .5) col = mix(col, vec3(.0125, .0105, .0105), lid);
   vec3 fall = sum ? 4.*sky(beam.z)*max(dot(N, beam), 0.)*through(shadow2, fromSky, p, vec3(9), .10, soft, 4).x
                   : around(N)*mix(.30, 1., through(shadow2, fromSky, p, vec3(4), .12, .02, 6).x)*(kind == 1 ? .75 : 1.);
   vec3 out_ = col*(kind == 2 ? .55 : 1.)*(1.38*fall+.99*s*day/3.1416)+glow;
@@ -225,8 +219,8 @@ void main() {
   o = vec4(out_*mix(.90, 1.08, chance), cover*(stiff > .9 ? .9 : 1.));
 }`;
 const DARK_V = HEAD+FETCH+`
-layout(location=0) in uint id; layout(location=4) in float leaves; uniform mat4 view; uniform float mouth;
-void main() { gl_Position = view*vec4(at(id), 1); if (mouth > leaves) gl_Position = vec4(2, 2, 2, 1); }`;
+layout(location=0) in uint id; uniform mat4 view;
+void main() { gl_Position = view*vec4(at(id), 1); }`;
 const DARK_F = HEAD+`void main() {}`;
 const FLOOR_V = HEAD+`uniform mat4 view; uniform vec3 mid; out vec3 p; void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2.-1.; p = vec3(mid.xy+q*600., 0); gl_Position = view*vec4(p, 1); }`;
 const FLOOR_F = HEAD+LIGHT+`
@@ -318,17 +312,17 @@ export class Live {
     this.place = target(); this.normals = target();
     const ring = new Uint32Array(WIDE*this.high*4); ring.set(d.ring); this.ring = this.texture(gl.TEXTURE_2D, gl.RGBA32UI, WIDE, this.high, gl.RGBA_INTEGER, gl.UNSIGNED_INT, ring);
     // Surfaces.
-    const id = new Uint32Array(m.points).map((_, i) => i), never = new Float32Array(m.points).fill(1e3);
-    const surface = (ids, tone, extra, more, leaves, index) => {
+    const id = new Uint32Array(m.points).map((_, i) => i);
+    const surface = (tone, extra, more, index) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a);
       const one = (l, data, n, type, norm) => { this.buffer(data); gl.enableVertexAttribArray(l); type === gl.UNSIGNED_INT ? gl.vertexAttribIPointer(l, n, type, 0, 0) : gl.vertexAttribPointer(l, n, type, norm, 0, 0); };
-      one(0, ids, 1, gl.UNSIGNED_INT); one(1, tone, 4, gl.UNSIGNED_BYTE, true); one(2, extra, 4, gl.UNSIGNED_BYTE, true); one(3, more, 4, gl.FLOAT); one(4, leaves, 1, gl.FLOAT);
+      one(0, id, 1, gl.UNSIGNED_INT); one(1, tone, 4, gl.UNSIGNED_BYTE, true); one(2, extra, 4, gl.UNSIGNED_BYTE, true); one(3, more, 4, gl.FLOAT);
       if (index) this.buffer(index, gl.ELEMENT_ARRAY_BUFFER);
       gl.bindVertexArray(null); return a;
     };
-    this.body = surface(id, d.tone, d.extra, d.more, never, d.faces);
-    const pick = (a, n) => { const o = new a.constructor(d.torn.length*n); d.torn.forEach((v, i) => { for (let j = 0; j < n; j++) o[i*n+j] = a[v*n+j]; }); return o; };
-    this.torn = surface(d.torn, pick(d.tone, 4), pick(d.extra, 4), pick(d.more, 4), d.torn_at); this.tornCount = d.torn.length;
+    this.body = surface(d.tone, d.extra, d.more, d.faces);
+    this.gap = gl.createVertexArray(); gl.bindVertexArray(this.gap); this.buffer(d.gap); gl.enableVertexAttribArray(0); gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0); gl.bindVertexArray(null);
+    this.gapCount = d.gap.length;
     this.coat = [this.strands(d)];
     this.bones = gl.createVertexArray(); gl.bindVertexArray(this.bones); this.boneData = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.boneData);
     for (const l of [0, 1]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, 12*l); gl.vertexAttribDivisor(l, 1); }
@@ -498,16 +492,15 @@ export class Live {
     const box = Math.min(Math.max(56, .95*this.tall), .72*this.size*this.far*Math.max(1, w/h)+3), from = this.size*this.far < 60 ? c.mid : body;
     const toward = d => { const up = Math.abs(d[2]) > .99 ? [1, 0, 0] : [0, 0, 1], x = unit(cross(up, d)), y = cross(d, x); return times(flat(box, 1, 1+REACH), lookFrom(add(from, d, 200), x, y, d)); };
     const D = m.draws, elements = k => gl.drawElements(gl.TRIANGLES, D[k][1], gl.UNSIGNED_INT, 4*D[k][0]);
-    const open = mouth > .6, surfaces = {place: 0, normals: 1, mouth: open ? mouth : 0, gone: 0, away: 0};
+    const open = mouth > .6, surfaces = {place: 0, normals: 1, away: 0};
     const body_ = kinds => {
       gl.bindVertexArray(this.body);
       if (kinds) this.set({kind: 0}); elements('skin'); elements('claws');
       if (kinds) { this.set({kind: 2}); elements('eyeL'); elements('eyeR'); this.set({kind: 0}); } else if (open) elements('mouth');
-      gl.bindVertexArray(this.torn); gl.drawArrays(gl.TRIANGLES, 0, this.tornCount);
     };
-    // The open mouth is a window: the faces that joined the lips span it. A line of sight that enters by it and does not
+    // The open mouth is a window: a strip from lip to lip spans it. A line of sight that enters by it and does not
     // leave by it again (an odd number of crossings: the second bit of the stencil) ends in the mouth, never on the skin or the coat of the far side.
-    const window_ = away => { this.set({gone: 1, kind: 3, away}); gl.bindVertexArray(this.torn); gl.drawArrays(gl.TRIANGLES, 0, this.tornCount); this.set({gone: 0, kind: 0, away: 0}); };
+    const window_ = away => { this.set({kind: 3, away}); gl.bindVertexArray(this.gap); gl.drawArrays(gl.TRIANGLES, 0, this.gapCount); this.set({kind: 0, away: 0}); };
     const hair = {place: 0, normals: 1, most: m.hair.most, deep: m.hair.deep, mouth: mouth > .6 ? mouth : 0};
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     this.bind(2, gl.TEXTURE_2D, null); this.bind(3, gl.TEXTURE_2D, null);

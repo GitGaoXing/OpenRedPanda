@@ -32,11 +32,11 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 Done: the drawings, the body, the coat, the rig, the four motions, the Blender export and the live page.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
-The owner approved the chin with the mouth shut. The chin of the open mouth and the tail wait for the owner's review.
+The owner approved the face on the live page with the mouth shut and open. The tail has drawn no objection.
 
 Next steps:
 
-1. Collect the owner's review of chin and tail on the live page.
+1. Work through the known deviations from common modelling practice, listed at the end of `adult/README.md`.
 2. Render new high-quality stills once the look is settled.
 3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
@@ -68,9 +68,9 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - Deliberate exaggerations, not errors: head 12 % larger, trunk 3 cm shorter, tail 25 % thicker, and a round belly that
   makes the trunk about 15 % deeper than in the photographs. The dense fur of the tail fills the drawn outline, loose tips
   stand out beyond it.
-- The rear edge of the white under the chin is drawn once for the shut mouth (`UNDERCHIN`) and once for the open one (`UNDERCHIN_OPEN`, in the
-  frame of the jaw), both in `docs/turnaround/sheet.py` and read by the sheets and the model. `SLIP` in `adult/rig.py` moves the loose skin
-  of the chin with the lip, so that the first line comes to lie on the second. After a change compare both states enlarged, at one scale.
+- One skin, one pattern. The skin is cut once along the line of the lips (`adult/lips.py`); opening the mouth only parts the cut. A pose
+  never hides, swaps or recolours faces. The white under the chin is drawn on the shut mouth (`UNDERCHIN` in `docs/turnaround/sheet.py`)
+  and is carried along by the skin; `UNDERCHIN_OPEN` is used by the drawings only. After a change compare both states enlarged, at one scale.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. It turns outwards and is never laid back. Seen from the front it is a
   butterfly with a smooth waist; its hairs run across the lock, outwards and slightly down.

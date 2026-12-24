@@ -124,10 +124,6 @@ class Map:
         mouthy = soft(x-10.6, .12)*soft(4.-y, .1)
         lip = np.abs(up)+9*(1-mouthy)
         self.up, self.lip = up, lip
-        inner = (np.abs(up) < .30) & (x > 8.) & (np.maximum(-q['skull'][0], -q['jaw'][0]) > skin.head_fur(h)+.10)        # the lining of the mouth
-        self.sunk = np.maximum(-q['skull'][0], -q['jaw'][0])-skin.head_fur(h)       # how far a point lies inside the head
-        self.lining = inner | ((up < 0) & (up > -1.7) & (x > 8.) & (m[:, 2] > .15))      # with the inner side of the lower lip, which only an open mouth shows
-        self.inner = inner
         length = np.minimum(length, .10+.62*np.maximum(lid-.05, 0)+1.1*np.maximum(lid-.35, 0))
         length = np.minimum(length, .10+.55*pad)
         # The hair of the upper lip hangs over the line of the mouth; that of the lower lip is short at its edge.
@@ -172,7 +168,8 @@ class Map:
             hole[j] = np.minimum(hole[j], np.linalg.norm(h[j]-u_[:3]-t_[:, None]*g_, axis=1)-1.3*(u_[3]+(w_[3]-u_[3])*t_))
         pit = np.maximum(pit, soft(.12-hole, .02))
         self.nose = soft(.05-pad, .012)*(1-pit)*(1-soft(.11-np.abs(h[:, 1]), .025)*soft(-6.8-z, .06))
-        self.dark = np.maximum.reduce([soft(.07-pad, .012), soft(.13-lid, .03), soft(.09-lip, .02)*(.9-.55*step((y-.5)/1.2))])
+        self.dark = np.maximum.reduce([soft(.07-pad, .012), soft(.13-lid, .03), soft(.09-lip, .02)*(.9-.25*step((y-.5)/1.2))])
+        inner = (np.abs(up) < .30) & (x > 8.) & (np.maximum(-q['skull'][0], -q['jaw'][0]) > skin.head_fur(h)+.10)        # the skin that turns in between the lips
         self.bare = (pad < .035) | (lid < .06) | ((lip < .06) & (up < 9)) | inner
         q_ = (h-Y.mid)@Y.m.T
         round_ = np.arctan2(q_[:, 2], q_[:, 1])                           # 0 at the outer corner, -90 degrees below

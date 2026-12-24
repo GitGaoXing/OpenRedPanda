@@ -1,4 +1,4 @@
-"""The skin of the animal as a closed mesh, kept in out/skin.npz until the code that shapes it changes. Usage: mesh.py [STEP FACE]"""
+"""The skin of the animal as a closed mesh, kept in out/ until the code that shapes it changes. Usage: mesh.py [STEP FACE]"""
 import hashlib
 import sys
 import time
@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import shape as S
 import grid
+import lips
 
 HERE = Path(__file__).resolve().parent
 KEPT = HERE/'out'
@@ -22,7 +23,7 @@ def normals(v, q):
 
 
 def build(step=STEP, face=FACE):
-    text = b''.join((HERE/f).read_bytes() for f in ('shape.py', 'grid.py', 'mesh.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'lines.json'))
+    text = b''.join((HERE/f).read_bytes() for f in ('shape.py', 'grid.py', 'mesh.py', 'lips.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'lines.json'))
     path = KEPT/f'skin_{step}_{face}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if path.exists():
         d = np.load(path)
@@ -37,14 +38,14 @@ def build(step=STEP, face=FACE):
     big = lab == np.bincount(lab).argmax()
     new = np.cumsum(big)-1
     q = new[q[big[q[:, 0]]]]; v = v[big]
-    # The cells leave ripples: the body is smoothed more than the face, the edges of lids, lips and nostrils hardly.
+    # The cells leave ripples: the body is smoothed more than the face, the edges of lids and nostrils hardly.
     h = S.own(v*[1, 1, 1]); h[:, 1] = abs(h[:, 1])
     head = S.step((v[:, 0]-42)/2)
     edge = np.zeros(len(v))
     k = np.linalg.norm(h-S.Eye().mid, axis=1) < 1.
     edge[k] = .5
-    edge = np.maximum(edge, .6*((h[:, 0] > 10.) & (abs(S.M.above(h)) < .25)))
     v = grid.relax(v, q, 14, np.maximum(.45*head, np.maximum(edge, .5*(v[:, 2] < .9))))
+    v, q = lips.part(v, q, lips.Lips(f))
     KEPT.mkdir(exist_ok=True)
     for old in KEPT.glob(f'skin_{step}_{face}_*.npz'):
         old.unlink()

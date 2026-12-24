@@ -13,57 +13,13 @@ import shape as S
 import mesh
 import poses as P
 import face as F
+from lips import Lips
 from shape import A, H, M, SIZE, back, own, step, unit
 
 HERE = Path(__file__).resolve().parent
 KINDS = 'foreL', 'foreR', 'hindL', 'hindR'
 TAILS = 18                                              # frames along the tail
 BLUR = dict(fore=((17.6, 9.6, 2.6), (6, 5, 2.6)), hind=((19.5, 10.4, 4.0), (7, 6, 3)))        # as in poses.py: heights at which one bone hands over to the next, and over what length
-
-
-def along(p):
-    """How far round the lips a point lies, by its direction from the middle of the mouth: 0 in the corner, 1 in front."""
-    global _WAY
-    way = lambda q: np.arctan2(np.abs(q[:, 1]), q[:, 0]-9.)
-    if _WAY is None:
-        r = M.rim(); r = r[len(r)//2:]
-        _WAY = np.maximum.accumulate(way(r)), np.minimum.accumulate(np.clip((r[:, 0]-M.CORNER[0])/(M.FRONT-M.CORNER[0]), 0, 1))
-    return np.interp(way(p), *_WAY)
-
-
-_WAY = None
-
-
-def follow(p, angle, below=True):
-    """Where the skin of the face goes when the mouth opens: the drawn head (mouth.follow), and two things photographs of an open mouth add to it. The gap is
-    a wedge that starts narrow at the corners until the mouth is wide open, and the chin below the lip keeps its full pad of fur."""
-    q = M.follow(p, angle, below)
-    if not below or not angle:
-        return q
-    k, x, up = angle/M.FULL, p[:, 0], M.above(p)
-    on = step((x-11.2)/1.2)*step((1.5+up)/1.)
-    on = on*step((-up-.25)/.9)                          # the pad below the lip, not the lip: seen from the front the open lower lip narrows all the way down and is round at the bottom
-    q[:, 1] *= (1+.04*k*on)/(1-.24*k*on)
-    t = along(p)
-    shut = 1-np.maximum(t, 1e-6)**(PART[0]*np.clip(1-k, 0, 1)**PART[1])
-    q[:, 1] *= 1-.10*k*np.exp(-((t-.45)/.28)**2)*(1-step(-up/1.2))                 # and the sides of the lip run in towards the front
-    q += M.turn(np.array([[.32, 0, -.10]]), angle, np.zeros(3))*(k*step((x-12.)/1.)*step((-up-.12)/.5))[:, None]          # the front of the chin stays blunt
-    # The skin under the chin is loose and goes along with the lip: the band of white below it keeps its shape and runs out to the corners, as in the shut mouth.
-    y = np.abs(p[:, 1])
-    under = step((-up-.10)/.3)*k
-    on = np.interp(x, *SLIP[:2])*np.interp(y, (0, .5, 1.), (.5, .8, 1))
-    lift = np.interp(x+on, *SLIP[3:])-np.interp(x, *SLIP[3:])
-    q += M.turn(np.c_[on, 0*on, lift], angle, np.zeros(3))*under[:, None]
-    q[:, 1] += np.sign(p[:, 1])*under*np.interp(x, SLIP[0], SLIP[2])*np.interp(y/np.interp(x, *EDGE), (0, 1, 1.7), (0, 1, .1))
-    shut = shut*(1-step(-up/1.3))*step((x-M.CORNER[0]+.5)/.5)
-    edge = p-np.c_[0*up, 0*up, up]
-    return q+(M.follow(edge, angle, False)+np.c_[0*up, 0*up, up]-q)*shut[:, None]
-
-
-# How far (cm) that skin slips over the jaw in the wide open mouth, by the place x along the shut jaw: forwards, and outwards at the edge of the white; and the under side of the jaw (x, z) it slips on.
-SLIP = (4, 7, 9, 10, 10.5, 11, 11.5, 12, 12.5, 13.1), (0, .6, .95, 1., .9, .75, .55, .4, .2, 0), (0, .3, .55, .55, .37, .24, .17, .14, .14, 0), M.A.JAW[:, 0], M.A.JAW[:, 2]
-EDGE = (10, 10.5, 11, 11.5, 12, 12.5, 12.92, 13.1), (1.9, 1.72, 1.48, 1.22, .92, .58, .3, .3)
-PART = 1.3, .8                                          # in a mouth that just opens the gap grows from the corner to the front with this power of the way, and how fast that ends
 
 
 @dataclass
@@ -298,7 +254,7 @@ class Rig:
     def __init__(self, skin, coat, v, q, n, kept=None):
         self.skin, self.coat, self.v, self.q, self.n = skin, coat, v, q, n
         self.rest = P.standing()
-        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py'))+(S.DRAWINGS/'poses.py').read_bytes()+str(len(v)).encode()
+        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py', 'lips.py'))+(S.DRAWINGS/'poses.py').read_bytes()+str(len(v)).encode()
         path = HERE/'out'/f'weights_{len(v)}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
         if path.exists():
             self.w = np.load(path)
@@ -311,6 +267,7 @@ class Rig:
         self.flesh = Flesh(self)
         self.led = helped(self.w)                       # the shares of bones and helper bones
         self.h = own(v)
+        self.lips = Lips(skin)
         self.up = coat.up                               # height above the line of the mouth, 9 away from it
         x, y = self.h[:, 0], np.abs(self.h[:, 1])
         self.jaws = np.flatnonzero((x > 1.) & (self.h[:, 2] < -2.5) & (y < 7))
@@ -475,8 +432,7 @@ class Rig:
             i = np.flatnonzero(np.isin(ids, self.jaws, assume_unique=False))
             up = M.above(h[i]) if ids is None else self.above[ids[i]]
             q = h[i]
-            a, b = follow(q, look.mouth, False), follow(q, look.mouth, True)
-            h[i] = np.where((up >= 0)[:, None], a, b)
+            h[i] = self.lips(q, look.mouth, up < 0)
         for s, k in zip((1, -1), look.shut):
             if k:
                 if not hasattr(self, '_gap'):

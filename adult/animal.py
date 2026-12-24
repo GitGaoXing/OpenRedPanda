@@ -8,6 +8,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 import fur
+from lips import taper
 import mesh
 import sheet as D
 from coat import Map, far, outline
@@ -225,20 +226,12 @@ def eyes(skin, gaze=(22., 1.)):
     return [(c, d, skin.eye.BALL*SIZE), (c*FLIP, d*FLIP, skin.eye.BALL*SIZE)]
 
 
-def taper(v, up):
-    """The chin narrows below the lips: from the front the white fur of the upper lip hangs over it on both sides, as in every photograph."""
-    h = own(v)
-    k = .17*M.step((h[:, 0]-8.6)/2.4)*M.step((-up-.02)/.75)*(up < 5)
-    h[:, 1] *= 1-k
-    return np.where((k > 1e-4)[:, None], back(h), v)
-
-
 def dress(step=mesh.STEP, face=mesh.FACE):
     v, q = mesh.build(step, face)
     n, f = mesh.normals(v, q)
     skin = Skin()
     coat = Map(skin, v, n)
-    v = taper(v, coat.up)
+    v = back(taper(own(v), coat.up))
     n, f = mesh.normals(v, q)
     return skin, coat, fur.Skin(v, q, n, np.linalg.norm(f, axis=1)/2, coat), f
 

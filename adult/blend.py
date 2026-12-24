@@ -13,7 +13,7 @@ import rig
 import poses as P
 import face as F
 from rig import Face
-from shape import M, SIZE, back, own
+from shape import back, own
 
 PLAY = """# Choose a clip: walk, idle, yawn or threat. Then press the play button of this text editor.
 NAME = 'threat'
@@ -31,6 +31,18 @@ scene.frame_set(1)
 """
 BACK = 'pelvis', 'loin1', 'loin2', 'chest1', 'chest', 'neck1', 'neck2'
 LEG = dict(fore=('shoulder', 'upperarm', 'forearm', 'hand', 'fingers'), hind=('hip', 'thigh', 'shin', 'foot', 'toes'))
+
+
+MOUTH = 1., 2., 4., 8., 16., 26.                          # openings (degrees) kept as shape keys: the lips part fast at first, so the first ones lie close together
+
+
+def opening(angle):
+    """Shares of the keys of MOUTH for an opening: only the two beside it are used."""
+    return dict(zip(map(mouth_name, MOUTH), np.maximum(1-np.abs(np.arange(1, len(MOUTH)+1)-np.interp(angle, (0, *MOUTH), np.arange(len(MOUTH)+1))), 0)))
+
+
+def mouth_name(angle):
+    return f'mouth{angle:02.0f}'
 
 
 WAY = 0., .3, .45, .6, .72, .82, .91, 1.                    # moments of the raise at which the skin of the arms is kept as shape keys
@@ -116,13 +128,6 @@ def main(out, px=9.):
         p, w, *more = x.hairs[name]
         x.hairs[name] = (p[::n], w[::n]*n**.55, *(m[::n] for m in more))
     small = lambda k, w: w if k in ('teeth', 'tongue') else (w-[9.6, 0, -7.6])*[.72, .72, .45]+[9.6, 0, -7.6]
-    # The fur of the lower lip grows on a skin that only the open mouth shows; it waits with that skin behind the lips.
-    row, column = x._grown[:2]
-    p, *more = (a[:len(row)] for a in x.hairs['apron'])
-    n = max(1, len(p)//4000)
-    foot = lambda a: own(x.apron_curves(a)[:len(row)])
-    x.hairs['apron'] = back(small('apron', foot(1.).reshape(-1, 3))).reshape(p.shape).astype('f')[::n], *(m[::n] for m in more)
-    x.roots = np.c_[column/(len(M.rim())+2*film.EXT-1), row/(len(x.apron(1.))-1)][::n]
     from studio import Studio
     b, look = P.standing(), Face()
     solids = dict(x.claws)
@@ -130,10 +135,7 @@ def main(out, px=9.):
     # While the mouth is shut its lining is drawn together behind the lips.
     for k, (w, *more) in inside.items():
         solids[k] = back(small(k, w)), *more
-    keep = x.lips()
-    s.q, whole = s.q[keep], s.q
     st = Studio(s, x.coat, x.hairs, solids, x.eyes(b, look, np.zeros(3)), 64, ground=0.)
-    s.q = whole
     bpy = st.bpy
     from mathutils import Matrix, Vector
     say('scene')
@@ -157,7 +159,7 @@ def main(out, px=9.):
         e = r.pinna*(s.v[:, 1]*sign > 0)
         W[:, 46+j] = e; W[:, 7] -= e
     W[:, 7] = np.maximum(W[:, 7], 0)
-    skin = st.skins[0]
+    skin = st.skin
     skin.name = 'skin'
 
     def bind(o, W):
@@ -173,7 +175,7 @@ def main(out, px=9.):
 
     def key(o, name, v):
         o.shape_key_add(name=name, from_mix=False).data.foreach_set('co', np.asarray(v, 'f').ravel())
-    for name, f in (('mouth_half', Face(mouth=13.)), ('mouth_open', Face(mouth=26.)), ('blink.L', Face(shut=(1, 0))), ('blink.R', Face(shut=(0, 1))), ('breath', Face(breath=.3)), ('nose', Face(nose=1.)), ('brow', Face(brow=1.)), ('puff', Face(puff=1.))):
+    for name, f in (*((mouth_name(a), Face(mouth=a)) for a in MOUTH), ('blink.L', Face(shut=(1, 0))), ('blink.R', Face(shut=(0, 1))), ('breath', Face(breath=.3)), ('nose', Face(nose=1.)), ('brow', Face(brow=1.)), ('puff', Face(puff=1.))):
         key(skin, name, r.place(b, f)[0])
     for side, n in ((1, 'L'), (-1, 'R')):               # the skin behind a turned ear slides after it
         key(skin, f'ear_drag.{n}', back(r.h+r.trail(r.h, np.arange(len(r.h)), side)))
@@ -196,8 +198,8 @@ def main(out, px=9.):
         else:
             w[:, 7] = 1
             o.shape_key_add(name='rest')
-            for k, angle in (('mouth_half', 13.), ('mouth_open', 26.)):
-                key(o, k, back(x.mouth(angle)[name][0]))
+            for angle in MOUTH:
+                key(o, mouth_name(angle), back(x.mouth(angle)[name][0]))
             if name == 'tongue':                        # over the nose, with the lips a little apart
                 key(o, 'lick', back(x.mouth(1., 0., 1.)[name][0]))
         bind(o, w)
@@ -206,7 +208,7 @@ def main(out, px=9.):
         w = np.zeros((len(o.data.vertices), len(bones)), 'f'); w[:, 7] = 1
         bind(o, w)
     # Fur: every hair knows its place on the skin by a map in which each face has a cell of its own.
-    q = s.q[keep]
+    q = s.q
     n = int(np.ceil(np.sqrt(len(q))))
     cell = np.c_[np.arange(len(q)) % n, np.arange(len(q))//n].astype(float)
     corner = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])*.9+.05
@@ -235,17 +237,6 @@ def main(out, px=9.):
             at = (np.c_[np.arange(len(w)) % m_, np.arange(len(w))//m_]+.5)/m_
             c.surface, c.surface_uv_map = under_, 'roots'
             c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', at.astype('f').ravel())
-            o.parent = under_
-            o.modifiers.new('fur on skin', 'NODES').node_group = tree
-            continue
-        if name == 'apron':
-            under_ = st.solid['apron']
-            rows, columns = len(x.apron(1.)), len(M.rim())+2*film.EXT
-            i = np.zeros(len(under_.data.loops), int); under_.data.loops.foreach_get('vertex_index', i)
-            under_.data.uv_layers.new(name='roots').data.foreach_set('uv', np.c_[i % columns/(columns-1), i//columns/(rows-1)].astype('f').ravel())
-            under_.add_rest_position_attribute = True
-            c.surface, c.surface_uv_map = under_, 'roots'
-            c.attributes.new('surface_uv_coordinate', 'FLOAT2', 'CURVE').data.foreach_set('vector', np.clip(x.roots, .001, .999).astype('f').ravel())
             o.parent = under_
             o.modifiers.new('fur on skin', 'NODES').node_group = tree
             continue
@@ -280,9 +271,8 @@ def main(out, px=9.):
             T = np.concatenate([T, np.tile([[[0, 0, 0, 1.]]], (len(T), 1, 1))], 1)
             now = T@rest
             pose.append(np.array([inv(local[j])@(now[j] if u < 0 else inv(now[u])@now[j]) for j, u in enumerate(up)]))
-            half = look.mouth/13
             arms = {f'raise{j}.{n}': w for n, side in zip('LR', raising(b)) for j, w in enumerate(side)}
-            faces.append(dict(**arms, mouth_half=min(half, 1)-max(half-1, 0), mouth_open=max(half-1, 0), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'lick': look.lick},
+            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'lick': look.lick},
                               **{f'ear_drag.{n}': r.lag(turn, lay) for n, (turn, lay) in zip('LR', look.ears)}))
         act = bpy.data.actions.new(name); act.use_fake_user = True
         rigged.animation_data_create().action = act
@@ -319,6 +309,7 @@ def main(out, px=9.):
     # A camera to begin with, and quick settings.
     cam = motion.CLIPS['threat'].camera(0.)
     st.scene.render.filepath = '//'
+    st.scene.unit_settings.system, st.scene.unit_settings.scale_length, st.scene.unit_settings.length_unit = 'METRIC', .01, 'CENTIMETERS'          # one unit is a centimetre
     bpy.data.texts.new('choose clip').write(PLAY)
     say('clips')
     st.place(cam, 11.)

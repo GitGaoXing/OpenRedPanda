@@ -489,14 +489,4 @@ class Skin:
             g = np.concatenate([np.c_[self.nose.front(z_)+.012, 0*z_, z_], H['groove']])
             r = np.min([np.linalg.norm(q-u-np.clip((q-u)@(v-u)/((v-u)@(v-u)), 0, 1)[:, None]*(v-u), axis=1) for u, v in zip(g, g[1:])], axis=0)
             d[i] = -smin(-a, r-.045, .09)
-        # The mouth: a slit along the line between the lips that opens into the cavity.
-        i = np.flatnonzero((h[:, 0] > 8.) & (h[:, 2] < -5.5))
-        if len(i):
-            q = h[i]
-            up = M.above(q)
-            x, y = q[:, 0], np.abs(q[:, 1])
-            slit = np.maximum(np.abs(up)-.045, np.maximum(10.35-x, .7*(y-4.2)))
-            hollow = np.maximum.reduce([np.abs(up-.15)-.42*np.clip((13.1-x)/.8, .1, 1), 8.6-x, x-12.9, y-(.25+1.35*np.sqrt(np.clip((13.0-x)/3., 0, 1)))])
-            hollow = np.maximum(hollow, d[i]+.30)
-            d[i] = -smin(-d[i], smin(slit, hollow, .1), .05)
         return d

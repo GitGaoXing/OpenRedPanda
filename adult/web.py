@@ -20,8 +20,9 @@ import fur
 import motion
 import poses as P
 import rig
+from lips import seam
 from rig import Face
-from shape import M, back, own
+from shape import back
 from studio import SHADES_SKIN, eyeball
 
 CELLS = .42, .17                                        # width of a cell of the skin on the body and on the head
@@ -135,21 +136,13 @@ class Web:
         roots = np.concatenate([x.hairs[k][0][:, 0] for k in ('guard', 'middle', 'under')])
         tint = np.concatenate([x.hairs[k][2].mean(1) for k in ('guard', 'middle', 'under')])
         gap, i = cKDTree(roots).query(s.v, k=8, workers=8)
-        furred = np.clip((.45-gap[:, 5])/.25, 0, 1)*(1-c.nose)*(1-c.wet)*(1-self.lid)
+        furred = np.clip((.45-gap[:, 5])/.25, 0, 1)*np.clip((c.pad-.03)/.05, 0, 1)*(1-c.wet)*(1-self.lid)        # none on the pad of the nose, its nostrils and its groove
         tone[:len(s.v)] = base+(tint[i].mean(1)*(.42+.5*self.tight[:, None])-base)*furred[:, None]
-        more[:, :2] = 99, 100
         rough[:len(s.v)] = .6-.18*c.dark-.22*c.wet
         left = s.v[:, 1] > 0
-        extra[:len(s.v)] = np.c_[.5*np.clip((.07-c.pad)/.03, 0, 1)*(h[:, 0] > 11)+.5*c.nose, c.wet*left, c.wet*~left, x.cheek()]
-        angles = np.linspace(film.OPEN, M.FULL, 90)
-        near = np.flatnonzero(np.linalg.norm(h-[11, 0, -8.5], axis=1) < 7)
-        gone = np.stack([x.parted_at(h[near], a) for a in angles], 1)
-        more[:len(s.v), 0] += .9*np.clip(1.4*self.lid, 0, 1)           # the lids
+        extra[:len(s.v)] = np.c_[.5*np.clip((.07-c.pad)/.03, 0, 1)*(h[:, 0] > 11)+.5*c.nose, c.wet*left, c.wet*~left, 0*c.wet]
         more[:len(s.v), 2:] = h[:, 1:]                   # where the grain of the nose lies
-        for k, much in ((0, .05), (1, .6)):             # opening of the mouth at which the lips part here
-            over = gone > much
-            more[near, k] = np.where(over.any(1), angles[over.argmax(1)], more[near, k])
-        quads = {'skin': s.q[x.lips()]}
+        quads = {'skin': s.q}
         for k in self.claws:
             a, m = self.groups[k]; _, q, t, r = x.claws[k]
             tone[a:a+m], rough[a:a+m] = t, r
@@ -158,8 +151,6 @@ class Web:
             a, m = self.groups[k]
             t = t*np.interp(self.inside[k][0][:, 0], (6.5, 9, 11.5), (.3, .7, 1))[:, None]       # little light comes to the back of the mouth
             tone[a:a+m], rough[a:a+m] = t, r
-            if k in ('flap', 'apron'):
-                extra[a:a+m, 3] = np.clip((np.max(self.inside[k][2], 1)-.045)/.03, 0, 1)      # skin that carries fur: plain where the fur is off
             quads.setdefault('mouth', []).append(np.asarray(q)+a)
         for j, k in enumerate(('eyeL', 'eyeR')):
             a, m = self.groups[k]
@@ -177,28 +168,15 @@ class Web:
             draws[k] = [at, int(t.size)]; at += t.size
             faces.append(t)
         f.add('faces', np.concatenate(faces).astype('u4'))
-        torn = s.q[~x.lips()]                            # faces between the lips: each goes as soon as one of its corners parts
-        when = more[torn, 0].min(1)
-        t = tri(torn); w = np.repeat(np.r_[when, when], 3)
-        f.add('torn', t.astype('u4').ravel()); f.add('torn_at', w.astype('f'))
-        every.append(torn)
+        # The gap between the lips, as a strip from the edge of the upper to that of the lower one: the page looks into the mouth through it (live.js).
+        a, b = seam(s.v, s.q).T
+        t = tri(np.stack([a[:-1], a[1:], b[1:], b[:-1]], 1))
+        f.add('gap', t.astype('u4').ravel())
         f.add('tone', np.c_[srgb(tone), np.round(255*np.clip(rough, 0, 1)).astype('u1')])
         f.add('extra', np.round(255*np.clip(extra, 0, 1)).astype('u1'))
         f.add('more', more)
-        f.add('ring', self.outwards(self.ring(every)).astype('u4'))
+        f.add('ring', self.ring(every).astype('u4'))
         return draws
-
-    def outwards(self, ring):
-        """Turns the neighbours of the points of the skins beside the lips so that their normals point out of the mouth."""
-        p = self.points(P.standing(), Face(mouth=26.))
-        for k in ('flap', 'apron'):
-            a, n = self.groups[k]; r = ring[a:a+n]; v = p[a:a+n]
-            m = np.cross(p[r[:, 0]]-v, p[r[:, 1]]-v)+np.cross(p[r[:, 2]]-v, p[r[:, 3]]-v)
-            b = P.standing().head
-            out = film.Actor.away(own((v-b.new)@b.R+b.old))@b.R.T
-            if (m*out).sum(1).mean() < 0:
-                ring[a:a+n] = r[:, [1, 0, 3, 2]]
-        return ring
 
     def ring(self, quads):
         """For the normal of each point: its two neighbours in one face and in the face across."""
@@ -245,31 +223,20 @@ class Web:
             _, now, _, _ = x.pose(b, look)
             _, maps = x.rig.place(b, look)
             for k, (p, _, _, c, w) in x.hairs.items():
-                if k == 'apron':
-                    long_[k][:, j] = x._long(a) if a > film.OPEN else 0
-                elif a > film.OPEN and k not in ('whiskers', 'bristles', 'tufts', 'fans'):
+                if a > film.OPEN and k not in ('whiskers', 'bristles', 'tufts', 'fans'):
                     q = rig.carry(p[:, [0, -1]], c, w, maps)
                     d, e = q[:, 1]-q[:, 0], now[k][:, -1]-now[k][:, 0]
                     long_[k][:, j] = np.clip((d*e).sum(1)/np.maximum((d*d).sum(1), 1e-9), 0, 1)
-        open_ = self.points(P.standing(), Face(mouth=26.))
-        for k in ('whiskers', 'bristles', 'tufts', 'fans', 'apron', 'guard', 'lone', 'middle', 'under'):
+        for k in ('whiskers', 'bristles', 'tufts', 'fans', 'guard', 'lone', 'middle', 'under'):
             p, w, t, c, share = x.hairs[k]
             m = len(p)
-            on = rest
             if k in ('tufts', 'fans'):
                 corner = np.where((p[:, 0, 1] > 0)[:, None], ear[1], ear[-1])
             elif k in ('whiskers', 'bristles'):
                 corner = np.c_[c[:, 0], beside[c[:, 0]]]
-            elif k == 'apron':                          # it grows on a skin that only the open mouth shows
-                p = x.apron_curves(26.)
-                i = np.zeros(m, int); red = len(x._red[1])
-                for part, on_ in ((slice(0, m-red), 'apron'), (slice(m-red, m), 'flap')):
-                    a, n = self.groups[on_]
-                    i[part] = a+cKDTree(open_[a:a+n]).query(p[part, 0])[1]
-                corner, on = np.c_[i, self.beside_all[i]], open_
             else:
                 corner = c[:, :3]
-            tri = on[corner]
+            tri = rest[corner]
             F, o = frames_of(tri), tri.mean(1)
             place = at*(p.shape[1]-1)
             lo = np.minimum(place.astype(int), p.shape[1]-2); g = (place-lo)[None, :, None]
@@ -279,7 +246,7 @@ class Web:
             good = np.isfinite(q).all((1, 2)) & (np.abs(q).max((1, 2)) < most) & (np.linalg.norm(p[:, -1]-p[:, 0], axis=1) > 1e-3)
             t = .5*t+.5*np.sqrt(t*self.among(p[:, 0], t, k)[:, None])
             tone = [srgb(t[:, a:b].mean(1)) for a, b in ((0, 2), (p.shape[1]//2-1, p.shape[1]//2+1), (-3, None))]
-            kind = np.full((m, 1), {'whiskers': 255, 'bristles': 255}.get(k, {'tufts': 128, 'fans': 128, 'apron': 50}.get(k, 0)), 'u1')
+            kind = np.full((m, 1), {'whiskers': 255, 'bristles': 255}.get(k, {'tufts': 128, 'fans': 128}.get(k, 0)), 'u1')
             order = rng.permutation(np.flatnonzero(good))
             out['corner'].append(corner[order].astype('u4'))
             extra = np.c_[w.max(1)/.05, under/DEEP, rng.random(m)]                # greatest radius, how deep in the coat at root, middle and tip, and a chance
@@ -288,7 +255,7 @@ class Web:
                 out[name].append(np.c_[tint, kind][order])
             out['long'].append(np.round(255*long_[k][order]).astype('u1'))
             sizes[k] = len(order)
-        fixed = sum(sizes[k] for k in ('whiskers', 'bristles', 'tufts', 'fans', 'apron'))
+        fixed = sum(sizes[k] for k in ('whiskers', 'bristles', 'tufts', 'fans'))
         out = {k: np.concatenate(v) for k, v in out.items()}
         # Patches of the coat, and in each the hairs by chance, so that any first part of them covers it evenly.
         some = rng.choice(len(s.v), 30000, replace=False)
@@ -316,26 +283,21 @@ class Web:
 
     def among(self, root, tint, name):
         """Mean colour of the hairs around each hair. The light in a coat has passed through many of them: half the colour of a hair is that of its neighbours, so a pale one among dark ones looks dark."""
-        rng = np.random.default_rng(2)
-        if name == 'apron' or name in ('whiskers', 'bristles'):
-            if name != 'apron':
-                return tint.mean(1)
-            at, of = root, tint.mean(1)
-        else:
-            if not hasattr(self, 'crowd'):
-                h = [self.x.hairs[k] for k in ('guard', 'middle', 'under', 'tufts', 'fans')]
-                at, of = np.concatenate([a[0][:, 0] for a in h]), np.concatenate([a[2].mean(1) for a in h])
-                i = rng.choice(len(at), min(len(at), 500000), replace=False)
-                self.crowd = cKDTree(at[i]), of[i]
-            tree, of = self.crowd
-            return of[tree.query(root, k=16, workers=10)[1]].mean(1)
-        return of[cKDTree(at).query(root, k=40, workers=10)[1]].mean(1)
+        if name in ('whiskers', 'bristles'):
+            return tint.mean(1)
+        if not hasattr(self, 'crowd'):
+            h = [self.x.hairs[k] for k in ('guard', 'middle', 'under', 'tufts', 'fans')]
+            at, of = np.concatenate([a[0][:, 0] for a in h]), np.concatenate([a[2].mean(1) for a in h])
+            i = np.random.default_rng(2).choice(len(at), min(len(at), 500000), replace=False)
+            self.crowd = cKDTree(at[i]), of[i]
+        tree, of = self.crowd
+        return of[tree.query(root, k=16, workers=10)[1]].mean(1)
 
     def buried(self, p, name):
         """How far points of hairs lie below the outside of the coat, in centimetres: the light of the sky reaches them through that much hair."""
         x = self.x
-        if name in ('whiskers', 'bristles', 'tufts', 'fans', 'apron'):
-            much = dict(tufts=.45, fans=.3, apron=.30).get(name, 0.)
+        if name in ('whiskers', 'bristles', 'tufts', 'fans'):
+            much = dict(tufts=.45, fans=.3).get(name, 0.)
             return np.tile(much*np.array([1, .5, 0]), (len(p), 1))
         v, n = x.s.v, x.s.n
         if not hasattr(self, 'top'):
@@ -412,15 +374,13 @@ def main(out, *names):
     old = json.loads(kept.read_text()) if kept.exists() and names else dict(clips={})
     f = File(out/'still.bin.gz')
     draws = w.surfaces(f)
-    x = w.x
-    w.beside_all = w.ring([np.asarray(q)+w.groups[k][0] for k, (_, q, *_) in w.inside.items()])[:, :2]
     fine = File(out/'fine.bin.gz')
     hair = w.hair(f, fine); say('hair', hair['sizes'], 'more', hair['more'])
     parts, finer = f.save(), fine.save(); say('written', *(f'{k.path.stat().st_size/1e6:.1f} MB' for k in (f, fine)))
     clips = old['clips']
     for name in [k for k in names if k in CLIPS] if names else CLIPS:
         clips[name] = w.clip(name, out/f'{name}.bin.gz'); say(name)
-    kept.write_text(json.dumps(dict(points=w.at, skin=len(x.s.v), draws=draws, hair=hair, parts=parts, finer=finer, clips=clips, version=int(time.time()))))
+    kept.write_text(json.dumps(dict(points=w.at, skin=len(w.x.s.v), draws=draws, hair=hair, parts=parts, finer=finer, clips=clips, version=int(time.time()))))
     say('done')
 
 
