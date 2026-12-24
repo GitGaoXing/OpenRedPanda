@@ -173,7 +173,7 @@ class Coat:
         q = self.parts(p)
         x = p[:, 0]
         q['hindfoot'] = np.maximum(q['hindfoot'][0], heel(p)), q['hindfoot'][1]
-        for k, more in dict(tail=1.2*step((x-0)/5), trunk=.6*step((-4.5-x)/3.5)).items():       # they sink into each other before they end
+        for k, more in dict(tail=4*step(x/4), trunk=.6*step((-4.5-x)/3.5)).items():       # they sink into each other before they end
             q[k] = q[k][0]+more, q[k][1]
         head = join(*q['skull'], *q['jaw'], .5)
         fore = join(*q['fore'], *q['forefoot'], self.ANKLE)
@@ -425,7 +425,7 @@ class Skin:
         q = C.parts(p, 3.)
         less = lambda k, t: (q[k][0]+t, q[k][1])
         x, z = p[:, 0], p[:, 2]
-        body = join(*less('trunk', np.interp(x, (-8, -2, 34, 44), (2.4, self.TRUNK, self.TRUNK, 1.7))+1.6*step((-3.5-x)/4.5)), *less('tail', self.TAIL+3.4*step((x+1.)/5.5)), 5*step((x+8.)/4)*(1-step((x-.5)/4)))
+        body = join(*less('trunk', np.interp(x, (-1, 8, 34, 44), (self.TAIL, self.TRUNK, self.TRUNK, 1.7))+1.6*step((-3.5-x)/4.5)), *less('tail', self.TAIL+3.4*step((x+1.)/5.5)), 5*step((x+8.)/4)*(1-step((x-.5)/4)))
         for kind in ('hind', 'fore'):
             a, n = less(kind, self.leg_fur(z, kind))
             foot = less(kind+'foot', self.FOOT+.30*step((x-(41.0 if kind == 'fore' else 11.8))/1.2))

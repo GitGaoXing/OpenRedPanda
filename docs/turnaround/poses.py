@@ -362,8 +362,9 @@ def footstep(kind, p):
 # Tail: how far its first, middle and last third point off the line of travel, from 36 frames of a red panda seen from behind (BV1JV411n76R, 48.8 to 50.6 s, three strides).
 # Pelvis: a walking dog (motion capture of Zhang et al. 2018) turns it 11 degrees; with 13 the root of the tail moves aside as far as in those frames. The chest follows the dog.
 PELVIS_YAW, PELVIS_ROLL, CHEST_YAW, CHEST_ROLL = (13, 0.), (3, .33), (6, PHASE), (3, PHASE+.33)
-TAIL_YAW = ((10, 0.), (13, .045), (15, .073))
-WALKTAIL = ((0, 200), (7, 217), (24, 217), (40, 196))             # about 37 degrees below level, as an animal walking slowly carries it; the last part levels out above the ground
+TAIL_YAW = ((8, 0.), (10.7, .045), (12.3, .073))
+# Beiguo carries the tail straight back while walking (BV1i4oHBYEip 2, 26, 29.5 and 53 s; BV1h9bz66ERo 47.4 s): it goes on where the back ends, 2 to 17 degrees below level as a whole, and only its last third droops.
+WALKTAIL = ((0, 200), (10, 194), (24, 192), (40, 203))
 
 
 def sideways(t, much=1.):

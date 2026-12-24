@@ -37,8 +37,7 @@ The owner approved the face on the live page with the mouth shut and open. The t
 Next steps:
 
 1. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
-2. Render new high-quality stills once the look is settled.
-3. Later: other ages, and a low-polygon version for games. Neither has been started here.
+2. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 

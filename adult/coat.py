@@ -149,7 +149,9 @@ class Map:
         low = np.clip(w['trunk']+.8*w['fore'], 0, 1)*step((22-p[:, 2])/7)*step((p[:, 0]-7)/5)*step((43-p[:, 0])/4)*step((p[:, 2]-7)/4)
         length, depth = length*(1+.45*low), depth*(1+.12*low)
         # The hair of the tail stands off all round like a bottle brush: its dense part, not only its longest tips, fills the drawn outline.
-        length, depth = length*(1+.22*w['tail']), depth*(1+.26*w['tail'])
+        # It gets so little by little from the hips on, or the tail would look as if it were plugged in.
+        brush = (w['trunk']+w['tail'])*step((8-p[:, 0])/17)
+        length, depth = length*(1+.22*brush), depth*(1+.26*brush)
         self.length, self.depth = length, np.maximum(depth, .05)
         self.way = tangent(way, m)
         self.free = np.clip(ear*(1-.6*(1-front)), 0, 1)                  # hair that stands straight off the skin instead of following it
@@ -158,7 +160,7 @@ class Map:
         self.fine = 1+1.1*only+2*ear*np.maximum(front, rimmed)
         self.mixed = 1-.6*ear-.3*only
         self.uneven = 1+.2*only
-        self.ragged = 1-.35*only-.2*ear*(1-rimmed)+.9*ear*rimmed-.10*w['tail']
+        self.ragged = 1-.35*only-.2*ear*(1-rimmed)+.9*ear*rimmed-.10*brush
         # Bare skin: nose, edges of the lids, lips, lining of the mouth.
         pit = np.zeros(len(p)); k = np.flatnonzero((x > 13) & (z < -5)); pit[k] = np.clip(-(skin.nose(h[k])+.012)/.03, 0, 1)
         hole = np.full(len(p), 9.)                                       # around the nostrils no sheen
