@@ -19,6 +19,7 @@ from shape import M, back, chain, own
 LICK = np.array([(10.6, 0, -7.9), (11.6, 0, -8.25), (12.6, 0, -8.68), (13.4, 0, -8.92), (14.1, 0, -8.98), (14.7, 0, -8.74), (15.08, 0, -8.25), (15.27, 0, -7.7), (15.28, 0, -7.15), (15.12, 0, -6.7)])       # middle of the tongue that licks the nose, in the head
 OPEN = .6                                               # degrees: below this the lips are shut
 EXT = 4                                                 # the skins beside the lips run on by so many columns behind each corner, under the fur of the cheek
+CUTS = np.array([3., 5, 7, 10, 14, 19, 26])              # degrees of the mouth at which the hair above the upper lip is measured
 LAG, LOOSE = .055, .9                                   # when the skin changes its speed, the tips of the hair go on as before by this share, seen over so many seconds
 
 
@@ -67,6 +68,11 @@ class Actor:
         self.claws = animal.claws(self.skin)
         tree = cKDTree(s.v)                             # a claw goes with the skin around its root
         self.beds = {k: tree.query(v[len(v)//4:len(v)//2].mean(0), k=16)[1] for k, (v, *_) in self.claws.items()}
+        h = self.rig.h                                  # the skin deep in the shut mouth, where the drawn mouth has its own surfaces, bears no hair
+        self.deep = (h[:, 0] > 7.5) & (h[:, 0] < 9.15) & (np.abs(h[:, 1]) < 1.75) & (h[:, 2] > -8.75) & (h[:, 2] < -7.3)
+        for name in ('guard', 'lone', 'middle', 'under'):
+            i = np.flatnonzero(~self.deep[self.hairs[name][3][:, 0]])
+            self.hairs[name] = tuple(a[i] for a in self.hairs[name])
         self.within = (self.coat.m[:, 1] < .42) & (self.rig.h[:, 0] < 11.5)       # near the mouth: skin that faces inwards or down
         stay = np.unique(s.q[self.lips()])              # whiskers stand on skin that is there also when the mouth is open
         for name in ('whiskers', 'bristles'):
@@ -126,7 +132,7 @@ class Actor:
     @staticmethod
     def sunk(angle):
         """How far the drawn lips and the skins beside them wait under the fur, at every point of the line of the mouth: they come out where the lips part."""
-        return .45*(1-np.maximum(M.step(Actor.parted(angle)/.12), M.step((angle-3.5)/5.)))[:, None]
+        return .45*(1-np.maximum(M.step(Actor.parted(angle)/.12), M.step((angle-6.)/8.)))[:, None]
 
     def parted_at(self, h, angle):
         """The same for points of the closed head, by their direction from the middle of the mouth."""
@@ -182,8 +188,7 @@ class Actor:
 
     def beside(self):
         """Share of white in the fur of the chin where the drawn skin of the lower lip ends, for each of its columns."""
-        from coat import COLOURS
-        c = self.coat.colour[:, [COLOURS.index(k) for k in ('white', 'cream', 'strand', 'smoke', 'grey')]].sum(1)
+        c = self.pale()
         stay = np.unique(self.s.q[self.lips()])
         stay = stay[(self.coat.up[stay] < 0) & (self.rig.h[stay, 0] > 6.5)]
         g, i = cKDTree(self.rig.h[stay]).query(self.rest()[1], k=24)
@@ -263,15 +268,23 @@ class Actor:
         rows += [(low+high)/2, high]
         return np.array(rows)-.45*(1-M.step((angle-4)/6))*out          # it comes out after its hair
 
-    def inward(self, p):
-        """Which points, counted from the head, lie inside the line of the open upper lip and not above it."""
+    @staticmethod
+    def inward(p, angle=M.FULL):
+        """Which points, counted from the head, lie inside the line of the upper lip, open by `angle`, and not above it."""
         from shapely import contains_xy
         from shapely.geometry import Polygon
-        U = Actor.edges(M.FULL)[0]
+        U = Actor.edges(angle)[0]
         way = lambda a: np.arctan2(np.abs(a[:, 1]), a[:, 0]-9.)
         k = way(U[len(U)//2:]); o = np.argsort(k)
         lip = np.interp(way(p), k[o], U[len(U)//2:][o, 2])
         return contains_xy(Polygon(np.vstack([U[:, :2], U[-1, :2]-[3, .15], U[0, :2]-[3, -.15]])).buffer(-.03), p[:, 0], p[:, 1]) & (p[:, 2] < lip+.16)
+
+    @staticmethod
+    def outside(q, angle):
+        """Share of each hair, given as points from its root, that stays out of the mouth open by `angle`."""
+        n = q.shape[1]-1
+        k = Actor.inward(q.reshape(-1, 3), angle).reshape(-1, n+1); k[:, 0] = False
+        return np.where(k.any(1), np.maximum(k.argmax(1)-1.3, 0)/n, 1.)
 
     def apron_hair(self, rng):
         """The fur of that skin. In front of the slanting line below the corner it is white, behind it red; below the middle of the lip it is black, short and thin."""
@@ -286,18 +299,16 @@ class Actor:
         p = self.on_apron(g, u, w)[0]
         lip = g[0][np.clip(np.round(w).astype(int), 0, C-1)]
         d = np.linalg.norm(p-lip, axis=1)
-        back_ = np.interp(-p[:, 2], -REAR[:, 1], REAR[:, 0])
-        pale = M.step((p[:, 0]-back_+.12)/.30)
-        next_ = self.beside()[np.clip(np.round(w).astype(int), 0, C-1)]
-        far_ = M.step((u/(R-1)-.35)/.45)
-        white = rng.random(n) < pale*(1-far_)+next_*far_        # towards the chin it takes the colour of the fur there
+        near_, beside_ = self.covered(p)
+        white = self.chin_white(g, u/(R-1), w, p)*(1-near_)+beside_*near_+rng.normal(0, .10, n) > .5
         y = np.abs(p[:, 1])
         r = d/(.44*np.exp(-(y/.40)**2)+.02)
         dark = (y < 1.) & (rng.random(n) < 1-M.step((r-.70)/.80))
         bare = self.bare_rim()[np.clip(np.round(w).astype(int), 0, C-1)]
         in_ = M.step((d-bare)/.45)                      # 0 at the bare edge of the lip
         dark |= rng.random(n) < .6*(1-M.step((d-bare)/.09))         # a few short dark hairs beside it
-        keep = ~(dark & (rng.random(n) < .12)) & (d > bare+rng.uniform(-.03, .03, n))
+        # Where the fur of the chin already covers it no dark hair comes out through the white.
+        keep = (white | dark | (near_ < .3)) & ~(dark & (rng.random(n) < .12)) & (d > bare+rng.uniform(-.03, .03, n))
         long = np.where(dark, rng.uniform(.15, .27, n), rng.uniform(.34, .58, n)*(.55+.45*in_))
         long = np.where(white | dark, long, rng.uniform(.6, 1.1, n))
         t = np.linspace(0, 1, 9)
@@ -338,17 +349,34 @@ class Actor:
             shape[some], red[some], thick[some] = line[i]-line[i, :1], tint[i], wide[i]
         shape *= rng.uniform(.75, 1., m)[:, None, None]
         # No hair hangs into the open mouth: it is as long as it stays outside, and there is none on the edge itself.
-        q = (p[:, None]+shape).reshape(-1, 3)
-        in_ = self.inward(q).reshape(m, 9); in_[:, 0] = False
-        end = np.where(in_.any(1), in_.argmax(1)-1, 8)
-        shape *= (np.maximum(end-.5, 0)/8*(end < 8)+(end == 8))[:, None, None]
+        self._cut = np.stack([self.outside(self.on_apron(self.flap(a), *at)[0][:, None]+shape, a) for a in CUTS], 1)
         lip = g[0][np.clip(np.round(at[1]).astype(int), 0, g.shape[1]-1)]
-        shape *= ((np.linalg.norm(p-lip, axis=1) > .07) & (end > 1))[:, None, None]
+        shape *= (np.linalg.norm(p-lip, axis=1) > .07)[:, None, None]
         self._red = *at, np.linalg.norm(shape[:, -1], axis=1), shape
         radius = np.vstack([radius[keep], thick])
         tone = np.vstack([tone[keep], red])
         zero = np.zeros((len(tone), 4), int)
         return self.apron_curves(M.FULL).astype('f'), radius.astype('f'), np.minimum(tone, 1).astype('f'), zero, zero.astype('f')
+
+    def covered(self, p):
+        """For points of the open head: how close they lie to the skin that stays below the lip (1 = upon it), and the share of white in the fur there. Hair that comes out through that fur has its colour."""
+        c, h = self.coat, self.rig.h
+        stay = np.unique(self.s.q[self.lips()])
+        stay = stay[(c.up[stay] < 0) & (h[stay, 0] > 5.5)]
+        gap, i = cKDTree(rig.follow(h[stay], M.FULL)).query(p, k=12)
+        return 1-M.step((gap[:, 0]-.30)/.25), M.step((self.pale()[stay[i]].mean(1)-.25)/.4)
+
+    def pale(self):
+        """Share of white in the colour of the coat."""
+        from coat import COLOURS
+        return self.coat.colour[:, [COLOURS.index(k) for k in ('white', 'cream', 'strand', 'smoke', 'grey')]].sum(1)
+
+    def chin_white(self, g, u, w, p):
+        """Share of white in the fur of the skin below the lower lip, at the share `u` of the way to the chin, column `w`: up to the slanting line below the corner, and towards the chin like the fur there."""
+        next_ = np.interp(w, np.arange(g.shape[1]), gaussian_filter1d(M.step((self.beside()-.25)/.4), 2, mode='nearest'))
+        far_ = M.step((u-.10)/.70)
+        back_ = np.interp(-p[..., 2], -REAR[:, 1], REAR[:, 0])
+        return np.maximum(M.step((p[..., 0]-back_+.12)/.30)*(1-far_*(1-next_)), next_*far_)
 
     def bare_rim(self):
         """How wide the lower lip is bare outside its dark roll, for each column of the skin below it: photographs of open mouths show a dark edge without fur, narrower at the corners."""
@@ -374,7 +402,8 @@ class Actor:
         """Share of its length that each of these hairs has with the mouth so far open."""
         w = self._grown[1]
         wide = np.interp(w-EXT, np.arange(len(M.rim())), self.parted(angle))
-        return np.r_[.3+.7*wide, np.full(len(self._red[1]), M.step((angle-2.)/3.))]
+        k = np.clip(np.searchsorted(CUTS, angle), 1, len(CUTS)-1); f = np.clip((angle-CUTS[k-1])/(CUTS[k]-CUTS[k-1]), 0, 1)
+        return np.r_[.3+.7*wide, M.step((angle-2.)/3.)*(self._cut[:, k-1]*(1-f)+self._cut[:, k]*f)]
 
     def apron_curves(self, angle):
         u, w, long, fan, rise, bend, dark = self._grown
@@ -479,6 +508,7 @@ class Actor:
             m = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0)); m /= np.linalg.norm(m, axis=2)[..., None]+1e-9
             m *= np.sign((m*self.away(g.reshape(-1, 3)).reshape(g.shape)).sum(2).mean())
             at.append(g.reshape(-1, 3)); way_out.append(m.reshape(-1, 3))
+        self._jaw = cKDTree(at[1]), at[1], way_out[1], skins[1][0].shape[1]
         at, way_out = np.vstack(at), np.vstack(way_out)
         tree = cKDTree(at)
         rings = np.array(rings)
@@ -525,6 +555,13 @@ class Actor:
         for name, parts in out.items():
             at = np.cumsum([0]+[len(v) for v, _ in parts])
             done[name] = np.vstack([v for v, _ in parts]), np.vstack([t+a for (_, t), a in zip(parts, at)])
+        # Nothing comes out through the skin of the jaw.
+        for name in ('ridge', 'lining'):
+            v, t = done[name]
+            i = len(M.rim())*2+1 if name == 'lining' else 0         # its first ring is the lip
+            gap, j = self._jaw[0].query(v[i:])
+            high = ((v[i:]-self._jaw[1][j])*self._jaw[2][j]).sum(1)+.05
+            v[i:] -= self._jaw[2][j]*(np.clip(high, 0, .4)*(gap < .6)*(j > 3*self._jaw[3]))[:, None]
         return done
 
     @staticmethod
@@ -575,9 +612,8 @@ class Actor:
                 d = np.linalg.norm(g-g[:1], axis=2)
                 full = self.apron(M.FULL)
                 rim_ = 1-M.step((np.linalg.norm(full-full[:1], axis=2)-self.bare_rim()[None])/.07)
-                rear = 1-M.step((full[..., 0]-np.interp(-full[..., 2], -REAR[:, 1], REAR[:, 0])+.15)/.35)
-                far_ = M.step((np.linspace(0, 1, len(full))-.35)/.45)[:, None]
-                rear = rear*(1-far_)+(1-self.beside())[None]*far_
+                at = np.meshgrid(np.linspace(0, 1, len(full)), np.arange(full.shape[1]), indexing='ij')
+                rear = 1-M.step((self.chin_white(full, *at, full)-.3)/.4)
                 spot = 1-M.step((d/(.44*np.exp(-(g[..., 1]/.40)**2)+.02)-.95)/.45)
                 for much, tone in ((rear, (.030, .014, .010)), (np.maximum(spot, rim_), (.035, .026, .025))):
                     c = c+(np.array(tone)-c)*much.reshape(-1, 1)
@@ -598,6 +634,19 @@ class Actor:
             out[k] = w, t, c, tint[k][1]
         return out
 
+    def swallowed(self):
+        """Which points of the skin of the head lie inside the lining of the open mouth."""
+        if not hasattr(self, '_in'):
+            n = 2*len(M.rim())+1
+            ring = self.mouth(M.FULL)['lining'][0][:15*n].reshape(-1, n, 3)[1:]
+            near, mid = ring.reshape(-1, 3), np.repeat(ring.mean(1), n, 0)
+            p = np.where((self.coat.up >= 0)[:, None], rig.follow(self.rig.h, M.FULL, False), rig.follow(self.rig.h, M.FULL))
+            self._in = np.zeros(len(p), bool)
+            some = np.flatnonzero(np.linalg.norm(p-[9.5, 0, -8.8], axis=1) < 4.5)
+            gap, i = cKDTree(near).query(p[some])
+            self._in[some] = (((p[some]-near[i])*(mid[i]-near[i])).sum(1) > 0) & (gap < .8) & (p[some, 0] < 9.9)
+        return self._in
+
     def torn_hair(self, layer):
         """Which hairs of a layer grow on faces that the open mouth leaves out."""
         if not hasattr(self, '_torn'):
@@ -614,9 +663,9 @@ class Actor:
         return self._torn[layer]
 
     def cheek(self):
-        """Share of the skin beside the teeth, which shows its inner side when the mouth opens."""
+        """Share of the skin beside the teeth and deep in the mouth, which shows its inner side when the mouth opens."""
         c, h = self.coat, self.rig.h
-        return ((c.up > -.85) & (c.up < .7) & self.within & (h[:, 0] > 8.5) & ((c.up < 0) | (c.m[:, 2] < -.45))).astype(float)
+        return ((c.up > -.85) & (c.up < .7) & self.within & (h[:, 0] > 8.5) & ((c.up < 0) | (c.m[:, 2] < -.45)) | self.swallowed()).astype(float)
 
     def lips(self):
         """Faces of the skin that stay when the mouth opens: not those that join the lips, nor the lining, for which the drawn mouth has its own surfaces."""
@@ -696,6 +745,8 @@ class Actor:
                 d = q-q[:, :1]
                 q = (q[:, :1]+d*np.cos(a)+np.cross(axis, d)*np.sin(a)+axis*(d@axis)[..., None]*(1-np.cos(a))).astype('f')
             if look.mouth > OPEN:                        # hair of the parts that an open mouth does without
+                i = np.flatnonzero(self.swallowed()[c[:, 0]])          # nor any hair within its lining
+                q[i] = q[i][:, :1]+(q[i]-q[i][:, :1])*(1-M.step((look.mouth-3.)/7.))
                 i = self.torn_hair(k)                    # it grows shorter as the lips part, so that nothing jumps
                 q[i] = q[i][:, :1]+(q[i]-q[i][:, :1])*(1-self.parted_at(self.rig.h[c[i, 0]], look.mouth))[:, None, None]
                 if k in self.close:                     # and no hair hangs into the mouth
@@ -704,12 +755,12 @@ class Actor:
                     some = q[i][:, [n//3, 2*n//3, n-1]].reshape(-1, 3)
                     f = b.head
                     h = own((some-shift-f.new)@f.R+f.old)
-                    in_ = self.hollow(h, look.mouth, .04).reshape(-1, 3)
-                    over = in_.any(1) & (self.coat.over[c[i, 0]] >= .3)          # the hair of the upper lip hangs over its edge, but not into the mouth
-                    j, much = i[over], np.array([.2, .3, .62])[in_[over].argmax(1)]
+                    over = self.coat.over[c[i, 0]] >= .3                         # the hair of the upper lip hangs over its edge, but not into the mouth
+                    out_ = self.hollow(h, look.mouth, .04).reshape(-1, 3).any(1) & ~over
+                    j = i[self.coat.up[c[i, 0]] > -.05]
+                    much = self.outside(own((q[j].reshape(-1, 3)-shift-f.new)@f.R+f.old).reshape(-1, n, 3), look.mouth)
                     much = 1-(1-much)*self.parted_at(self.rig.h[c[j, 0]], look.mouth)
                     q[j] = q[j][:, :1]+(q[j]-q[j][:, :1])*much[:, None, None]
-                    out_ = in_.any(1) & ~over
                     i = i[out_ | self.cave(h, look.mouth).reshape(-1, 3).any(1)]
                     q[i] = q[i][:, :1]+(q[i]-q[i][:, :1])*(1-self.parted_at(self.rig.h[c[i, 0]], look.mouth))[:, None, None]
             hairs[k] = q
