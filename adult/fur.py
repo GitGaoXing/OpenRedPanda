@@ -102,6 +102,7 @@ class Skin:
     def __init__(self, vertices, quads, normals, area, coat):
         self.v, self.q, self.n, self.area = vertices, quads, normals, area
         self.depth, self.length, self.colour, self.bare = coat.depth, coat.length, coat.colour, coat.bare.astype(float)
+        self.beyond = coat.beyond
         self.calm, self.free, self.gather, self.fine = coat.calm, coat.free, coat.gather, coat.fine
         self.mixed, self.uneven, self.ragged = coat.mixed, coat.uneven, coat.ragged
         self.rings, self.along, self.banded = coat.rings.astype(float), coat.along, coat.banded
@@ -125,12 +126,14 @@ class Skin:
 
     def roots(self, density, rng, power, most, seen=None, more=1.):
         """Random points, denser where the coat is shorter: `size` to the `power`, at most `most` times as many, times `more`."""
-        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.area*density*(self.bare[self.q].mean(1) < .4)
+        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.area*density*(self.bare[self.q].mean(1) < .4)*(self.beyond[self.q].max(1) > 0)
         if seen is not None:
             rate = rate*seen
         f = np.repeat(np.arange(len(self.q)), rng.poisson(rate))
         s, t = rng.random((2, len(f)))
-        return Roots(self.q[f], np.stack([(1-t)*(1-s), (1-t)*s, t*s, t*(1-s)], 1), self)
+        c, w = self.q[f], np.stack([(1-t)*(1-s), (1-t)*s, t*s, t*(1-s)], 1)
+        k = (w*self.beyond[c]).sum(1) > 0                # the edge of the nose runs across the faces: each hair asks for itself
+        return Roots(c[k], w[k], self)
 
     def land(self, p):
         """Nearest point of the skin, the direction hair rises in and the direction it lies in."""

@@ -1,6 +1,6 @@
-"""The mouth in the skin. The skin is one surface, cut once along the line between the lips; the same points and faces serve the shut mouth and the open one.
+"""The mouth in the skin. The skin is one surface, open along the line between the lips (topo.py); the same points and faces serve the shut mouth and the open one.
 
-`part` makes that cut. `Lips` holds a grid over the skin beside the cut, from the edge of each lip outwards, and says where the grid lies when the mouth is open: the drawn
+`Lips` holds a grid over the skin beside the cut, from the edge of each lip outwards, and says where the grid lies when the mouth is open: the drawn
 line of the lip lies as far out as the fur, the bare skin of the shut mouth deeper, so the edges come out as the lips part, and the skin beside them follows.
 """
 import hashlib
@@ -316,69 +316,6 @@ def crease(h):
     return out, way
 
 
-def part(v, q, lips):
-    """Cuts the skin along the line between the lips: the points of the mesh nearest the line move onto it, and between the corners each becomes two, one for each lip."""
-    from grid import relax
-    h = own(v)
-    way = np.arctan2(h[:, 1], h[:, 0]-(M.CORNER[0]-.6))
-    end = lips.a[-1]
-    near = (h[:, 0] > 8.) & (h[:, 2] > -11) & (h[:, 2] < -6) & (np.abs(way) < end+.25)
-    up = np.full(len(v), 9.); up[near] = M.above(h[near])
-    some = np.flatnonzero((np.abs(up[q]) < .6).all(1))
-    f = q[some]
-    low = up[f].mean(1) < 0
-    edge = np.sort(np.stack([f, np.roll(f, -1, 1)], 2).reshape(-1, 2), 1)
-    of = np.repeat(np.arange(len(f)), 4)
-    key = edge[:, 0].astype('i8')*len(v)+edge[:, 1]
-    order = np.argsort(key, kind='stable'); key, of, edge = key[order], of[order], edge[order]
-    pair = np.flatnonzero(key[1:] == key[:-1])
-
-    def between():
-        e = edge[pair[low[of[pair]] != low[of[pair+1]]]]
-        ids, n = np.unique(e, return_counts=True)
-        return e, ids[n > 2]
-    for _ in range(50):                                 # where two corners of the cut touch, one face changes sides
-        e, twice = between()
-        if not len(twice):
-            break
-        for p in twice:
-            j = np.flatnonzero((f == p).any(1) & low)
-            low[j[np.argmax(up[f[j]].mean(1))]] = False
-    after = {}
-    for a, b in e:
-        after.setdefault(a, []).append(b); after.setdefault(b, []).append(a)
-    start = min((p for p in after if len(after[p]) == 1), key=lambda p: way[p])
-    chain, seen = [start], {start}
-    while True:
-        to = [p for p in after[chain[-1]] if p not in seen]
-        if not to:
-            break
-        chain.append(to[0]); seen.add(to[0])
-    chain = np.array(chain)
-    t = gaussian_filter1d(way[chain], 3, mode='nearest')
-    t = np.maximum.accumulate(t+1e-6*np.arange(len(t)))
-    keep = np.flatnonzero(np.abs(t) <= end); keep = keep[1:-1]
-    chain, t = chain[keep], t[keep]
-    line = np.stack([np.interp(t, lips.all, lips.line[:, k]) for k in range(3)], 1)
-    v = v.copy(); v[chain] = back(line)
-    far = cKDTree(line).query(h, distance_upper_bound=.6)[0]
-    hold = np.where(np.isfinite(far), step((np.minimum(far, .6)-.25)/.3), 1.); hold[chain] = 1
-    v = relax(v, q, 10, hold)
-    inner = chain[1:-1]                                 # the two ends stay whole: the corners
-    twin = np.full(len(v), -1); twin[inner] = len(v)+np.arange(len(inner))
-    q = q.copy()
-    g = q[some[low]]; g = np.where(twin[g] >= 0, twin[g], g); q[some[low]] = g
-    v = np.vstack([v, v[inner]])
-    v[inner, 2] += HAIR; v[twin[inner], 2] -= HAIR
-    h = own(v); near = np.flatnonzero(np.linalg.norm(h-[11.5, 0, -8.5], axis=1) < 4.5)
-    v[near] = back(h[near]+crease(h[near])[0])
-    # The height above the line tells the two lips apart from here on, so every point of the cut lies on its own side of it.
-    for i, up in ((inner, HAIR), (twin[inner], -HAIR)):
-        for _ in range(4):
-            v[i, 2] += up-M.above(own(v[i]))
-    return v, q
-
-
 CREASE = .14                                            # depth (cm) of the crease between the shut lips
 HAIR = .003                                             # half the width of the cut
 
@@ -386,8 +323,10 @@ HAIR = .003                                             # half the width of the 
 def seam(v, q):
     """The points along the cut, those of the upper and those of the lower lip, from one corner to the other; at both ends the point of the corner itself, which is one."""
     h = own(v)
-    some = np.flatnonzero((np.linalg.norm(h-[11.5, 0, -8.5], axis=1) < 4.5) & (h[:, 0] > 9.))
-    pair = some[cKDTree(v[some]).query_pairs(3*HAIR, output_type='ndarray')]
+    e = np.sort(np.stack([q, np.roll(q, -1, 1)], 2).reshape(-1, 2), 1)
+    e, faces = np.unique(e[:, 0]*len(v)+e[:, 1], return_counts=True)
+    e = e[faces == 1]; some = np.unique([e//len(v), e % len(v)])          # the cut is the only edge the skin has
+    pair = some[cKDTree(v[some]).query_pairs(2.5*HAIR, output_type='ndarray')]
     d = v[pair[:, 0]]-v[pair[:, 1]]
     pair = pair[(np.abs(d[:, :2]).max(1) < 1e-4) & (np.abs(d[:, 2]) > HAIR)]
     pair = np.where((v[pair[:, 0], 2] > v[pair[:, 1], 2])[:, None], pair, pair[:, ::-1])

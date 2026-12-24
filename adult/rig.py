@@ -128,23 +128,38 @@ def blend(w, T):
     return (w@T.reshape(len(T), -1).astype('f')).reshape(-1, 3, 4)
 
 
+def averages(q, n):
+    """The matrix that replaces the value of every point by the mean of its neighbours."""
+    a, b = q.ravel(), np.roll(q, -1, 1).ravel()
+    g = coo_matrix((np.ones(2*len(a), 'f'), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
+    return diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1)).astype('f')@g
+
+
+def read(v, n, at, up, k=14):
+    """The matrix that reads values kept at the points `v` of one net, with normals `n`, at the points `at` of another: the flattest slope through the nearest ones."""
+    gap, i = cKDTree(np.hstack([v, .5*n])).query(np.hstack([at, .5*up]), k=k, workers=8)
+    w = np.maximum(1-(gap/(gap[:, -1:]*1.001))**2, 0)**2
+    a = unit(np.cross(up, np.where(np.abs(up[:, :1]) < .7, [[1., 0, 0]], [[0, 0, 1.]]))); b = np.cross(up, a)
+    d = (v[i]-at[:, None])/gap[:, -1:, None]
+    X = np.stack([np.ones(d.shape[:2]), np.einsum('ijk,ik->ij', d, a), np.einsum('ijk,ik->ij', d, b)], 2)
+    M = np.einsum('ij,ijk,ijl->ikl', w, X, X)+np.diag([0, .02, .02])
+    c = w*np.einsum('ik,ijk->ij', np.linalg.inv(M)[:, 0], X)
+    return coo_matrix((c.ravel().astype('f'), (np.repeat(np.arange(len(at)), k), i.ravel())), (len(at), len(v))).tocsr()
+
+
 class Flesh:
     """Keeps joints round. Weights alone let the inner side of a bent joint collapse; here, on a coarse copy of the skin, small forms are put back on the smoothed pose
     and the skin is held outside the balls that poses.py lays into every leg. What that adds is a smooth field, read back by the fine skin."""
     STEP, TIMES = .45, 26
 
     def __init__(self, rig):
-        v, q = mesh.build(self.STEP, self.STEP)
+        v, q = mesh.even(self.STEP, self.STEP)
         n, _ = mesh.normals(v, q)
         gap, i = cKDTree(np.hstack([rig.v, .5*rig.n])).query(np.hstack([v, .5*n]), workers=8)
         self.v, self.q, self.w, self.n = v.astype('f'), q, helped(rig.w)[i], n
-        a, b = q.ravel(), np.roll(q, -1, 1).ravel()
-        g = coo_matrix((np.ones(2*len(a), 'f'), (np.r_[a, b], np.r_[b, a])), (len(v), len(v))).tocsr()
-        self.g = diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1)).astype('f')@g
+        self.g = averages(q, len(v))
         self.delta = self.v-self.smooth(self.v, self.TIMES)
-        gap, self.i = cKDTree(np.hstack([v, .5*n])).query(np.hstack([rig.v, .5*rig.n]), k=4, workers=8)
-        w = 1/(gap+.05)**2
-        self.much = (w/w.sum(1)[:, None]).astype('f')
+        self.much = read(v, n, rig.v, rig.n)
         self.free = 1-self.w[:, 7]                       # the head keeps its form
         self.free *= 1-step((1.6-v[:, 2])/1.)
         self.balls = {k: rig.skin.leg_fur(P.LEGS[k][0][:, 2], k) for k in ('fore', 'hind')}
@@ -247,14 +262,20 @@ class Flesh:
     def __call__(self, b, T):
         G = blend(self.w, T)
         p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
-        return np.einsum('ij,ijk->ik', self.much, (self.shape(b, T)[0]-p)[self.i])
+        return self.much@(self.shape(b, T)[0]-p)
 
 
 class Rig:
+    CELLS = .42, .17                                    # width of the even cells on the body and on the head
+
     def __init__(self, skin, coat, v, q, n, kept=None):
         self.skin, self.coat, self.v, self.q, self.n = skin, coat, v, q, n
         self.rest = P.standing()
-        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py', 'lips.py'))+(S.DRAWINGS/'poses.py').read_bytes()+str(len(v)).encode()
+        # Values are averaged over a net of even cells, so that it does not matter how close the points of the skin lie.
+        e, f = mesh.even(*self.CELLS)
+        self.even = e, mesh.normals(e, f)[0], averages(f, len(e))
+        self.from_even = read(e, self.even[1], v, n)
+        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+(S.DRAWINGS/'poses.py').read_bytes()+str(len(v)).encode()
         path = HERE/'out'/f'weights_{len(v)}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
         if path.exists():
             self.w = np.load(path)
@@ -278,21 +299,16 @@ class Rig:
         self.neck = step((v[:, 0]-33)/9)*(self.w[:, :7].sum(1))
         self.ribs = np.exp(-((v[:, 0]-27)/8.)**2)*self.w[:, :7].sum(1)*np.clip(.55-.45*n[:, 2], 0, 1)
 
-    def smooth(self, x, times, keep=None):
-        """Averages values over neighbouring vertices of the skin."""
-        n = len(self.v)
-        a, b = self.q.ravel(), np.roll(self.q, -1, 1).ravel()
-        g = coo_matrix((np.ones(2*len(a), 'f'), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
-        g = diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1)).astype('f')@g
-        x = x.astype('f')
+    def smooth(self, x, times, keep=1.):
+        """Averages values at the points of the even net over their neighbours, and reads them at the points of the skin."""
+        g, x = self.even[2], x.astype('f')
         for _ in range(times):
-            y = .5*x+.5*(g@x)
-            x = y if keep is None else x+(y-x)*keep
-        return x
+            x = x+.5*(g@x-x)*keep
+        return self.from_even@x
 
     def _weights(self):
         """Share of every bone at every vertex: seven of the back, the head, five of each leg, the tail."""
-        v = self.v
+        v = self.even[0]
         p = v*[1, 1, 1]; p[:, 1] = np.abs(p[:, 1])
         q = self.skin.coat.parts(p, 4.)
         d = dict(trunk=q['trunk'][0], tail=q['tail'][0], fore=np.minimum(q['fore'][0], q['forefoot'][0]), hind=np.minimum(q['hind'][0], q['hindfoot'][0]), head=np.minimum(q['skull'][0], q['jaw'][0]))
@@ -336,7 +352,8 @@ class Rig:
         r = np.arange(len(v))
         W[r, 28+i] += part['tail']*(1-f); W[r, 28+i+1] += part['tail']*f
         fine = np.where(own(p)[:, 0] > 6, .0, 1.)[:, None].astype('f')             # the face stays with the skull alone
-        return self.smooth(W, 90 if len(v) < 5e5 else 200, fine*np.interp(z, (2.5, 6), (.06, 1.))[:, None].astype('f'))
+        W = np.maximum(self.smooth(W, 90, fine*np.interp(z, (2.5, 6), (.06, 1.))[:, None].astype('f')), 0)
+        return W/W.sum(1)[:, None]
 
     def _pinna(self):
         """Share of the turn of an ear that a vertex takes: all of the ear, fading out on the head around it."""
@@ -347,7 +364,8 @@ class Rig:
         d, _, _ = E.place(h[i])
         near = np.minimum(np.abs(E.cup(h[i])[0]), E.rim(h[i], 9.)[0])
         w[i] = np.maximum(self.coat.ear[i], step(1-near/1.1))*step((3.4-d)/2.6)
-        return self.smooth(w, 12)
+        e, n, _ = self.even
+        return np.clip(self.smooth(w[cKDTree(np.hstack([self.v, .5*self.n])).query(np.hstack([e, .5*n]), workers=8)[1]], 12), 0, 1)
 
     @staticmethod
     def lag(turn, lay=0.):

@@ -226,8 +226,8 @@ def eyes(skin, gaze=(22., 1.)):
     return [(c, d, skin.eye.BALL*SIZE), (c*FLIP, d*FLIP, skin.eye.BALL*SIZE)]
 
 
-def dress(step=mesh.STEP, face=mesh.FACE):
-    v, q = mesh.build(step, face)
+def dress(level=mesh.FINE):
+    v, q = mesh.build(level)
     n, f = mesh.normals(v, q)
     skin = Skin()
     coat = Map(skin, v, n)
@@ -268,7 +268,7 @@ def run(out, view, px=17., samples=96, clear=False):
     import studio
     t = time.time()
     say = lambda *a: print(*a, round(time.time()-t, 1), 's', flush=True)
-    skin, coat, s, f = dress(*((mesh.STEP, mesh.FACE) if px >= 30 else (.2, .11)))
+    skin, coat, s, f = dress(mesh.FINE if px >= 30 else mesh.MIDDLE)
     say('skin', len(s.v), 'vertices')
     cam = look(view, s.v)
     share = float(np.clip(px/FULL, .16, 1))

@@ -16,6 +16,7 @@ from scipy.cluster.vq import kmeans2
 from scipy.spatial import cKDTree
 import blend
 import film
+import mesh
 import fur
 import motion
 import poses as P
@@ -25,7 +26,6 @@ from rig import Face
 from shape import back
 from studio import SHADES_SKIN, eyeball
 
-CELLS = .42, .17                                        # width of a cell of the skin on the body and on the head
 HAIRS = 60.                                             # pixels per centimetre for which the coat is dense enough
 KEEP = dict(guard=(.55, 1), lone=(.7, 1), middle=(.28, .75), under=(.07, .38))       # share of the hairs of each layer that stay, on the body and on the head
 FIRST = .3                                              # share of them in the file that every page loads; the others come after it
@@ -68,7 +68,7 @@ class File:
 
 class Web:
     def __init__(self):
-        x = self.x = film.Actor(HAIRS, fine=CELLS)
+        x = self.x = film.Actor(HAIRS, mesh.PLAIN)
         self.tight = np.maximum(self.stretched(), self.parting())
         x.thin(KEEP, self.tight)
         self.groups, self.at = {}, 0
@@ -321,6 +321,7 @@ class Web:
         line = blend.skeleton(self.x.rig)
         ends = np.array([[a, e] for _, _, a, e in line[:self.x.rig.w.shape[1]]])        # without ears and helper bones
         middle, head = [], []
+        on = (self.x.rig.h[:, 0] > 6)*np.bincount(self.x.s.q.ravel(), np.repeat(self.x.s.area, 4), len(self.x.s.v)); on /= on.sum()      # centre of the head: by area, not by count of points
         for i in range(n):
             b, look, shift = c.at(i/c.rate)
             p = self.points(b, look, shift)
@@ -330,7 +331,7 @@ class Web:
             eyes.append(self.axes)
             info.append([look.mouth, *look.shut, 0])
             skin = p[:len(self.x.s.v)]
-            middle.append((skin.min(0)+skin.max(0))/2); head.append(skin[self.x.rig.h[:, 0] > 6].mean(0))
+            middle.append((skin.min(0)+skin.max(0))/2); head.append(on@skin)
         flat = X.reshape(n, -1, 3)[:, :len(self.x.s.v)]
         speed = 0.
         if name == 'walk':                              # how fast the ground runs by: points of the paws that stand

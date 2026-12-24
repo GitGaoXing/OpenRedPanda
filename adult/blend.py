@@ -9,6 +9,7 @@ import sys
 import time
 import numpy as np
 import film
+import mesh
 import motion
 import rig
 import poses as P
@@ -253,7 +254,7 @@ def main(out, px=9.):
     t0 = time.time()
     say = lambda *a: print(*a, round(time.time()-t0, 1), 's', flush=True)
     plain = str(out).endswith('.glb')
-    x = film.Actor(px, fine=(.42, .17) if plain else False)
+    x = film.Actor(px, mesh.PLAIN if plain else mesh.MIDDLE)
     r, s = x.rig, x.s
     if plain:
         tone = furred(x)
@@ -318,7 +319,7 @@ def main(out, px=9.):
     for j, b_ in enumerate(ups):
         to = r.unposed(b_)-s.v
         for side, n in ((1, 'L'), (-1, 'R')):
-            key(skin, f'raise{j}.{n}', s.v+to*(near*(s.v[:, 1]*side > 0))[:, None])
+            key(skin, f'raise{j}.{n}', s.v+to*(near*np.heaviside(np.round(s.v[:, 1]*side, 6), .5))[:, None])
     # So is the throat below a bent head (Flesh.throat), as far as it goes with the head and not with the keys above.
     key(skin, 'throat', s.v+(r.unposed(ups[len(WAY)-1])-s.v)*((1-near)*rig.step((s.v[:, 0]-33)/3))[:, None])
     bind(skin, W)

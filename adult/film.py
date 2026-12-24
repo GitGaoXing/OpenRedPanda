@@ -27,10 +27,9 @@ def own_normal(n):
 
 
 class Actor:
-    def __init__(self, px, fine=None, seed=1, near=False):
-        """`px`: pixels per centimetre the hair is grown for. `fine`: the finest skin, or the widths of its cells on body and head. `near`: only what a close-up of the head shows, or a point of the head and how far around it."""
-        fine = px >= 30 if fine is None else fine
-        self.skin, self.coat, self.s, self.f = animal.dress(*(fine if isinstance(fine, tuple) else (mesh.STEP, mesh.FACE) if fine else (.2, .11)))
+    def __init__(self, px, level=None, seed=1, near=False):
+        """`px`: pixels per centimetre the hair is grown for. `level`: how fine the skin is (mesh.py). `near`: only what a close-up of the head shows, or a point of the head and how far around it."""
+        self.skin, self.coat, self.s, self.f = animal.dress(level or (mesh.FINE if px >= 30 else mesh.MIDDLE))
         self.share = float(np.clip(px/animal.FULL, .16, 1))
         s = self.s
         self.rig = rig.Rig(self.skin, self.coat, s.v, s.q, s.n)

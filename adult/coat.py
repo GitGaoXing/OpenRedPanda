@@ -114,10 +114,10 @@ class Map:
         k = np.flatnonzero(np.linalg.norm(h-Y.mid, axis=1) < 2.)
         lid[k] = Y.edge(h[k])
         self.lid = lid
-        pad = np.full(len(p), 9.)
         k = np.flatnonzero((x > 13) & (z < -5))
-        pad[k] = np.maximum(skin.nose.bare(h[k]), 0)
-        self.pad = pad
+        out = np.full(len(p), 9.); out[k] = skin.nose.bare(h[k])
+        pad = np.maximum(out, 0)
+        self.pad, self.beyond = pad, out-.035                            # hair begins where `beyond` is above 0
         up = np.full(len(p), 9.)
         k = np.flatnonzero((x > 9.) & (z < -6) & (z > -11))
         up[k] = M.above(h[k])
@@ -170,7 +170,7 @@ class Map:
         self.nose = soft(.05-pad, .012)*(1-pit)*(1-soft(.11-np.abs(h[:, 1]), .025)*soft(-6.8-z, .06))
         self.dark = np.maximum.reduce([soft(.07-pad, .012), soft(.13-lid, .03), soft(.09-lip, .02)*(.9-.25*step((y-.5)/1.2))])
         inner = (np.abs(up) < .30) & (x > 8.) & (np.maximum(-q['skull'][0], -q['jaw'][0]) > skin.head_fur(h)+.10)        # the skin that turns in between the lips
-        self.bare = (pad < .035) | (lid < .06) | ((lip < .06) & (up < 9)) | inner
+        self.bare = (lid < .06) | ((lip < .06) & (up < 9)) | inner
         q_ = (h-Y.mid)@Y.m.T
         round_ = np.arctan2(q_[:, 2], q_[:, 1])                           # 0 at the outer corner, -90 degrees below
         self.wet = np.exp(-((lid-.015)/.045)**2)*np.exp(-((round_+1.05)/.85)**2)*(q_[:, 0] > -.5)*(lid < 5)
@@ -454,6 +454,7 @@ class Map:
         white = white*(1-.9*lip)
         # Under the ear the head itself is white too, so that ear and lock are one strip.
         strip = zone('ear_lock', .10, -.30)*soft(x-7.05, .15)*soft(z+1.7, .25)
+        strip = step((strip-.2)/.6)                                     # no faint fringe: a lock takes one colour, and would stand white in the black
         white = np.maximum(white, .95*strip)
         above_nose = .50*np.exp(-(self.pad/.24)**2)*soft(r[:, 2]+6.3, .12)*np.exp(-(r[:, 1]/.75)**4)       # short dark hair runs up from the nose into the white
         white = white*(1-above_nose)

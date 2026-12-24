@@ -12,7 +12,7 @@ MARKS = dict(eye=1, brow=1, cheek=1, tear=1, muzzle=1, nose=1, lid=1, fawn=1, mo
 
 def draw(path, view, out):
     im = Image.open(path).convert('RGB')
-    v, _ = mesh.build(*((mesh.STEP, mesh.FACE) if view in animal.HEADS else (.2, .11)))
+    v, _ = mesh.build(mesh.FINE if view in animal.HEADS else mesh.MIDDLE)
     right, up, to, c, wide, high, *_ = animal.look(view, v)
     k = im.width/wide
     at = lambda p: [tuple(q) for q in np.c_[im.width/2+(p-c)@right*k, im.height/2-(p-c)@up*k]]
