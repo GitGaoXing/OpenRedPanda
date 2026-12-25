@@ -37,6 +37,8 @@ lies over the outer half of the eye. The mouth is approved shut and open. The ta
 The brown fur meets the white lock under the ear in one bow, without a corner. The colours of the live page are matched to
 high-quality stills from the same cameras, above all the width of the white marks: compare again after a change to `adult/web/live.js`.
 
+The owner approved the place, shape and movements of the ears. The ears of all sheets, clips and exports stand at rest unless a pose moves them.
+
 Next steps:
 
 1. More motions: sit and eat, tilt the head, look back, lie down and sleep.
@@ -75,8 +77,10 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
   never hides, swaps or recolours faces. The white under the chin is drawn on the shut mouth (`UNDERCHIN` in `docs/turnaround/sheet.py`)
   and is carried along by the skin; `UNDERCHIN_OPEN` is used by the drawings only. After a change compare both states enlarged, at one scale.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
-- Ear and the white lock below it are one rigid piece. It turns outwards and is never laid back. Seen from the front it is a
-  butterfly with a smooth waist; its hairs run across the lock, outwards and slightly down.
+- Ear and the white lock below it are one rigid piece. Seen from the front it is a butterfly with a smooth waist; its hairs run across
+  the lock, outwards and slightly down. The hairs in the hollow run nearly level, few and thin, over dark grey.
+- An ear moves three ways (`docs/turnaround/earmove.py`): turned outwards up to 55 degrees, raised or lowered, tip forwards. It is not laid
+  back: no clear footage. `lines.json` holds the raised ear and the skin is built from it; the place at rest is the mean of 21 ears of Beiguo.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
 - Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point

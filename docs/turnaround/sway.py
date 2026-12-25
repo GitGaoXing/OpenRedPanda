@@ -7,6 +7,9 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 import action as C
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import poses as P
 import sheet as S
 from sheet import BLACK, BONE, DARK, INK, PALE, RUST, SOFT, WHITE, Sheet, cut, edge

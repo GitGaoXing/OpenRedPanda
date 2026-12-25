@@ -10,10 +10,14 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import surface as U
 import mouth as M
 import sheet as S
 import rear
+from earmove import CORNER, ROOT, moved, settled, swung
 from oblique import ear_depth, has, region
 from sheet import DARK, FAWN, GUIDE, INK, LID, PALE, RUST, SOFT, WHITE, BLACK, Sheet, curve, cut, each, edge
 
@@ -24,10 +28,7 @@ PLANE = dict(front=[1, 2], side=[0, 2], top=[0, 1])
 LOOK = dict(front=np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float), side=np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], float))
 GUM, LINING, TONGUE, DEEP, TOOTH, LIP, TEAR = '#dba09c', '#a5625f', '#d397a6', '#2a1719', '#fffbf0', '#4f4642', '#d5a077'
 CORNER_Z = M.CORNER[2]
-TURNS = (0, 17, 34)                             # degrees an ear turns outwards
-AXIS = np.array([9.2, 3.7, .92])                # it turns about an upright line through the front of its root on the side of the crown: in two photos of Beiguo, the head the same, the outer edge comes in while the inner one stays
-ROLL, OUT, UP, BACK = .45, .01, .028, .035      # per degree of the turn: how much its lower end swings outwards, and how far it slides out, up and back (BV1w6E16EEtF 19.4 and 21.0 s from the front, turned 28 degrees; BV1PEUPz4EG7 17 and 23 s from the side, about 17)
-TOP = 3.68                                      # tip of the ear at rest, above HEAD
+EARS = ('平时', (0, 0, 0)), ('竖起', (0, 1, 0)), ('往外转 55 度', (55, 0, 0)), ('往外放低', (0, -1, 0))        # how the ears of the four pictures stand: turned outwards, raised or lowered, tip forwards
 
 
 class Face(Sheet):
@@ -1159,20 +1160,19 @@ def chin_below(s, x, y):
 
 
 # ---------------------------------------------------------------- ears
-def spin(side, angle):
-    """Turns points of an ear, counted from HEAD, outwards about its upright axis. On the way the whole ear, with the white lock below it, slides up and back on the head and its lower end swings
-    outwards: seen from the front it grows narrower and rises, and the tip of the lock rises most. The 3D rig turns its ears the same way."""
-    a, b = np.radians(angle)*side, np.radians(ROLL*angle)*side
-    o = AXIS*[1, side, 1]
-    T = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])@np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
-    return lambda p: (np.asarray(p, float)-o)@T.T+o+np.array([-BACK, OUT*side, UP])*angle
+def gone(side, how):
+    """The way an ear of these drawings, which stands at rest, goes to another place; points counted from HEAD. The 3D rig moves its ears the same way."""
+    rest, new = settled(side, 1), moved(side, *how)
+    o = rest(np.zeros(3))
+    R = np.array([rest(e)-o for e in np.eye(3)])                # rows: where the three directions of the raised ear point at rest
+    return lambda p: new((np.asarray(p, float)-o)@R.T)
 
 
 @contextmanager
-def turned(angle):
-    """The lines of the ear, turned: for the view from above, where a flat picture cannot be turned in space."""
-    was = {k: A.LINES[k] for k in ('ear_band', 'ear_tuft', 'ear_front', 'ear_tip', 'ear_lock')}
-    A.LINES.update({k: spin(1, angle)(v-A.HEAD)+A.HEAD for k, v in was.items()})
+def turned(how):
+    """The lines of the ear in another place: for the views where a flat picture cannot be turned in space."""
+    was = {k: A.LINES[k] for k in (*earmove.PARTS, 'ear_black')}
+    earmove.place(*how)
     try:
         yield
     finally:
@@ -1182,14 +1182,13 @@ def turned(angle):
 DEPTH = {}
 
 
-def ear(s, view, side, angle, own):
-    """The ear of the head sheet, turned."""
-    if not angle and view == 'side':
-        return S.ear(s, view, side, own, True)
-    if view == 'top':
-        with turned(angle):
+def ear(s, view, side, how, own):
+    """The ear of the head sheet in another place."""
+    angle, up, _ = how
+    if view == 'top' or view == 'side' and not angle:
+        with turned(how):
             return S.ear(s, view, side, own, True)
-    f = spin(side, angle)
+    f = gone(side, how)
     if side not in DEPTH:
         DEPTH[side] = ear_depth(side)
     if view == 'front':
@@ -1199,9 +1198,9 @@ def ear(s, view, side, angle, own):
             return q[:, 1:]+A.HEAD[1:]
     else:                                           # what the front view shows of the ear, turned towards the eye
         go = lambda p: f(np.c_[DEPTH[side](p[:, 0], p[:, 1]-A.HEAD[2]), p[:, 0], p[:, 1]-A.HEAD[2]])[:, [0, 2]]+A.HEAD[[0, 2]]
-    if view == 'front' and angle:                   # its black back comes into view beside the inner edge
+    if view == 'front' and (angle or up):                   # its black back comes into view beside the inner edge
         solids = rear.ears()
-        solids = [(spin(1 if i < 3 else -1, angle)(v), t) for i, (v, t) in enumerate(solids)]
+        solids = [(gone(1 if i < 3 else -1, how)(v), t) for i, (v, t) in enumerate(solids)]
         bx = (-10.5, 10.5, -6, 4.8)
         _, _, _, K = U.look(U.turned(0), box=bx, h=.03, more=solids)
         g = at('front', region(K == (4 if side > 0 else 7), bx[0], bx[2], .03, .03)).difference(own['head'].buffer(.05))
@@ -1227,6 +1226,9 @@ def ear(s, view, side, angle, own):
         s.line(cut(edge(g), None, patch), INK, 1.8); s.line(cut(edge(g), patch, None), '#d8d0ca', 1.8, '10 7')
     with s.move(go):
         S.ear(s, 'front' if view == 'side' else view, side, own, True)
+    if view == 'front' and up < 0:                  # the brown fur in front of a lowered ear ends beside the white cheek
+        g = Polygon(curve(np.r_[A.LINES['cheek'], A.LINES['cheek'][:1]][:, 1:]*[side, 1], 120)).buffer(0)
+        s.fill(g, WHITE); s.line(edge(g), SOFT, 1.8)
     if view == 'side':
         inner = np.array([(6.5, 21.6), (5.2, 22.2), (4.4, 23.5), (4.05, 24.6), (4.1, 25.1)])*[side, 1]
         over = Polygon(go(np.r_[rim_, inner])).buffer(0)
@@ -1234,13 +1236,15 @@ def ear(s, view, side, angle, own):
         s.hair(cut(edge(patch), None, unary_union([Polygon(np.r_[go(rim_), [go(rim_)[-1]-[9, 0], go(rim_)[0]-[9, 0]]]).buffer(.2), box(A.HEAD[0]-9, 0, A.HEAD[0]+20, q[-1, 1]+1.6), Polygon(go(curve(A.flat(A.LINES['ear_band'], 'front', side), 90))).buffer(0).buffer(.5)])), lambda _: (-.45, -.9), .5, .3, .2, BLACK, 1.5)
 
 
-DOWN = 22.4                                     # of the view from above, below the front view
+DOWN = 23.4                                     # of the view from above, below the front view
 
 
 def ears(s, x, y, k):
     s.k = k/A.SIZE
-    gap = 28.8*k
-    for i, angle in enumerate(TURNS):
+    gap = 28.2*k
+    top = max(rear.ears()[0][0][:, 2])
+    for i, (title, how) in enumerate(EARS):
+        angle, up, _ = how
         for view, dy in (('front', 0), ('side', 13.2*k), ('top', DOWN*k)):
             c = x+i*gap
             o = A.PIVOT[PLANE[view]]
@@ -1265,10 +1269,10 @@ def ears(s, x, y, k):
                 s.out = [o for o in s.out if 'id="fade"' not in o]
                 s.own = True
                 for side in (1, -1)[:1 if view == 'side' else 2]:
-                    ear(s, view, side, angle, own)
+                    ear(s, view, side, how, own)
             s.own = True
             for side in (1, -1)[:1 if view == 'side' else 2]:
-                a = AXIS*[1, side, 1]+[-BACK*angle, OUT*side*angle, 0]+A.HEAD
+                a = settled(side, min(1-up, 1))(CORNER*[1, side, 1])+A.HEAD
                 if view == 'top':
                     s.dot(a[:2], 8, RED)
                     way = lambda l, w: a[:2]+l*np.array([np.cos(np.radians(w)), side*np.sin(np.radians(w))])
@@ -1279,9 +1283,9 @@ def ears(s, x, y, k):
                 else:
                     u = a[PLANE[view][0]]
                     s.line([[u, A.HEAD[2]-2.6], [u, A.HEAD[2]+4.4]], RED, 2, '14 5 3 5')
-                    if angle and (side > 0 or view == 'front'):          # where the tip of the ear stands at rest
-                        z = A.HEAD[2]+TOP; w = (3.6 if view == 'front' else 3.0)
-                        m = A.HEAD[0]+8.6 if view == 'side' else side*7.4
+                    if i and (side > 0 or view == 'front'):          # where the tip of the ear stands at rest
+                        z = A.HEAD[2]+top; w = (3.6 if view == 'front' else 3.0)
+                        m = A.HEAD[0]+8.6 if view == 'side' else side*8.4
                         s.line([[m-w, z], [m+w, z]], RED, 1.8, '4 6')
             s.own = False
             if view == 'top':
@@ -1293,20 +1297,18 @@ def ears(s, x, y, k):
                     fade(s, c+6.6*k, y-6*k+dy, 3.4*k, 14*k)
             if i == 0:
                 s.text(x-11.1*k, y+dy-(1.0 if view == 'top' else 4.6)*k, dict(front='正面', side='侧面（左）', top='俯视')[view], 26, SOFT)
-        t = f'往外转 {angle} 度' if angle else '朝前（平时）'
-        s.text(x+i*gap, y+DOWN*k+16.4*k, t, 28, anchor='middle', bold=True)
-        v = np.vstack([q for q, _ in rear.ears()[:2]])
-        rim = spin(1, angle)(rear.ears()[0][0])
-        up = max(spin(1, angle)(v)[:, 2])-max(v[:, 2])
-        print('ear', angle, 'width seen from the front %.1f cm, higher by %.1f' % (np.ptp(rim[:, 1])*A.SIZE, up*A.SIZE))
-        s.text(x+i*gap, y+DOWN*k+16.4*k+38, f'从正面看宽 {np.ptp(rim[:, 1])*A.SIZE:.1f}'+(f'，耳尖高了 {up*A.SIZE:.1f}' if angle else ''), 24, RED, 'middle')
+        s.text(x+i*gap, y+DOWN*k+16.4*k, title, 28, anchor='middle', bold=True)
+        rim = gone(1, how)(rear.ears()[0][0])
+        up = max(rim[:, 2])-top
+        print('ear', how, 'width seen from the front %.1f cm, higher by %.1f' % (np.ptp(rim[:, 1])*A.SIZE, up*A.SIZE))
+        s.text(x+i*gap, y+DOWN*k+16.4*k+38, f'从正面看宽 {np.ptp(rim[:, 1])*A.SIZE:.1f}'+(f'，耳尖{"高" if up > 0 else "低"}了 {abs(up)*A.SIZE:.1f}' if i else ''), 24, RED, 'middle')
 
 
 NOTES = ('眼皮：闭上时是一条深色线，在睁眼时的中心附近，外角比内角高约 5 毫米；上面的毛和额头同色，只有内眼角那半边贴着线的一窄条发暗。两张贝果闭眼照片和一张侧面照片一致。左右眼可以不一样。',
          f'张嘴：两张侧面照片量到 10 度和 24 度，贝果打哈欠的正面视频推算 22 到 33 度，图上全开取 {M.FULL} 度。下颌整块绕转轴转，长度不变；下唇是软的，从嘴角到下巴前端连成一条弧线，比牙床垂得低，露出粉色内侧。',
          '脸上的白毛：白脸颊和嘴套的白都长在上颌一侧，张嘴时不动；只有下巴的白跟着下颌走。两块白在嘴角碰到一点，嘴角后面直接是棕毛；下巴的白是贴着下嘴唇的一圈，宽约 1.1 厘米，到嘴角收尖，不往嘴角后面伸，照侧面、正面的哈欠照片和下颌底面的画面。从正面看到的下唇两边的白是毛翻过唇沿朝上的那一面，见下唇剖面。下唇边是一圈裸露的黑皮，正中往下有一小块深色皮肤，长着又短又稀的黑毛，两边的长白毛插进来，没有硬边。上唇的白毛只在唇外面，一直到上嘴角；黑边里面没有毛。',
          '牙和下颌：牙的大小按一具雄性头骨标本（密歇根大学 114841 号），牙列往后上翘的角度和转轴按另一具带下颌的头骨扫描（NSMT-M13747），跟侧面照片里露出的下牙相差约 2 毫米。舌根留在喉咙里，只有舌头前部跟着下颌下去。',
-         '耳朵：每只单独转，大约四分之一秒转完；耳朵和耳下白毛是一整块，一起动。它绕耳根靠头顶前缘的竖轴往外转，同时整体往上、往后滑，下端往外摆，所以正面看变窄、变高，白毛的尖往外翘起。耳背的黑毛跟着耳朵走；耳后头上的黑毛不转，只被往后带一点，转 17 度时上缘约 1.2 厘米、下缘约 0.6 厘米，白毛前面露出一窄条黑。依据是贝果头不动、只转一只耳朵的画面，正面和侧面各两帧。贝果的画面里没有耳朵往后倒的，打哈欠时也没有。',
+         '耳朵：两只各动各的，转一次大约四分之一秒；耳朵和耳下白毛是一整块，一起动。它有三个方向的自由：一是往外转，绕耳根靠头顶前缘的竖轴，最多约 55 度，耳口转到侧面，耳尖略微升高；二是上下，警觉时竖起，平时放低、往外移一点、略朝前，还能再往外放低到接近平；三是耳尖往前倾，不超过约 12 度，图上没画。上下动的时候，耳根周围的头皮跟着走，所以耳根一直长在头上；耳后头上的黑毛离耳朵越远，跟得越少。平时的位置取贝果 21 只耳朵画面的平均。没有画往后压平，贝果的画面里没有。',
          '估计、没有直接量到的：软腭和喉咙的形状、伸舌头的长度。')
 
 
@@ -1323,7 +1325,7 @@ def lines(text, wide=146):
 
 
 def page(stem='14-face'):
-    s = Face(3900, 8400, 50)
+    s = Face(3900, 7960, 50)
     s.text(60, 66, '表情图：眼皮、张嘴、口腔、牙、耳朵转动', 36, bold=True)
     s.text(60, 106, '嘴缝以上、眼皮以外都是头部五视图原样；会动的部分在同一个头上变形，所以正面、侧面、剖面的位置互相对得上。单位厘米。红色是尺寸和转轴。', 23, SOFT)
     eyes(s, 100, 150, 165)
@@ -1341,9 +1343,9 @@ def page(stem='14-face'):
     lip_middle(s, 100, 3850)
     lip_upper(s, 100, 4810)
     chin_below(s, 100, 4810)
-    ears(s, 700, 5980, 43)
+    ears(s, 545, 5940, 33.5)
     for i, n in enumerate(sum(map(lines, NOTES), [])):
-        s.text(100, 7945+i*46, n, 25)
+        s.text(100, 7505+i*46, n, 25)
     s.save(stem)
 
 

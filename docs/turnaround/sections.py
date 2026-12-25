@@ -4,6 +4,9 @@ from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points, unary_union
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import surface as U
 from sheet import BUILD, GUIDE, INK, SOFT, BONE, PALE, Sheet, each
 

@@ -11,6 +11,9 @@ from scipy.ndimage import gaussian_filter
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import surface as U
 from sheet import BLACK, BORDER, DARK, INK, NAPE, PALE, RUST, SOFT, WHITE, Sheet, curve, cut, each, edge, wisps
 from oblique import has, region
@@ -169,7 +172,7 @@ def page(stem='6-head-rear'):
     y = 700
     for v, n in ((A.band('front', 1).bounds[3]-A.HEAD[2], '耳尖'), (A.SKULL[:, 1].max(), '头顶')):
         at = y+(VIEWS[0][3][1]-v)*k
-        s.raw(130, at, 1330, at); s.text(60, at+(-2 if n == '耳尖' else 20), n, 23, SOFT)
+        s.raw(130, at, 1330, at); s.text(60, at+(-2 if n == '头顶' else 20), n, 23, SOFT)
     for x, (yaw, pitch, name, mid) in zip(xs, VIEWS):
         data = picture(s, yaw, pitch, mid, x, y)
         s.text(x, 1290, name, 28, anchor='middle', bold=True)

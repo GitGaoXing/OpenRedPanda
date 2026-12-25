@@ -6,6 +6,9 @@ from shapely import affinity
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import poses as P
 import sheet as S
 from sheet import BONE, DARK, GUIDE, INK, PALE, RUST, SOFT, WHITE, Sheet, cut, edge
@@ -522,6 +525,7 @@ def gap():
 
 def threat(stem='9-threat'):
     k = 22
+    earmove.place(up=.9, fore=6)                    # both ears raised, as in the clip
     s = Sheet(3560, 2060, k)
     b = P.threat()
     s.text(60, 66, '站起来恐吓', 36, bold=True)
@@ -674,5 +678,5 @@ def centre(b):
 
 if __name__ == '__main__':
     import sys
-    for f in ((walk, threat, idle) if len(sys.argv) < 2 else (globals()[sys.argv[1]],)):
+    for f in ((walk, idle, threat) if len(sys.argv) < 2 else (globals()[sys.argv[1]],)):
         f()

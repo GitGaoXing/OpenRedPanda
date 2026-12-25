@@ -95,7 +95,7 @@ def walking(t):
     nod = 1.6*np.cos(4*np.pi*(s-.30))
     b.head.R = b.head.R@P.turn(nod+13)                   # it looks ahead with open eyes, not up from under its brow
     ear = 2.5*np.cos(4*np.pi*(s-.42))
-    return b, Face(ears=((ear, 4+ear), (ear, 4+ear)), breath=.05*np.cos(4*np.pi*s), gaze=(0, 3-nod), brow=1.), (0, 0, 0)
+    return b, Face(ears=((5+ear, .1, 0), (5+ear, .1, 0)), breath=.05*np.cos(4*np.pi*s), gaze=(0, 3-nod), brow=1.), (0, 0, 0)
 
 
 def coming(t):
@@ -104,7 +104,7 @@ def coming(t):
     s = blink(t, 1.30, 2.95)
     left, right = flick(t, 1.95, 24), flick(t, 2.2, 15)
     look.shut = (s, s)
-    look.ears = ((look.ears[0][0]+left, look.ears[0][1]+.4*left), (look.ears[1][0]+right, look.ears[1][1]+.4*right))
+    look.ears = tuple((out+much, up, fore) for (out, up, fore), much in zip(look.ears, (left, right)))
     look.nose = sniff(t, 2.35, 3.0)
     look.fan = 5*look.nose
     return b, look, shift
@@ -141,7 +141,7 @@ def standing(t):
     left = flick(t, 3.05, 20)+flick(t, 7.3, 26)+flick(t, 7.62, 18)
     right = flick(t, 5.7, 24)
     turn = _look(t)*.25
-    return b, Face(shut=(s, s), gaze=(gaze, 2+2*keen), nose=nose, brow=.45+.75*keen+.35*sniff(t, 5.9, 6.7, 1.2), puff=.3*nose, fan=9*keen+3*nose, ears=((max(turn, 0)+left, .4*left), (max(-turn, 0)+right, .4*right)), breath=.13*(1-np.cos(2*np.pi*t/2.5))/2), (0, 0, 0)
+    return b, Face(shut=(s, s), gaze=(gaze, 2+2*keen), nose=nose, brow=.45+.75*keen+.35*sniff(t, 5.9, 6.7, 1.2), puff=.3*nose, fan=9*keen+3*nose, ears=((max(turn, 0)+1.7*left, .7*keen, 0), (max(-turn, 0)+1.7*right, .7*keen, 0)), breath=.13*(1-np.cos(2*np.pi*t/2.5))/2), (0, 0, 0)
 
 
 # ---------------------------------------------------------------- yawn
@@ -149,7 +149,6 @@ _open = keys((0, 0), (1.05, 0), (1.45, 5), (2.15, 24), (2.75, 26), (3.15, 24), (
 _lick = keys((0, 0), (4.12, 0), (4.38, 1), (4.48, .97), (4.72, 0), (5.4, 0))          # and at the end the tip of the tongue over the nose
 _up = keys((0, 0), (.1, 0), (.7, -3), (2.2, 13), (3.0, 12), (3.9, -3), (4.6, 0), (5.4, 0))
 _close = keys((0, 0), (1.0, 0), (1.35, .85), (1.55, 1), (3.70, 1), (4.0, .15), (4.12, 0), (4.5, 0), (4.72, 1), (4.95, 1), (5.2, 0), (5.4, 0))
-_back = keys((0, 0), (1.0, 0), (2.1, 18), (3.0, 20), (3.9, 2), (5.4, 0))
 _tongue = keys((0, 0), (1.9, 0), (2.7, .5), (3.2, .35), (3.6, 0), (5.4, 0))
 
 
@@ -157,9 +156,8 @@ def yawning(t):
     b = quiet(_up(t)+.4*wave(t, 2.7), 0, 2.*soft((t-1.2)/1)*soft((3.9-t)/.8), (2*wave(t, 5.4), 5*wave(t, 5.4, .5)))
     s = max(_close(t), blink(t, .35))
     wide = soft((t-1.0)/.7)*soft((3.8-t)/.5)
-    lay = _back(t)
     soften = .45+.45*soft((t-.6)/.5)*soft((5.35-t)/.3)
-    return b, Face(nose=max(.5*wide, .5*soft((t-4.2)/.1)*soft((4.75-t)/.15)), brow=soften, puff=.45*wide, fan=14*wide, lick=_lick(t), mouth=_open(t), tongue=_tongue(t), shut=(s, s), ears=((.5*lay, lay), (.5*lay, lay)), breath=.10+.20*soft((t-1.2)/1.2)*soft((3.8-t)/.7)), (0, 0, 0)
+    return b, Face(nose=max(.5*wide, .5*soft((t-4.2)/.1)*soft((4.75-t)/.15)), brow=soften, puff=.45*wide, fan=14*wide, lick=_lick(t), mouth=_open(t), tongue=_tongue(t), shut=(s, s), ears=((0, .4*wide, 0), (0, .4*wide, 0)), breath=.10+.20*soft((t-1.2)/1.2)*soft((3.8-t)/.7)), (0, 0, 0)
 
 
 # ---------------------------------------------------------------- up on the hind legs
@@ -248,13 +246,14 @@ def threatening(t):
     bob = BOB*held*np.array([wave(t, 1.3), wave(t, 1.3, .22)])
     b = rearing(_u(t), _arms(t), (_left(t), _right(t)), _sway(t), bob, _nod(t)+.4*_huff(t), look=4*held*wave(t, 2.6), tail=8*held*wave(t, 2.1))
     s = blink(t, .4, RISE+2.9, HOLD+1.5)
-    lay = 8*alert(t+.1)
-    return b, Face(mouth=_huff(t), shut=(s, s), brow=.45+.75*alert(t), puff=.5*min(_huff(t)/6, 1), nose=min(_huff(t)/6, 1), fan=10*alert(t), gaze=(-2*held*wave(t, 2.6), 0), ears=((lay, .75*lay), (lay, .75*lay)), breath=.13*(1-np.cos(2*np.pi*t*6/LONG))/2), (0, 0, 0)
+    keen = alert(t+.1)
+    return b, Face(mouth=_huff(t), shut=(s, s), brow=.45+.75*alert(t), puff=.5*min(_huff(t)/6, 1), nose=min(_huff(t)/6, 1), fan=10*alert(t), gaze=(-2*held*wave(t, 2.6), 0), ears=((0, .9*keen, 6*keen), (0, .9*keen, 6*keen)), breath=.13*(1-np.cos(2*np.pi*t*6/LONG))/2), (0, 0, 0)
 
 
-STILLS = dict(stand=lambda: (P.standing(), Face(), (0, 0, 0)), idle=lambda: (P.idle(), Face(), (0, 0, 0)), threat=lambda: (P.threat(), Face(brow=1.2, fan=10.), (0, 0, 0)),
-              yawn=lambda: (P.idle(), Face(mouth=26., ears=((10, 12), (10, 12)), shut=(1., 1.), brow=.9, puff=.45, nose=.5, fan=14.), (0, 0, 0)), half=lambda: (P.idle(), Face(mouth=13.), (0, 0, 0)),
-              shut=lambda: (P.idle(), Face(shut=(1., 1.), brow=.35), (0, 0, 0)), ears=lambda: (P.idle(), Face(ears=((34, 0), (0, 25))), (0, 0, 0)),
+STILLS = dict(stand=lambda: (P.standing(), Face(), (0, 0, 0)), idle=lambda: (P.idle(), Face(), (0, 0, 0)), threat=lambda: (P.threat(), Face(brow=1.2, fan=10., ears=((0, .9, 6), (0, .9, 6))), (0, 0, 0)),
+              yawn=lambda: (P.idle(), Face(mouth=26., ears=((0, .4, 0), (0, .4, 0)), shut=(1., 1.), brow=.9, puff=.45, nose=.5, fan=14.), (0, 0, 0)), half=lambda: (P.idle(), Face(mouth=13.), (0, 0, 0)),
+              shut=lambda: (P.idle(), Face(shut=(1., 1.), brow=.35), (0, 0, 0)), ears=lambda: (P.idle(), Face(ears=((55, 0, 0), (0, 0, 0))), (0, 0, 0)),
+              raised=lambda: (P.idle(), Face(ears=((0, 1, 0), (0, 1, 0))), (0, 0, 0)), plane=lambda: (P.idle(), Face(ears=((0, -1, 0), (0, -.6, 0))), (0, 0, 0)),
               walk=lambda: (P.walk(.1), Face(), (0, 0, 0)))
 
 side = lambda t: camera(0, 5, (11, 0, 14.5), 104, 43.9)

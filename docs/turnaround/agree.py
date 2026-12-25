@@ -2,6 +2,8 @@
 import sys
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np, panda as A
+import earmove
+earmove.place()                                 # the drawings show the ears at rest
 v = {k: dict(A.parts(k)) for k in A.VIEWS}
 worst = 0
 rows = [('side', 'front', 1, 1, 'height'), ('side', 'top', 0, 0, 'length'), ('front', 'top', 0, 1, 'width')]

@@ -8,6 +8,9 @@ from scipy.interpolate import PchipInterpolator
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import unary_union, linemerge
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 
 HERE = Path(__file__).parent
 FONT = '/System/Library/Fonts/Hiragino Sans GB.ttc'
@@ -425,8 +428,8 @@ def slope(z, foot, tip):
 
 def lean(t):
     """Direction of the hairs under the ear going outwards, in degrees, + is upwards; t runs from the end of the short arm (0) to the tip of the tuft (1).
-    Inside the ear as measured on eight ears in five pictures; below the ear level, as in the designer's review."""
-    return np.interp(t, [.05, .2, .32, .53, .85, 1], [36, 24, 8, 0, -12, -32])
+    Inside the ear nearly level, the tips a little lower, as in four pictures of Beiguo; below the ear level, as in the designer's review."""
+    return np.interp(t, [.05, .2, .32, .53, .85, 1], [16, 10, 2, -4, -14, -32])
 
 
 FALL = np.array([(21.8, 31), (22.3, 25), (22.7, 19), (23.1, 15), (23.7, 13), (24.2, 18), (24.6, 24), (25.1, 30), (25.6, 33), (26.4, 28), (27.2, 5)])
@@ -435,7 +438,7 @@ FALL = np.array([(21.8, 31), (22.3, 25), (22.7, 19), (23.1, 15), (23.7, 13), (24
 def fall(z):
     """How far the pale hairs from the lower arm of the ear to the tip of the tuft point down on their way outwards, in degrees, at a height in the front view.
     One field without a seam: the arrows of the review of head sheet 9, both ears averaged; the close-up of Beiguo's ear runs the same way."""
-    return np.interp(z, *FALL.T)
+    return np.interp(z+earmove.down, *FALL.T)
 
 
 def wisps(view, side):
@@ -503,7 +506,7 @@ def ear_back(s, view, side, shell, head, front, w):
 
 def ear(s, view, side, p, big=False):
     """A white band bent like the handle of a walking stick, dark between its arms, black behind; a small tuft goes on from its long arm."""
-    w = 2.6 if big else 1.8
+    w, dn = 2.6 if big else 1.8, earmove.down
     band, hollow, shell, tuft = A.band(view, side), A.hollow(view, side), A.shell(view, side), wisps(view, side)
     mid, down = (A.flat(A.LINES[k], view, side) for k in ('ear_band', 'ear_tuft'))
     ring, out = LineString(mid), 1 if view == 'side' else side
@@ -523,10 +526,11 @@ def ear(s, view, side, p, big=False):
         f = np.radians(fall(q[1])+s.rng.normal(0, 4))
         return np.array([side*np.cos(f), -np.sin(f)])
     s.fill(tuft, WHITE)
-    s.line(cut(edge(tuft), None, unary_union([band.buffer(-.05), box(-20, 23.3, 20, 40)]) if view == 'front' else band.buffer(-.05)), INK, w*.42)
+    s.line(cut(edge(tuft), None, unary_union([band.buffer(-.05), box(-20, 23.3-dn, 20, 40)]) if view == 'front' else band.buffer(-.05)), INK, w*.42)
     s.fill(band, WHITE)
     if view == 'front':
-        # Inside: cream at the edge, then brown, darkest under the short arm; below, the red fur of the head grows in.
+        # Inside: cream at the edge, then grey, darkest under the short arm. The dark goes on down along the brown fur and fades out at the waist; the pure white begins only there.
+        brown = LineString(A.flat(A.LINES['ear_front'], view, side))
         x = np.array([side, 0.])
         # Below the hollow pale hair runs along the lower edge of the ear, flat on the head, out to the tip of the tuft.
         foot, start, tip = mid[-1], mid[0], down[-1]
@@ -555,11 +559,13 @@ def ear(s, view, side, p, big=False):
                     away = np.clip((long_arm.distance(q)-.5)/.95, 0, 1)
                     d = hollow.exterior.distance(q) if hollow.contains(q) else 0
                     below = np.interp(share(np.array([a, b])), [0, .2, .36, .52, .68], [.62, .56, .36, .12, 0])*away
+                    high = b-A.HEAD[2]+dn
+                    below = max(below, .95*np.interp(high, (-1.5, -.6, .5), (0, .55, 1))*np.clip(1.25-brown.distance(q)/np.interp(high, (-1.3, .3), (.5, 1.7)), 0, 1))
                     soft = np.clip(wall.distance(q)/.42, 0, 1)
                     v[r, c] = max(.14+.95*np.clip(d/.85, 0, 1)**.8*(.35+.65*away) if d else 0, below)*(.12+.88*soft*soft*(3-2*soft))*np.clip((b-foot[1]+.45)/.8, 0, 1)
         from scipy.ndimage import gaussian_filter
         v = gaussian_filter(v, .13/h)/np.maximum(gaussian_filter(m, .13/h), .05)
-        tone = np.array([(250, 244, 234), (226, 214, 198), (184, 169, 154), (134, 120, 109), (88, 77, 71)], float)
+        tone = np.array([(250, 244, 234), (224, 215, 203), (176, 169, 162), (122, 116, 112), (76, 72, 70)], float)
         s.fill(whole, '#fdf9f2')
         for k in np.linspace(.04, .96, 22):
             cells = [box(gx[c]-h*.55, gy[r]-h*.55, gx[c]+h*.55, gy[r]+h*.55) for r, c in zip(*np.nonzero((v > k) & (m > 0)))]
@@ -586,14 +592,13 @@ def ear(s, view, side, p, big=False):
                 d = share(a)
                 if d > .5:
                     s.line(q, ('#ffffff', '#d3c6b6', '#b5a797')[i % 3], w*.36)
-                else:
-                    s.line(q+[0, -.03], '#7d6d60', w*.3)
-                    s.line(q, '#fffdf8' if i % 4 else '#e6dccd', w*s.rng.uniform(.4, .75))
-        for i in range(26 if big else 6):   # a few reach from the inner side of the short arm over the hollow
+                elif i % 2:                     # thin and few, or they would stand out from the dark
+                    s.line(q, '#c9c1b8' if i % 4 == 1 else '#a59c94', w*s.rng.uniform(.25, .42))
+        for i in range(12 if big else 4):   # a few reach from the inner side of the short arm over the hollow
             a = np.array(ring.interpolate(s.rng.uniform(0, .2), normalized=True).coords[0])+x*.38
-            q = strand(a, s.rng.uniform(.6, 1.15), s.rng.normal(4, 6))
+            q = strand(a, s.rng.uniform(.6, 1.15), s.rng.normal(0, 3))
             if not band.buffer(-.12).intersects(LineString(q[2:])):
-                s.line(q, '#f4ede1' if i % 3 else '#c9bbaa', w*.42)
+                s.line(q, '#ddd6cd' if i % 3 else '#b3a99f', w*.34)
     if view == 'side':       # the short arm stands in front and shows its shaded inner side
         n = len(mid)
         inner = unary_union([_point(q).buffer(r) for q, r in zip(mid[:n//2], np.interp(np.linspace(0, .5, n//2), *A.BAND.T))]).intersection(band)
@@ -610,7 +615,7 @@ def ear(s, view, side, p, big=False):
             if band.contains(_point(a)) and (view != 'front' or a[1] > down[0][1]+.45):
                 s.line([a, a+(comb(a)*.3 if view == 'front' else way*.22+s.rng.normal(0, .05, 2))], '#cdb391', w*.4)
     if view == 'front':      # one outline from the ear down the waist to where the points of the tuft begin
-        rim = cut(edge(band.union(tuft).buffer(.05).buffer(-.05)), box(-20, 23.3, 20, 40), unary_union([hollow.buffer(.02), under.difference(tuft.buffer(.1)), box(min(side*4.9, side*6.6), 20, max(side*4.9, side*6.6), 25.7)]))
+        rim = cut(edge(band.union(tuft).buffer(.05).buffer(-.05)), box(-20, 23.3-dn, 20, 40), unary_union([hollow.buffer(.02), under.difference(tuft.buffer(.1)), box(min(side*4.9, side*(6.6+dn)), 20-dn, max(side*4.9, side*(6.6+dn)), 25.7-dn)]))
         rim = unary_union([g for g in each(rim) if g.length > .3])
     else:
         rim = cut(edge(band), None, tuft.buffer(-.08))
@@ -619,7 +624,7 @@ def ear(s, view, side, p, big=False):
         t = ring.project(_point(q))
         e = np.array(ring.interpolate(min(t+.1, ring.length)).coords[0])-np.array(ring.interpolate(max(t-.1, 0)).coords[0])
         return e/max(np.linalg.norm(e), 1e-6)*(1 if t > ring.length*.35 else -.4)
-    plush(s, rim, off, flow, w*.6, *((.06, .24) if big else (.2, .3)), field=(lambda q: (np.clip((26.2-q[1])/1.4, 0, 1)*(abs(q[0]) > 5.5), comb(q))) if view == 'front' else None)
+    plush(s, rim, off, flow, w*.6, *((.06, .24) if big else (.2, .3)), field=(lambda q: (np.clip((26.2-dn-q[1])/1.4, 0, 1)*(abs(q[0]) > 5.5), comb(q))) if view == 'front' else None)
     if view == 'front':
         inside = cut(edge(band), hollow.buffer(-.02), under.buffer(.05))
         for g in each(inside):
@@ -653,11 +658,11 @@ def ear(s, view, side, p, big=False):
         if tuft.buffer(.12).contains(LineString(q)):
             s.line(q, '#a3968b' if i % 3 else SOFT, w*.3)
     if view == 'front':
-        coat = unary_union([band, tuft]).intersection(box(-20, 20, 20, 26.4)).buffer(-.03)       # from the lower arm to the tip the pale hairs are one coat
+        coat = unary_union([band, tuft]).intersection(box(-20, 20-dn, 20, 26.4-dn)).buffer(-.03)       # from the lower arm to the tip the pale hairs are one coat
         x0, y0, x1, y1 = coat.bounds
         for i in range(620 if big else 90):
             q = [np.array([s.rng.uniform(x0, x1), s.rng.uniform(y0, y1)])]
-            if s.rng.random() > np.interp(q[0][1], [24.6, 26.3], [1, .15]):
+            if s.rng.random() > np.interp(q[0][1]+dn, [24.6, 26.3], [1, .15]):
                 continue
             L, e = s.rng.uniform(.4, .95), s.rng.normal(0, 3)
             for _ in range(8):
@@ -666,8 +671,8 @@ def ear(s, view, side, p, big=False):
             if coat.contains(LineString(q)):
                 s.line(np.array(q), ('#b3a698', '#cfc3b5', '#ddd3c7', '#a3968b')[i % 4], w*s.rng.uniform(.26, .42))
         rim_ = curve(A.flat(A.LINES['ear_front'], view, side), 70)
-        inner = np.array([(6.5, 21.6), (5.2, 22.2), (4.4, 23.5), (4.05, 24.6), (4.1, 25.1)])*[side, 1]
-        s.fill(Polygon(np.r_[rim_, inner]).buffer(0).difference(band.difference(box(-20, 0, 20, 25.35))), PALE)
+        inner = np.array([(6.5, 21.6), (5.2, 22.2), (4.4, 23.5), (4.05, 24.6), (4.1, 25.1)])*[side, 1]-[0, dn]
+        s.fill(Polygon(np.r_[rim_, inner]).buffer(0).difference(band.difference(box(-20, 0, 20, 25.35-dn))), PALE)
         n = 110 if big else 26
         for i in range(n):
             t = (i+s.rng.random())/n
@@ -1186,20 +1191,20 @@ def body_sheet(stem, build):
 
 def head_sheet(stem):
     own = 64                                    # scale of the head tables: the head fills the sheet, the centimetres are those of the animal
-    s = Sheet(2860, 4060, own/A.SIZE)
+    s = Sheet(2860, 4180, own/A.SIZE)
     xm, _, z0 = A.grown((48.6, 0, 22.2))
     K, big, up = s.k, A.SIZE, lambda z: A.grown([0, 0, z])[2]
-    fx, sx, gz, ty, by = 770, 2090, 800, 2080, 3310
+    fx, sx, gz, ty, by = 770, 2090, 800, 2120, 3450
     P = lambda k: A.LINES[k]
     s.text(60, 106, f'头放平：鼻尖比眼睛低 {(P("pupil")[0][2]-P("nose")[:, 2].mean())*big:.0f} 厘米。五官、花纹和耳朵是同一组三维曲线在五个方向的投影。虚线：从上方被额头挡住的眼睛和白脸颊。下巴中间的黑毛从正面和侧面看，被两边垂下来的白毛挡住。正面图后面浅色的是颈和肩；背面图没有画颈和身体。', 23, SOFT)
-    H = [(n, up(z), d) for n, z, d in [('头顶', A.HEAD[2]+A.SKULL[:, 1].max(), 20), ('耳尖', A.band('front', 1).bounds[3], -2), ('白眉上端', P('brow')[:, 2].max(), 8), ('眼睛', P('pupil')[0][2], 8), ('鼻头', P('nose')[:, 2].mean(), 8), ('嘴缝', P('mouth')[0, 2], 8), ('下巴', A.HEAD[2]+A.CHIN, 14)]]
+    H = [(n, up(z), d) for n, z, d in [('头顶', A.HEAD[2]+A.SKULL[:, 1].max(), -2), ('耳尖', A.band('front', 1).bounds[3], 20), ('白眉上端', P('brow')[:, 2].max(), 8), ('眼睛', P('pupil')[0][2], 8), ('鼻头', P('nose')[:, 2].mean(), 8), ('嘴缝', P('mouth')[0, 2], 8), ('下巴', A.HEAD[2]+A.CHIN, 14)]]
     for n, z, d in H:
         y = gz-(z-z0)*K
         s.raw(110, y, 2700, y); s.text(2712, y+d, n, 23, SOFT)
     for n, x in [('鼻尖', A.NOSE), ('眼睛', A.grown(P('pupil')[0])[0]), ('耳朵', A.grown(P('ear_band').mean(0))[0])]:
-        s.raw(sx-(x-xm)*K, 210, sx-(x-xm)*K, 3870); s.text(sx-(x-xm)*K, 198, n, 23, SOFT, 'middle')
+        s.raw(sx-(x-xm)*K, 210, sx-(x-xm)*K, 4060); s.text(sx-(x-xm)*K, 198, n, 23, SOFT, 'middle')
     s.raw(fx, 210, fx, 1330, dash='14 5 3 5'); s.raw(1500, ty, 2700, ty, dash='14 5 3 5'); s.raw(1500, by, 2700, by, dash='14 5 3 5')
-    clip = dict(side=box(41.2, 12.6, 60, 32), front=box(-11, 11.8, 11, 32), top=box(41.2, -9.3, 60, 9.3), bottom=box(41.2, -9.3, 60, 9.3))
+    clip = dict(side=box(41.2, 12.6, 60, 32), front=box(-11, 11.8, 11, 32), top=box(41.2, -10.4, 60, 10.4), bottom=box(41.2, -10.4, 60, 10.4))
     for name, x, y in (('side', sx+xm*K, gz+z0*K), ('front', fx, gz+z0*K), ('top', sx+xm*K, ty), ('bottom', sx+xm*K, by)):
         s.view(name, x, y)
         a, b, c, d = A.resized(clip[name], name).bounds
@@ -1209,7 +1214,7 @@ def head_sheet(stem):
         draw(s, name, True)
         s.out.append('</g>')
     s.text(60, 66, '头部五视图', 36, bold=True)
-    for x, y, n in ((fx, 1450, '正面'), (1990, 1340, '侧面（左侧）'), (1420, 2070, '顶面'), (1420, 3370, '底面')):
+    for x, y, n in ((fx, 1450, '正面'), (1990, 1340, '侧面（左侧）'), (1420, 2110, '顶面'), (1420, 3510, '底面')):
         s.text(x, y, n, 28, anchor='middle', bold=True)
     two = lambda k: 2*P(k)[:, 1].max()*big
     high, low = (P('brow')[k(P('brow')[:, 2]), 0]-P('pupil')[0][0] for k in (np.argmax, np.argmin))
@@ -1229,7 +1234,7 @@ def head_sheet(stem):
     by = 3130+(A.band('front', 1).bounds[3]-A.HEAD[2])*K
     for n, z in (('耳尖', A.band('front', 1).bounds[3]), ('头顶', A.HEAD[2]+A.SKULL[:, 1].max()), ('下巴', A.HEAD[2]+A.CHIN)):
         y = by-(z-A.HEAD[2])*K
-        s.raw(110, y, 1330, y); s.text(1342, y+(-2 if n == '耳尖' else 20 if n == '头顶' else 8), n, 23, SOFT)
+        s.raw(110, y, 1395, y); s.text(1407, y+(-2 if n == '头顶' else 20 if n == '耳尖' else 8), n, 23, SOFT)
     picture(s, 180, 0, (0, 0), fx, by)
     s.text(fx, 4015, '背面', 28, anchor='middle', bold=True)
     s.save(stem)

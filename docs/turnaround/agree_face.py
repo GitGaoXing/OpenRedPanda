@@ -3,6 +3,8 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 from shapely.geometry import MultiPoint
 import panda as A
+import earmove
+earmove.place()                                 # the drawings show the ears at rest
 import surface as U
 import mouth as M
 
@@ -76,9 +78,9 @@ for shut_ in (.5, 1):                               # both views of the eye show
     print(f'eye closed by {shut_}: heights front and side differ by {d:.1f} mm')
 import rear
 rim = np.vstack([v for v, _ in rear.ears()[:3]])
-for a in F.TURNS:                                   # the ear drawn from the front view, turned, against its solids seen from the side
-    q = F.spin(1, a)(rim)
-    e = np.vstack([F.L['ear_band'], F.L['ear_tuft']]); e = F.spin(1, a)(np.c_[F.ear_depth(1)(e[:, 1], e[:, 2]), e[:, 1:]])
+for _, a in F.EARS:                                 # the ear drawn from the front view, moved, against its solids seen from the side
+    q = F.gone(1, a)(rim)
+    e = np.vstack([F.L['ear_band'], F.L['ear_tuft']]); e = F.gone(1, a)(np.c_[F.ear_depth(1)(e[:, 1], e[:, 2]), e[:, 1:]])
     gap = max((np.linalg.norm(q[:, [0, 2]]-p, axis=1).min() for p in e[:, [0, 2]]))*MM
     ok &= gap < 2
     print(f'ear at {a}: its lines lie within {gap:.1f} mm of the solid, seen from the side')

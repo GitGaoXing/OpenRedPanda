@@ -11,7 +11,7 @@ import fur
 from lips import taper
 import mesh
 import sheet as D
-from coat import Map, far, outline
+from coat import Map, far, outline, shadowed
 from shape import A, H, M, SIZE, Skin, back, own, unit
 
 FULL = 74               # pixels per centimetre at which every hair is grown
@@ -122,7 +122,7 @@ def tufts(skin, coat, v, n, share, rng):
     for i, s in enumerate(np.clip(u, 0, way[-1])):
         end = np.array([np.interp(s, way, edge[:, k]) for k in range(3)])
         down = np.clip((-end[2]-.9)/2., 0, 1)           # 0 at the waist, 1 at the tip
-        a = np.radians(np.clip(D.fall(end[2]+A.HEAD[2])+rng.normal(0, 5+4*down), 4, 46))
+        a = np.radians(np.clip(D.fall(end[2]+A.HEAD[2])*np.interp(end[2], (-1., -.3), (1, .45))+rng.normal(0, 5+4*down), 4, 46))      # above the waist they run as level as those in the hollow
         go = np.array([-.10-.32*down+rng.normal(0, .10), np.cos(a), -np.sin(a)-.10*down])
         reach_ = rng.choice([0., 1.], p=[.62, .38])      # most end at the edge, the rest inside
         end = end-go*(reach_*rng.uniform(.25, 1.5)*(.6+.6*down))+go*(rng.gamma(1.6, .10+.13*down)-.08)*(1-reach_)
@@ -158,6 +158,9 @@ def tufts(skin, coat, v, n, share, rng):
         tan = np.clip(rng.normal(.10+.10*down, .22), 0, .8)*rng.uniform(.3, 1, many)
         k = np.clip((t*long-.15)/.55, 0, 1)[None, :, None]             # brown where it comes out of the brown fur
         tint = (fur.linear([214, 176, 134])*(1-tan[:, None])+fur.linear([160, 96, 56])*tan[:, None])[:, None]*(1-k)+(fur.linear([252, 247, 235])*(1-.45*tan[:, None])+fur.linear([206, 160, 116])*.45*tan[:, None])[:, None]*k
+        # High on its inner side the lock is still in the dark of the ear, with a few pale hairs across it.
+        dark = np.clip(1.6*shadowed(p[:, K//4])-rng.uniform(0, .6, many), 0, 1)[:, None, None]
+        tint = tint*(1-dark)+dark*(fur.linear([36, 31, 29])*(1-k)+fur.linear([98, 89, 81])*k)
         out['line'].append(p); out['tint'].append(np.clip(tint*tone[:, None, None], 0, .98))
         out['radius'].append(.0044*share**-.5*np.exp(.18*rng.normal(size=many))[:, None]*np.interp(t, (0, .55, 1), (.9, 1, .18))[None])
     line, radius, tint = back(np.concatenate(out['line'])), np.concatenate(out['radius']), np.concatenate(out['tint'])
@@ -165,27 +168,27 @@ def tufts(skin, coat, v, n, share, rng):
 
 
 def fans(skin, share, rng):
-    """Pale wisps that rise from the lower lip of each ear and cross its hollow."""
+    """A few thin pale wisps that cross the dark hollow of each ear from the side of the crown: nearly level and side by side, their tips a little lower, as Beiguo's."""
     E, K = skin.ear, 14
-    t, out, tone, many = np.linspace(0, 1, K), [], [], int(36*share)+2
+    t, out, tone, many = np.linspace(0, 1, K), [], [], int(8*share)+2
     p = E.p
-    for _ in range(38):
-        u = rng.beta(1.1, 1.7)
+    for _ in range(24):
+        u = rng.beta(1., 2.6)
         root = p[0]+(p[-1]-p[0])*u+E.front*rng.uniform(-.25, .12)-[0, 0, rng.uniform(.0, .15)]
-        a = np.radians(rng.normal(np.interp(u, (0, .35, 1), (34, 24, 10)), 13))
+        a = np.radians(rng.normal(np.interp(u, (0, .35, 1), (18, 12, 4)), 5))
         go = unit(np.cos(a)*E.m[1]*rng.choice([1, .6])+np.sin(a)*E.m[2]+.25*E.front)
         long = rng.uniform(.9, 2.3)*np.interp(u, (0, .5, 1), (1, .9, .6))
-        line = root+long*(t[:, None]*go+(t**2)[:, None]*(-.25*E.front+rng.normal(0, .10)*E.m[2]))
-        spread = np.interp(t, (0, .4, .85, 1), (.15, .17, .16, .13))[None, :, None]
+        line = root+long*(t[:, None]*go+(t**2)[:, None]*(-.25*E.front+rng.normal(-.28, .06)*E.m[2]))
+        spread = np.interp(t, (0, .4, .85, 1), (.17, .20, .22, .24))[None, :, None]
         own_ = rng.uniform(.55, 1.05, many)
         at = np.clip(own_[:, None]*t[None], 0, 1)*(K-1)
         j = np.minimum(at.astype(int), K-2)
         out.append(line[j]+(at-j)[..., None]*(line[j+1]-line[j])+rng.normal(0, 1, (many, 1, 3))*spread)
-        tone.append(np.exp(rng.normal(-.25, .25))*np.exp(.16*rng.normal(size=many)))
+        tone.append(np.exp(rng.normal(-.45, .25))*np.exp(.16*rng.normal(size=many)))
     points, tone = back(np.concatenate(out)), np.concatenate(tone)
-    radius = .0036*share**-.6*np.exp(.15*rng.normal(size=len(points)))[:, None]*np.interp(t, (0, .6, 1), (.9, 1, .2))[None]
+    radius = .0023*share**-.6*np.exp(.15*rng.normal(size=len(points)))[:, None]*np.interp(t, (0, .6, 1), (.9, 1, .2))[None]
     k = np.clip(t*1.5, 0, 1)[None, :, None]
-    tint = np.clip((fur.linear([150, 130, 114])*(1-k)+fur.linear([244, 236, 222])*k)*tone[:, None, None], 0, .98)
+    tint = np.clip((fur.linear([70, 62, 57])*(1-k)+fur.linear([200, 191, 178])*k)*tone[:, None, None], 0, .98)
     return np.concatenate([points, points*FLIP]).astype('f'), np.concatenate([radius]*2).astype('f'), np.concatenate([tint]*2).astype('f')
 
 

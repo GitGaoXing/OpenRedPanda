@@ -12,6 +12,9 @@ from scipy.interpolate import PchipInterpolator, RegularGridInterpolator, splev,
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 import panda as A
+import earmove
+if __name__ == '__main__':                       # the drawings show the ears at rest
+    earmove.place()
 import surface as U
 import sheet as S
 from sheet import BLACK, DARK, GUIDE, INK, PALE, RUST, SOFT, WHITE, Sheet, curve, cut, each, edge
@@ -310,7 +313,7 @@ def page(stem='5-head-oblique'):
     s.text(60, 106, f'从动物的左前方平视，转 {YAW} 度。花纹从头部曲面上逐点取色，跟五视图、剖面是同一套数据；高度跟正面、侧面一一对应。', 23, SOFT)
     x, y = 1060, 600
     z = lambda k, f: f(L[k][:, 2])
-    levels = [('耳尖', A.band('front', 1).bounds[3]-A.HEAD[2], -2), ('头顶', A.SKULL[:, 1].max(), 22), ('白眉上端', z('brow', np.max), 8), ('眼睛', L['pupil'][0, 2], 8), ('鼻头', z('nose', np.mean), 8), ('嘴缝', L['mouth'][0, 2], 8), ('下巴', A.CHIN, 14)]
+    levels = [('耳尖', A.band('front', 1).bounds[3]-A.HEAD[2], 22), ('头顶', A.SKULL[:, 1].max(), -2), ('白眉上端', z('brow', np.max), 8), ('眼睛', L['pupil'][0, 2], 8), ('鼻头', z('nose', np.mean), 8), ('嘴缝', L['mouth'][0, 2], 8), ('下巴', A.CHIN, 14)]
     for n, v, d in levels:
         s.raw(170, y-v*64, 1840, y-v*64)
         s.text(60, y-v*64+d, n, 23, SOFT)

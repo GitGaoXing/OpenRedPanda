@@ -1,5 +1,7 @@
 """Usage: agree_head.py   compares the outline of the head surface with the outline drawn in each view, and the sections with each other."""
 import numpy as np, panda as A, surface as U
+import earmove
+earmove.place()                                 # the drawings show the ears at rest
 from shapely.geometry import Polygon, Point, LineString
 from shapely.ops import unary_union
 def outline(view):

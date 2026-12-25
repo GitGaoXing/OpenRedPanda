@@ -73,7 +73,7 @@ def raising(b):
 
 
 def skeleton(r):
-    """Name, parent, place and end of every bone in the standing pose, in the order of rig.matrices; then the two ears."""
+    """Name, parent, place and end of every bone in the standing pose, in the order of rig.matrices; then scalp and ear of both sides."""
     b, out = r.rest, []
     s = P.SPINE[1:]
     for i, name in enumerate(BACK):
@@ -91,9 +91,10 @@ def skeleton(r):
     for i in range(rig.TAILS):
         e = p[i+1] if i+1 < rig.TAILS else p[i]+(p[i]-p[i-1])*.6
         out.append((f'tail{i+1:02}', f'tail{i:02}' if i else 'pelvis', p[i], e))
-    for s_, n in ((1, 'L'), (-1, 'R')):
-        o = back([F.AXIS*[1, s_, 1]])[0]
-        out.append((f'ear.{n}', 'head', o, o+[-1, 1.5*s_, 3.]))
+    for name, parent, at in (('scalp', 'head', F.ROOT), ('ear', 'scalp', F.CORNER)):       # an ear is let down or raised with the scalp round it, and turns by itself on that
+        for s_, n in ((1, 'L'), (-1, 'R')):
+            o = back([at*[1, s_, 1]])[0]
+            out.append((f'{name}.{n}', parent if parent == 'head' else f'{parent}.{n}', o, o+[-1, 1.5*s_, 3.]))
     for s_, n in ((1, 'L'), (-1, 'R')):                 # helper bones that make half of the turn of a joint, in the order of rig.helpers
         for name, parent, joint in (('elbow_half', 'upperarm', 2), ('wrist_half', 'forearm', 3)):
             o = P.FORE[joint]*np.array([1, s_, 1.])
@@ -102,10 +103,9 @@ def skeleton(r):
 
 
 def ears(T, look):
-    """Matrices of the ears: the head's, after the turn within the head."""
+    """Matrices of the scalp round both ears and of the ears: the head's, after the movement within the head."""
     out = []
-    for s, (turn, lay) in zip((1, -1), look.ears):
-        f = rig.ear_turn(s, turn, lay)
+    for f in [F.settled(s, min(1-up, 1.)) for s, (_, up, _) in zip((1, -1), look.ears)]+[F.moved(s, *ear) for s, ear in zip((1, -1), look.ears)]:
         q = back(f(own(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1.]]))))
         m = np.c_[(q[1:]-q[0]).T, q[0]]
         out.append(np.c_[T[7][:, :3]@m[:, :3], T[7][:, :3]@m[:, 3]+T[7][:, 3]])
@@ -289,10 +289,11 @@ def main(out, px=9.):
     index = {n[0]: i for i, n in enumerate(bones)}
     up = [index[n[1]] if n[1] else -1 for n in bones]
     # Weights.
-    W = np.c_[r.led[:, :46], np.zeros((len(s.v), 2), 'f'), r.led[:, 46:]]
+    W = np.c_[r.led[:, :46], np.zeros((len(s.v), 4), 'f'), r.led[:, 46:]]
     for j, sign in ((0, 1), (1, -1)):
-        e = r.pinna*(s.v[:, 1]*sign > 0)
-        W[:, 46+j] = e; W[:, 7] -= e
+        on = s.v[:, 1]*sign > 0
+        W[:, 48+j] = r.pinna*on; W[:, 46+j] = np.maximum(r.scalp-r.pinna, 0)*on
+        W[:, 7] -= W[:, 46+j]+W[:, 48+j]
     W[:, 7] = np.maximum(W[:, 7], 0)
     skin = st.skin
     skin.name = 'skin'
@@ -310,10 +311,8 @@ def main(out, px=9.):
 
     def key(o, name, v):
         o.shape_key_add(name=name, from_mix=False).data.foreach_set('co', np.asarray(v, 'f').ravel())
-    for name, f in (*((mouth_name(a), Face(mouth=a)) for a in MOUTH), ('blink.L', Face(shut=(1, 0))), ('blink.R', Face(shut=(0, 1))), ('breath', Face(breath=.3)), ('nose', Face(nose=1.)), ('brow', Face(brow=1.)), ('puff', Face(puff=1.))):
-        key(skin, name, r.place(b, f)[0])
-    for side, n in ((1, 'L'), (-1, 'R')):               # the skin behind a turned ear slides after it
-        key(skin, f'ear_drag.{n}', back(r.h+r.trail(r.h, np.arange(len(r.h)), side)))
+    for name, f in (*((mouth_name(a), dict(mouth=a)) for a in MOUTH), ('blink.L', dict(shut=(1, 0))), ('blink.R', dict(shut=(0, 1))), ('breath', dict(breath=.3)), ('nose', dict(nose=1.)), ('brow', dict(brow=1.)), ('puff', dict(puff=1.))):
+        key(skin, name, r.place(b, Face(ears=rig.UP, **f))[0])
     # The skin of a raised arm is laid anew in every pose of the films (rig.Flesh); here it is kept at some moments of the raise.
     ups, near = [motion.rearing(1., a) for a in WAY]+[motion.rearing(1., 1., bob=(k, k)) for k in (motion.BOB, -motion.BOB)], rig.step((s.v[:, 0]-20)/4)*(r.w[:, 7] < .5)
     for j, b_ in enumerate(ups):
@@ -365,8 +364,7 @@ def main(out, px=9.):
             now = T@rest
             pose.append(np.array([inv(local[j])@(now[j] if u < 0 else inv(now[u])@now[j]) for j, u in enumerate(up)]))
             arms = {f'raise{j}.{n}': w for n, side in zip('LR', raising(b)) for j, w in enumerate(side)}
-            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'tongue_out': look.tongue/.5}, **licking(look.lick),
-                              **{f'ear_drag.{n}': r.lag(turn, lay) for n, (turn, lay) in zip('LR', look.ears)}))
+            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'tongue_out': look.tongue/.5}, **licking(look.lick)))
         act = bpy.data.actions.new(name); act.use_fake_user = True
         rigged.animation_data_create().action = act
         slot = act.slots.new(id_type='OBJECT', name='skeleton'); rigged.animation_data.action_slot = slot

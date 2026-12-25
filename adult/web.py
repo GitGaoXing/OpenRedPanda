@@ -23,7 +23,8 @@ import poses as P
 import rig
 from lips import seam
 from rig import Face
-from shape import back
+from coat import shadowed
+from shape import back, own
 from studio import SHADES_SKIN, eyeball
 
 HAIRS = 60.                                             # pixels per centimetre for which the coat is dense enough
@@ -229,8 +230,10 @@ class Web:
                     q = rig.carry(p[:, [0, -1]], c, w, maps)
                     d, e = q[:, 1]-q[:, 0], now[k][:, -1]-now[k][:, 0]
                     long_[k][:, j] = np.clip((d*e).sum(1)/np.maximum((d*d).sum(1), 1e-9), 0, 1)
+        _, laid, _, _ = x.pose(P.standing(), Face())     # the hair grows on raised ears; here it is kept as it lies on ears at rest
         for k in ('whiskers', 'bristles', 'tufts', 'fans', 'guard', 'lone', 'middle', 'under'):
-            p, w, t, c, share = x.hairs[k]
+            grown, w, t, c, share = x.hairs[k]
+            p = laid[k]
             m = len(p)
             if k in ('tufts', 'fans'):
                 corner = np.where((p[:, 0, 1] > 0)[:, None], ear[1], ear[-1])
@@ -243,11 +246,16 @@ class Web:
             place = at*(p.shape[1]-1)
             lo = np.minimum(place.astype(int), p.shape[1]-2); g = (place-lo)[None, :, None]
             q = p[:, lo]*(1-g)+p[:, lo+1]*g
-            under = self.buried(q[:, [0, 2, 4]], k)
+            under = self.buried((grown[:, lo]*(1-g)+grown[:, lo+1]*g)[:, [0, 2, 4]], k)
             q = np.einsum('nij,nkj->nki', F, q-o[:, None])
             good = np.isfinite(q).all((1, 2)) & (np.abs(q).max((1, 2)) < most) & (np.linalg.norm(p[:, -1]-p[:, 0], axis=1) > 1e-3)
             share_ = .5+.35*np.clip((t.mean(1)@[.3, .6, .1]-.3)/.3, 0, 1)[:, None, None]         # a white hair has little colour of its own: on the edge of the brow it takes on the brown around it
-            t = (1-share_)*t+share_*np.sqrt(t*self.among(p[:, 0], t, k)[:, None])
+            in_ear = (x.coat.ear[c[:, 0]] > .5)[:, None, None]
+            crowd, plain = self.among(grown[:, 0], t, k)
+            t = np.where(in_ear, .4*t+.6*plain[:, None], (1-share_)*t+share_*np.sqrt(t*crowd[:, None]))            # in an ear, white runs into grey softly: there it is the mean of the colours
+            if k == 'tufts':                            # no light comes through a hair from behind on the page: the dark ones on the outer side of the lock would look like a gap below the ear, those beside the brown fur too pale
+                deep = shadowed(np.abs(own(grown[:, grown.shape[1]//4]))*[1, 1, 0]+own(grown[:, grown.shape[1]//4])*[0, 0, 1])[:, None, None]
+                t = (t+.45*np.maximum(np.median(t, 0)-t, 0)*(1-np.minimum(2*deep, 1)))*(1-.6*deep)
             tone = [srgb(t[:, a:b].mean(1)) for a, b in ((0, 2), (p.shape[1]//2-1, p.shape[1]//2+1), (-3, None))]
             kind = np.full((m, 1), {'whiskers': 255, 'bristles': 255}.get(k, {'tufts': 128, 'fans': 110}.get(k, 0)), 'u1')
             order = rng.permutation(np.flatnonzero(good))
@@ -285,9 +293,9 @@ class Web:
         return dict(sizes=sizes, fixed=fixed, count=at0, more=at1, most=most, thick=.05, deep=DEEP, patches=patches, angles=ANGLES.tolist())
 
     def among(self, root, tint, name):
-        """Mean colour of the hairs around each hair. The light in a coat has passed through many of them: half the colour of a hair is that of its neighbours, so a pale one among dark ones looks dark."""
+        """Mean colour of the hairs around each hair. The light in a coat has passed through many of them: half the colour of a hair is that of its neighbours, so a pale one among dark ones looks dark. And the plain mean of the nearest ones."""
         if name in ('whiskers', 'bristles'):
-            return tint.mean(1)
+            return tint.mean(1), tint.mean(1)
         if not hasattr(self, 'crowd'):
             h = [self.x.hairs[k] for k in ('guard', 'middle', 'under', 'tufts', 'fans')]
             at, of = np.concatenate([a[0][:, 0] for a in h]), np.concatenate([a[2].mean(1) for a in h])
@@ -300,7 +308,7 @@ class Web:
             plain[a:a+200000], thick[a:a+200000] = near[:, :16].mean(1), np.exp(np.log(near+.004).mean(1))-.004
         # In pale fur the light passes so many hairs that a few brown ones dim it all: there what they swallow adds up.
         pale = np.clip((plain@[.3, .6, .1]-.12)/.2, 0, 1)[:, None]
-        return plain*(1-pale)+thick*pale
+        return plain*(1-pale)+thick*pale, plain
 
     def buried(self, p, name):
         """How far points of hairs lie below the outside of the coat, in centimetres: the light of the sky reaches them through that much hair."""

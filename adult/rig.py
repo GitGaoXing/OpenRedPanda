@@ -27,7 +27,7 @@ class Face:
     mouth: float = 0.                                   # degrees
     tongue: float = 0.
     shut: tuple = (0., 0.)                              # lids, left and right, 0 to 1
-    ears: tuple = ((0., 0.), (0., 0.))                  # each ear: turned outwards, laid back, degrees
+    ears: tuple = ((0., 0., 0.), (0., 0., 0.))          # each ear: turned outwards, degrees; 1 raised, 0 at rest, -1 hanging outwards; tip forwards, degrees
     breath: float = 0.                                  # centimetres the ribs move out
     gaze: tuple = (0., 0.)                              # eyes to the animal's left and up, degrees
     nose: float = 0.                                    # tip of the nose lifted, 0 to 1
@@ -71,9 +71,15 @@ def matrices(b, rest):
     return np.array(out)
 
 
-def ear_turn(side, turn, lay=0.):
-    """How an ear moves, for points counted from HEAD: as on the expression sheet. It never tips over backwards; an ear laid back is one turned farther."""
-    return F.spin(side, turn+.8*lay)
+UP = (0., 1., 0.), (0., 1., 0.)                          # both ears raised: so the skin is built, and an ear at rest is one that has settled
+
+
+def onto(a, b):
+    """The smallest turns that bring the unit vectors `a` onto `b`."""
+    v, c = np.cross(a, b), np.einsum('ij,ij->i', a, b)
+    K = np.zeros((len(a), 3, 3))
+    K[:, 0, 1], K[:, 0, 2], K[:, 1, 0], K[:, 1, 2], K[:, 2, 0], K[:, 2, 1] = -v[:, 2], v[:, 1], v[:, 2], -v[:, 0], -v[:, 1], v[:, 0]
+    return np.eye(3)+K+K@K/np.maximum(1+c, .05)[:, None, None]
 
 
 def halfway(A, B, at):
@@ -293,8 +299,11 @@ class Rig:
         x, y = self.h[:, 0], np.abs(self.h[:, 1])
         self.jaws = np.flatnonzero((x > 1.) & (self.h[:, 2] < -2.5) & (y < 7))
         self.lids = {s: np.flatnonzero((np.linalg.norm(self.h*[1, s, 1]-skin.eye.mid, axis=1) < 2.2)) for s in (1, -1)}
+        self.scalp = self._scalp()
         self.pinna = self._pinna()
-        self.nape = np.flatnonzero((self.pinna > 1e-3) | (np.abs(self.trail(self.h, np.arange(len(v)), 1)+self.trail(self.h, np.arange(len(v)), -1)).sum(1) > 1e-3))
+        self.scalp = np.maximum(self.scalp, self.pinna**2)
+        self.nape = np.flatnonzero((self.scalp > 1e-3) | (self.pinna > 1e-3))
+        self.around = np.isin(np.arange(len(v)), self.nape)
         self.mimic = np.flatnonzero((x > 9.) & (y < 5) & (self.h[:, 2] > -9.5) & (self.h[:, 2] < 0))
         self.neck = step((v[:, 0]-33)/9)*(self.w[:, :7].sum(1))
         self.ribs = np.exp(-((v[:, 0]-27)/8.)**2)*self.w[:, :7].sum(1)*np.clip(.55-.45*n[:, 2], 0, 1)
@@ -356,7 +365,7 @@ class Rig:
         return W/W.sum(1)[:, None]
 
     def _pinna(self):
-        """Share of the turn of an ear that a vertex takes: all of the ear, fading out on the head around it."""
+        """Share of the movement of an ear that a vertex takes: all of the ear, fading out on the head for three centimetres round it, so that the black fur there is dragged along a little."""
         E, h = self.skin.ear, self.h*[1, 1, 1]
         h[:, 1] = np.abs(h[:, 1])
         w = np.zeros(len(h), 'f')
@@ -364,24 +373,28 @@ class Rig:
         d, _, _ = E.place(h[i])
         near = np.minimum(np.abs(E.cup(h[i])[0]), E.rim(h[i], 9.)[0])
         w[i] = np.maximum(self.coat.ear[i], step(1-near/1.1))*step((3.4-d)/2.6)
-        e, n, _ = self.even
-        return np.clip(self.smooth(w[cKDTree(np.hstack([self.v, .5*self.n])).query(np.hstack([e, .5*n]), workers=8)[1]], 12), 0, 1)
+        ear = np.clip(self.spread(w, 12), 0, 1)
+        gap = cKDTree(np.vstack([E.p, E.root])).query(h, workers=8)[0]
+        w = np.maximum(ear, step(1-(gap-.6)/3.)*step((h[:, 1]-1.5)/2.5)*self.scalp**.3)
+        before = step((h[:, 0]-7.4)/1.4)                # the brown skin before the ear slides a little; it does not swing out with the ear
+        return np.maximum(np.clip(self.spread(w, 20), 0, 1)*(1-.8*before), ear**2)
 
-    @staticmethod
-    def lag(turn, lay=0.):
-        """Share of its whole way that the skin behind an ear follows: most of it early, little after 30 degrees."""
-        return np.tanh((turn+.8*lay)/18)
+    def spread(self, w, times):
+        """Values at the vertices, averaged over the skin around them."""
+        if not hasattr(self, '_pick'):
+            e, n, _ = self.even
+            self._pick = cKDTree(np.hstack([self.v, .5*self.n])).query(np.hstack([e, .5*n]), workers=8)[1]
+        return self.smooth(w.astype('f')[self._pick], times)
 
-    def trail(self, h, ids, side):
-        """The whole way that the skin behind an ear can be dragged back by it. The black of the ear's back goes with the ear; the black fur on the head only slides after it, its upper
-        edge more than its lower one, and the front edge under the white lock stays (BV1PEUPz4EG7, 17 and 23 s, the faces laid over each other)."""
-        x, y, z = h[:, 0], h[:, 1]*side, h[:, 2]
-        edge = np.interp(z, (-4, -2, 0, 1.2, 2.4, 3.2), (4.9, 3.9, 4.5, 5.1, 6., 7.5))          # rear edge of the black
-        much = np.interp(z, (-3, 0, 2.5), (.72, .86, 1.5))
-        much = much*step((8.2-x)/2.)*step((x-edge+4.)/4.)*step((y-2.2)/2.2)*step((z+5.6)/2.2)*(1-self.pinna[ids])
-        way = np.array([-1., 0, 0])
-        n = self.n[ids]
-        return much[:, None]*(way-n*(n@way)[:, None])
+    def _scalp(self):
+        """Share of the way from the raised ear to the ear at rest that a vertex takes: the ear, the lock below it and the scalp for some centimetres round them, but not the marks of the face."""
+        h = self.h*[1, 1, 1]
+        h[:, 1] = np.abs(h[:, 1])
+        near = cKDTree(np.vstack([H['ear_band'], H['ear_root'], H['ear_tuft'], H['ear_front']])).query(h, workers=8)[0]
+        w = step(1-(near-.5)/3.2)*step((h[:, 1]-1.2)/2.6)
+        face = np.vstack([H['eye'], H['brow'], H['cheek'], H['fawn']])
+        w = w*step((cKDTree(face*[1, 1, 1]).query(h, workers=8)[0]-.2)/1.6)
+        return np.clip(self.spread(w, 20), 0, 1)
 
     # ------------------------------------------------------------ face
     def _lids(self, h, k):
@@ -468,20 +481,26 @@ class Rig:
                 h[i] = self._lids(h[i]*[1, s, 1], k)*[1, s, 1]
         if look.nose or look.brow or look.puff:
             h = h+self.gesture(h0, look)
-        for s, (turn, lay) in zip((1, -1), look.ears):
-            if turn or lay:
-                w = self.pinna[ids]*(h[:, 1]*s > 0)
-                i = np.flatnonzero(w > 1e-3)
-                # The share of the turn, not of the way, so that nothing shrinks between ear and head.
-                n = 12
-                step_ = np.minimum((w[i]*n).astype(int), n-1)
-                f = w[i]*n-step_
-                a = np.stack([ear_turn(s, turn*j/n, lay*j/n)(h[i]) for j in range(n+1)])
-                r = np.arange(len(i))
-                drag = self.trail(h, ids, s)*self.lag(turn, lay)
-                h[i] = a[step_, r]*(1-f)[:, None]+a[step_+1, r]*f[:, None]
-                h = h+drag
+        for s, ear in zip((1, -1), look.ears):
+            if tuple(ear) != (0, 1, 0):
+                out, up, fore = ear
+                on = h[:, 1]*s > 0
+                h = h+self._part(h, self.scalp[ids]*on, lambda k: F.settled(s, min(1-up, 1.)*k))
+                if out or fore or up < 0:
+                    h = h+self._part(h, self.pinna[ids]*on, lambda k: F.swung(s, out*k, up*k if up < 0 else up, fore*k))
         return h
+
+    @staticmethod
+    def _part(h, w, way, n=12):
+        """How far points go that take the share `w` of a movement: the share of the turn, not of the way, so that nothing shrinks between ear and head."""
+        i = np.flatnonzero(w > 1e-3)
+        out = np.zeros_like(h)
+        step_ = np.minimum((w[i]*n).astype(int), n-1)
+        f = (w[i]*n-step_)[:, None]
+        a = np.stack([way(j/n)(h[i]) for j in range(n+1)])
+        r = np.arange(len(i))
+        out[i] = a[step_, r]*(1-f)+a[step_+1, r]*f-h[i]
+        return out
 
     # ------------------------------------------------------------ pose
     def place(self, b, look=Face()):
@@ -501,12 +520,12 @@ class Rig:
         if look.breath:
             p += (look.breath*self.ribs)[:, None]*self.n
         small = look.nose or look.brow or look.puff
-        moving = look.mouth or any(look.shut) or any(map(any, look.ears)) or small
+        moving = look.mouth or any(look.shut) or any(tuple(e) != (0, 1, 0) for e in look.ears) or small
         if moving:
             if not hasattr(self, 'above'):
                 self.above = np.full(len(v), 9., 'f')
                 self.above[self.jaws] = M.above(self.h[self.jaws])
-            ids = np.unique(np.concatenate([self.jaws if look.mouth else [], self.mimic if small else [], *[self.lids[s] for s, k in zip((1, -1), look.shut) if k], self.nape if any(map(any, look.ears)) else []]).astype(int))
+            ids = np.unique(np.concatenate([self.jaws if look.mouth else [], self.mimic if small else [], *[self.lids[s] for s, k in zip((1, -1), look.shut) if k], self.nape if any(tuple(e) != (0, 1, 0) for e in look.ears) else []]).astype(int))
             h = self.h[ids]
             new = self.face(h, ids, look)
             e = .04
@@ -515,8 +534,13 @@ class Rig:
             U, D, V = np.linalg.svd(J)
             det = np.linalg.det(U@V)
             U[..., -1] *= np.sign(det)[:, None]
-            J = (U@V).astype('f')
+            Q = U@V
             p[ids] = back(new).astype('f')
+            i = np.flatnonzero(self.around[ids])        # round an ear it also keeps its angle to the skin, or it would run into the head where the skin is pushed together
+            if len(i):
+                n = mesh.normals(p, self.q)[0][ids[i]]
+                Q[i] = onto(np.einsum('ijk,ik->ij', Q[i], self.n[ids[i]]), n)@Q[i]
+            J = Q.astype('f')
         out = np.einsum('ijk,ik->ij', G[:, :, :3], p)+G[:, :, 3]+self.flesh(b, T)
         R = G[:, :, :3].copy()
         if J is not None:
@@ -528,7 +552,7 @@ class Rig:
         """Where the vertices would have to stand in the standing pose for bones and helper bones alone to bring them to where `place` puts them: for programs that only have bones and shape keys."""
         G = blend(self.led, matrices(b, self.rest).astype('f')).astype(float)
         A = G[:, :, :3]
-        way = self.place(b)[0]-np.einsum('ijk,ik->ij', A, self.v)-G[:, :, 3]
+        way = self.place(b, Face(ears=UP))[0]-np.einsum('ijk,ik->ij', A, self.v)-G[:, :, 3]
         # Damped: in the bend of the elbow the mean of two bones nearly flattens the skin, and an exact answer there would shoot out in any other pose.
         return self.v+np.linalg.solve(A.transpose(0, 2, 1)@A+DAMP*np.eye(3), np.einsum('ikj,ik->ij', A, way)[..., None])[..., 0]
 
