@@ -35,8 +35,8 @@ The two eating motions play on the live page only: the exports and the stills do
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
 lies over the outer half of the eye. The mouth is approved shut and open.
-The tail rings show up to the edge of the fur where the tail is seen from the side; looking along it, from straight behind or where it bends
-away behind the sitting animal, they are faint (item 8 of `adult/TODO.md`).
+The tail rings show up to the edge of the fur where the tail is seen from the side; looking level along it,
+from straight behind the walking animal or straight at the tip when it sits, they are faint, in the high-quality stills too.
 The brown fur meets the white lock under the ear in one bow, without a corner. The colours of the live page are matched to
 high-quality stills from the same cameras, above all the width of the white marks: compare again after a change to `adult/web/live.js`.
 
@@ -87,7 +87,8 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
 - Sitting: the haunches are a round cushion pressed flat on the ground, wider than the waist, each thigh one large egg up to the knee; the tail leaves from under them
-  in its full width (`Flesh.seated` in `adult/rig.py`). It eats from one hand while the other arm props the chest.
+  in its full width (`Flesh.seated` in `adult/rig.py`) and lies in a bow on the side of the forefoot that stands. In every new pose lay the tail
+  across the default view, not along it, or the rings vanish. It eats from one hand while the other arm props the chest.
   An apple slice goes to the mouth; with bamboo (`adult/bamboo.py`) the hand hardly moves and the head comes to the leaf, which then hangs out of the corner of the mouth.
 - Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point
   behind its middle. The pattern is the same with the mouth shut and open; the white never runs back in separate points.

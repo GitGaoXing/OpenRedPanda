@@ -2,7 +2,8 @@
 
 Read off films of two adults. Beiguo eats slices of apple out of one hand (Bilibili BV1UgAhzoE3o, 12 to 29 s and 45 to 65 s); another one sits on the ground and eats a stalk of bamboo
 in the same way, seen whole and obliquely from the front (BV1dCsmejENY, 42 to 60 s).
-The rump and the whole soles are on the ground, the pelvis is tipped back, the back is round and widest at the haunches, which rest on the ground as one cushion (seen from behind and from the side in BV1uqgizcEdE, 1 to 9 s), one foreleg stands upright in front of the breastbone, the tail lies on the ground.
+The rump and the whole soles are on the ground, the pelvis is tipped back, the back is round and widest at the haunches, which rest on the ground as one cushion (seen from behind and from the side in BV1uqgizcEdE, 1 to 9 s), one foreleg stands upright in front of the breastbone, the tail lies on the ground,
+bent to the side of the forefoot that stands: its end shows there from the front (BV1dCsmejENY, 10 to 60 s).
 """
 import numpy as np
 from functools import lru_cache
@@ -52,7 +53,7 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
     b1 = np.array([.12, .28, .36, .24])*(c-PELVIS)
     neck = np.array([8., 14.])
     b = P.Body((0, 0, HIPS), pelvis=PELVIS, bends=(*b1, *neck), head=head, look=look, neck=(.2, .2), rolls=[0, 0, lean*.3, lean*.6, lean, lean, lean],
-               course=((0, 184), (6, 181), (40, 180)), sway=((0, 0), (8, 10+sway), (22, 34+sway), (40, 62+sway)))
+               course=((0, 184), (6, 181), (40, 180)), sway=((0, 0), *((s, prop*(a+sway)) for s, a in BEND)))
     b.head.R = b.head.R@P.turn(tilt, 'x')
     b.seat = np.array(SEAT[0]), np.array(SEAT[1]), *SEAT[2:]
     b.thighs = np.array(THIGH[0]), np.array(THIGH[1]), THIGH[2]
@@ -75,6 +76,7 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
 
 
 SEAT = (1.2, 0., 7.4), (8.3, 8.8, 7.0), 16.5, 5.8         # the cushion of the haunches: middle and half axes of the skin, how high it runs out above, how far it leans forwards there
+BEND = (8, 14), (22, 48), (40, 80)                       # the tail lies in a bow on the side of the forefoot that stands: way along it, degrees it points aside; with its swing below 90, where the frames in rig.py turn over
 THIGH = (3.6, 5.6, 7.9), (7.6, 4.4, 6.9), 12.             # the egg of the left thigh: middle and half axes of the skin, degrees it is tipped up in front
 STAND = 17.5                                            # how far in front of the hips the wrist of the standing foreleg is
 # Hands, for the left one: place of the wrist, turn, how far closed, pole of the elbow.

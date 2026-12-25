@@ -42,7 +42,7 @@ input[type=range] { accent-color: var(--on); width: 150px; }
 import {Live} from './live.js';
 const $ = id => document.getElementById(id), wait = $('wait'), canvas = $('c'), ask = new URLSearchParams(location.search);
 const CLIPS = {idle: '站定', walk: '走路', yawn: '打哈欠、舔鼻子', eat: '坐着吃苹果', leaves: '坐着吃竹叶', threat: '站起来恐吓'};
-const VIEWS = {three: ['斜前', 48, 6], front: ['正面', 90, 2], side: ['侧面', 0, 2], rear: ['斜后', -45, 12], back: ['背面', -90, 6], top: ['俯视', 0, 86], head: ['头部', 60, 4, 'head']};
+const VIEWS = {three: ['斜前', 48, 6], front: ['正面', 90, 2], side: ['侧面', 0, 2], rear: ['斜后', -135, 12], back: ['背面', -90, 6], top: ['俯视', 0, 86], head: ['头部', 60, 4, 'head']};
 const press = (box, on) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === on));
 const button = (box, k, text, act) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = text; b.onclick = act; box.append(b); };
 window.CLIPS = CLIPS;
