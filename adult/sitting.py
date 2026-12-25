@@ -76,7 +76,7 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
 
 
 SEAT = (1.2, 0., 7.4), (8.3, 8.8, 7.0), 16.5, 5.8         # the cushion of the haunches: middle and half axes of the skin, how high it runs out above, how far it leans forwards there
-BEND = (8, 14), (22, 48), (40, 80)                       # the tail lies in a bow on the side of the forefoot that stands: way along it, degrees it points aside; with its swing below 90, where the frames in rig.py turn over
+BEND = (8, 14), (22, 48), (40, 80)                       # the tail lies in a bow on the side of the forefoot that stands: way along it, degrees it points aside
 THIGH = (3.6, 5.6, 7.9), (7.6, 4.4, 6.9), 12.             # the egg of the left thigh: middle and half axes of the skin, degrees it is tipped up in front
 STAND = 17.5                                            # how far in front of the hips the wrist of the standing foreleg is
 # Hands, for the left one: place of the wrist, turn, how far closed, pole of the elbow.

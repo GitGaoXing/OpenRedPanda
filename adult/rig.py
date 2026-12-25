@@ -18,6 +18,7 @@ from shape import A, H, M, SIZE, back, own, step, unit
 
 HERE = Path(__file__).resolve().parent
 KINDS = 'foreL', 'foreR', 'hindL', 'hindR'
+NAPE = 27., 46., 1.                                     # the skin over the neck of the standing animal, from its shoulders to the back of the head; when it lies curled up this rises by so many cm above the straight line between the two ends
 GROUND = .5                                              # how high the skin of a seated animal lies above the ground, on its pressed fur
 BENT = 10, 22                                           # degrees between pelvis and root of the tail: from where on, and from where on fully, the root goes with the tail whole
 TAILFUR = 2.3                                           # length of its fur, as in shape.py
@@ -45,7 +46,9 @@ def tail_frames(b):
     s, line = b.way, b.tail_line
     d = unit(np.gradient(line, axis=0))
     flat = unit(np.c_[-d[:, 1], d[:, 0], 0*s])
-    flat = flat*np.where(flat[:, 1:2] < 0, -1, 1)
+    # At its root it points to the animal's left; from there on it keeps its side, so that the tail can be bent right round to the front.
+    side = np.where(np.einsum('ij,ij->i', flat[1:], flat[:-1]) < 0, -1, 1)
+    flat = flat*(np.r_[1, np.cumprod(side)]*(1 if flat[0]@b.pelvis.R[:, 1] > 0 else -1))[:, None]
     # The tail turns about its own axis with the pelvis, less towards its tip.
     at = np.linspace(0, s[-1]*.97, TAILS)
     i = np.abs(s[:, None]-at).argmin(0)
@@ -311,16 +314,18 @@ class Flesh:
     def seated(self, new, b, T):
         """The rump of an animal that sits. The bones alone end in a point there and the root of the tail, bent by eighty degrees, is squeezed flat; in life the flesh of the haunches spreads into
         one round cushion and the tail leaves from under it in its full width. `b.seat` is that cushion: middle and three half axes, in the world,
-        how high it runs out into the loins above its middle, and how far it leans forwards on the way there."""
+        how high it runs out into the loins above its middle, and how far it leans forwards on the way there. `b.turned`: degrees by which rump and thighs point to the animal's left
+        when it lies curled up; cushion and thighs are given as if it were 0."""
         c, half, rise, lean = b.seat
         w = self.w
-        new = self.rooted(new, b, T)
+        Z, o = P.turn(getattr(b, 'turned', 0.), 'z'), b.pelvis.new*[1, 1, 0]
+        new = (self.rooted(new, b, T)-o)@Z
         share = w[:, 28:28+TAILS].sum(1)+w[:, :7].sum(1)*step((29-self.v[:, 0])/14)
         for j in (2, 3):                                 # the thigh as far as it lies against the body
             share = share+w[:, 8+5*j]*step((self.v[:, 2]-13)/5)
         i = np.flatnonzero(share > .02)
         line, thick = self.tube(b)
-        thick[0] = .1
+        line, thick[0] = (line-o)@Z, .1
         for turn_ in range(3):
             x = new[i]
             d = x-c; high = np.maximum(d[:, 2], 0)
@@ -350,20 +355,33 @@ class Flesh:
         flank = step((x-7)/6)*step((33-x)/8)*step((z-13)/5)*step((.3-fore)/.25)                 # the loins and flanks, where cushion and thighs run out
         corner = step((x+6)/5)*step((6-x)/5)*step((z-15)/4)                                    # above the root of the tail
         edge = sum(4*np.clip(a*(1-a), 0, .25) for a in (w[:, 18:20].sum(1), w[:, 23:25].sum(1)))*step((z-8)/3)       # where a thigh joins the body
-        for place, times in ((flank, 160), (corner, 60), (np.minimum(edge*1.5, 1), 25)):
+        curl = getattr(b, 'lying', 0.)*step((x-6)/6)*step((40-x)/6)*step((.3-fore)/.25)*step(w[:, :7].sum(1)/.7)      # where the spine is bent sideways the inner flank would lie in pleats
+        nape = getattr(b, 'lying', 0.)*step((x-30)/6)*step((52-x)/5)*step((z-15)/5)*step((.3-fore)/.25)      # the back runs on into the head without a notch
+        for place, times in ((flank, 160), (corner, 60), (np.minimum(edge*1.5, 1), 25), (curl, 110), (nape, 160)):
             new = new+(self.smooth(new, times)-new)*(place*(self.free > .5))[:, None]
+        if getattr(b, 'lying', 0.):                      # the thick coat of the nape fills the dip between back and head
+            y, (a, e, over) = self.v[:, 1], NAPE
+            at = np.linspace(a, e, 20)
+            top = np.exp(-(y/2.5)**2)*step((z-23)/3)*(self.free > .5)
+            near = np.exp(-((x[:, None]-at)/1.3)**2)*top[:, None]
+            ridge = (near*new[:, 2:]).sum(0)/near.sum(0)
+            u = np.linspace(0, 1, 20)
+            lack = ridge[0]+(ridge[-1]-ridge[0])*u+over*np.sin(np.pi*u)-ridge
+            lift = np.interp(x, at, .5*np.logaddexp(0, lack/.5)*step(u/.2)*step((1-u)/.12))*step((z-15)/10)*(self.free > .5)
+            new[:, 2] += b.lying*self.smooth(lift[:, None], 25)[:, 0]
         low = GROUND+.25*np.log1p(np.exp((new[:, 2]-GROUND)/.25))        # it lies flat on the ground
-        on = step(share/.4)
+        on = np.maximum(step(share/.4), getattr(b, 'lying', 0.)*(self.free > .5))
         new[:, 2] += (low-new[:, 2])*on
-        return new
+        return new@Z.T+o
 
     def haunches(self, new, b):
         """The thighs of an animal that sits: each is one large egg from the rump to the knee, with the shank folded against it. The bones alone leave a knob of a knee on the flank and a deep cleft
-        between thigh and shank. `b.thighs`: middle (left side), three half axes, how far the egg is tipped up in front (degrees)."""
-        c, half, tip = b.thighs
-        E = P.turn(tip)
+        between thigh and shank. `b.thighs`: middle (left side), three half axes, how far the egg is tipped up in front (degrees); or two of these, left and right, each with the degrees by which the egg
+        points outwards and by which its outer side is turned up."""
         w = self.w
         for j, s in ((2, 1), (3, -1)):
+            c, half, tip, out, roll = b.thighs[j-2] if len(b.thighs) == 2 else (*b.thighs, 0., 0.)
+            E = P.turn(out, 'z')@P.turn(roll, 'x')@P.turn(tip)
             m = np.array([1, s, 1.])
             thigh, shank = w[:, 8+5*j]+w[:, 8+5*j+1], w[:, 8+5*j+2]
             trunk = w[:, :7].sum(1)*step((28-self.v[:, 0])/12)

@@ -41,21 +41,24 @@ input[type=range] { accent-color: var(--on); width: 150px; }
 <script type="module">
 import {Live} from './live.js';
 const $ = id => document.getElementById(id), wait = $('wait'), canvas = $('c'), ask = new URLSearchParams(location.search);
-const CLIPS = {idle: '站定', walk: '走路', yawn: '打哈欠、舔鼻子', eat: '坐着吃苹果', leaves: '坐着吃竹叶', threat: '站起来恐吓'};
+const CLIPS = {idle: '站定', walk: '走路', yawn: '打哈欠、舔鼻子', eat: '坐着吃苹果', leaves: '坐着吃竹叶', sleep: '抱着尾巴睡觉', threat: '站起来恐吓'};
 const VIEWS = {three: ['斜前', 48, 6], front: ['正面', 90, 2], side: ['侧面', 0, 2], rear: ['斜后', -135, 12], back: ['背面', -90, 6], top: ['俯视', 0, 86], head: ['头部', 60, 4, 'head']};
+const OWN = {sleep: {three: [22, 8]}};                // seen from there the tail lies across the picture and its rings show
 const press = (box, on) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === on));
 const button = (box, k, text, act) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = text; b.onclick = act; box.append(b); };
 window.CLIPS = CLIPS;
-let live, dirty = true, held = false;
+let live, dirty = true, held = false, chosen = '';
 const fail = e => { console.error(e); wait.hidden = false; wait.textContent = `没有打开：${e.message}`; };
 const progress = (what, got, all) => { wait.hidden = false; wait.textContent = `正在载入${what}… ${(got/1e6).toFixed(0)}${all ? ` / ${(all/1e6).toFixed(0)}` : ''} MB`; };
 
 function view(k) {
-  const [, turn, lift, focus] = VIEWS[k];
+  const [, ...usual] = VIEWS[k], [turn, lift] = OWN[live.act.name]?.[k] || usual, focus = usual[2];
+  chosen = k;
   Object.assign(live, {turn, lift, focus: focus || 'middle', far: 1, off: [0, 0, 0]}); live.fit(); press($('views'), k); dirty = true;
 }
 async function clip(k) {
-  try { await live.choose(k, progress); wait.hidden = true; press($('clips'), k); play(true); } catch (e) { fail(e); }
+  const was = live.act.name;
+  try { await live.choose(k, progress); wait.hidden = true; press($('clips'), k); if (OWN[k]?.[chosen] || OWN[was]?.[chosen]) view(chosen); play(true); } catch (e) { fail(e); }
 }
 function play(on) { live.playing = on; $('play').textContent = on ? '暂停' : '播放'; $('play').setAttribute('aria-pressed', on); dirty = true; }
 
@@ -103,7 +106,7 @@ canvas.addEventListener('pointermove', e => {
     const [a, b] = [...down.values()], d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
     if (span) nearer(span/d); span = d; shift(dx/2, dy/2);
   } else if (e.buttons & 2 || e.shiftKey) shift(dx, dy);
-  else { live.turn += dx*.4; live.lift = Math.min(88, Math.max(-60, live.lift+dy*.3)); press($('views'), ''); }
+  else { live.turn += dx*.4; live.lift = Math.min(88, Math.max(-60, live.lift+dy*.3)); press($('views'), ''); chosen = ''; }
 });
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (live) nearer(Math.exp(e.deltaY*(e.ctrlKey ? .01 : .0015))); }, {passive: false});
 canvas.addEventListener('keydown', e => {

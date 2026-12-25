@@ -355,6 +355,8 @@ class Actor:
         for k, (v, *_) in self.claws.items():           # claw_foreL0
             m = maps[self.beds[k]].mean(0)
             out[k] = v@m[:, :3].T+m[:, 3]
+        for k, p in props(b).items():
+            out[k] = p+shift
         self.shut = look.shut
         head = self.rig.head(b)
         for k, (v, _) in self.mouth(max(look.mouth, OPEN), look.tongue, look.lick).items():
@@ -414,7 +416,7 @@ class Actor:
                     cave = self.cave(h, look.mouth).reshape(-1, 3).any(1) & (self.coat.up[c[i, 0]] > -.05)      # the hair below the lower lip grows on its outer side
                     i = i[out_ | cave]
                     q[i] = q[i][:, :1]+(q[i]-q[i][:, :1])*(1-self.parted_at(self.rig.h[c[i, 0]], look.mouth))[:, None, None]
-            hairs[k] = q
+            hairs[k] = grounded(q)
         solids = self.solids(b, look, shift, maps)
         return v+shift, hairs, solids, self.eyes(b, look, shift)
 
@@ -424,10 +426,40 @@ class Actor:
         if self.studio is None:
             first = {k: (solids[k], q, t, r) for k, (_, q, t, r) in self.claws.items()}
             first.update({k: (w*0-[0, 0, 50], *more) for k, (w, *more) in self.within_mouth().items()})
+            first.update({k: (v_, *looks(k)) for k, v_ in solids.items() if k[:-1] in PROPS})
             self.studio = Studio(self.s, self.coat, self.hairs, first, balls, samples, **k)
         self.studio.lids(self.shut)
         self.studio.move(*state)
         self.studio.shoot(camera, out, px)
+
+
+PROPS = 'apple', 'twig'
+
+
+def props(b):
+    """What an animal eats and what lies beside it: name -> points. Empty in poses without food."""
+    return {f'{k}{i}': np.asarray(p) for k, group in zip(PROPS, ('food', 'twigs')) for i, p in enumerate(getattr(b, group, None) or ())}
+
+
+def looks(name):
+    """Faces, colours and roughness of one of them."""
+    import bamboo
+    import food
+    m = food if name[:-1] == 'apple' else bamboo
+    tone, rough = m.tints()
+    return m.faces(), tone, float(np.mean(rough))
+
+
+def grounded(q):
+    """The ground bends hair over: what would stand below it lies on it, spread outwards, each hair at a height of its own. As in web/live.js."""
+    low = np.flatnonzero(q[..., 2].min(1) < 1.2)
+    if len(low):
+        p = q[low]
+        lie = .06+.32*((np.arange(len(q))[low]*.61803399) % 1)[:, None]
+        up = lie+.2*np.logaddexp(0, (p[..., 2]-lie)/.2)-p[..., 2]
+        way = p[:, -1, :2]-p[:, 0, :2]; way = way/np.maximum(np.linalg.norm(way, axis=1), 1e-4)[:, None]
+        q[low] = (p+np.concatenate([.7*up[..., None]*way[:, None], up[..., None]], 2)).astype(q.dtype)
+    return q
 
 
 def frame(v, view, near=None, ground=True):

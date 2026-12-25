@@ -178,6 +178,12 @@ void main() {
   vec3 v = .5*(2.*B+g*(C-A+g*(2.*A-5.*B+4.*C-D+g*(3.*(B-C)+D-A)))), w = .5*(C-A+g*(2.*(2.*A-5.*B+4.*C-D)+g*3.*(3.*(B-C)+D-A)));
   t = normalize(F*w+1e-6*x);
   p = r+F*(v-q[0].xyz)*most*L;
+  // The ground bends hair over: what would stand below it lies on it, spread outwards, each hair at a height of its own.
+  float lie = .06+.32*fract(chance*7.77), rise = 1./(1.+exp(-(p.z-lie)/.2)), up = rise > .999 ? 0. : lie+.2*log(1.+exp((p.z-lie)/.2))-p.z;
+  if (up > 0.) {
+    vec2 out2 = t.xy+.8*n.xy+1e-4; out2 /= length(out2);
+    p += vec3(.7*up*out2, up); t = normalize(vec3(t.xy+.7*(1.-rise)*max(-t.z, 0.)*out2, t.z*rise)+1e-6*x);
+  }
   c = s < .5 ? mix(root.rgb, middle.rgb, s*2.) : mix(middle.rgb, tip.rgb, s*2.-1.);
   under = deep*(s < .5 ? mix(q[1].w, q[2].w, s*2.) : mix(q[2].w, q[3].w, s*2.-1.));
   float form = stiff > .9 ? (s < .3 ? mix(1., .68, s/.3) : mix(.68, .09, (s-.3)/.7)) : s < .5 ? mix(.7, .8, s*2.) : s < .8 ? mix(.8, 1., (s-.5)/.3) : mix(1., .25, (s-.8)/.2);
@@ -228,7 +234,8 @@ void main() {
   // from the sky and the sun; light from behind that shines through; gleam
   vec3 out_ = col*(1.0764*fall+.2757*sl*day)+(stiff > .9 ? 0. : mix(10., 26., smoothstep(.45, .80, bright)))*pow(max(col, 0.), vec3(.72))*glow+(.014+.030*dull)*(1.38*gleam+.45*shine*day.x);
   if (!(dot(out_, vec3(1)) < 1e4)) discard;            // no number: it would stay in the sum of a still
-  out_ *= mix(.12, 1., smoothstep(0., 1.3, p.z));       // the floor keeps the light from the hair of the soles
+  // The floor keeps the light from the hair below the animal, not from the fringe that lies on it in the open.
+  if (p.z < 1.3) out_ *= mix(sum ? (beam.z < 0. ? .12 : .55) : mix(.12, .85, through(shadow2, fromSky, p, vec3(1.2), .5, .004, 2).x), 1., smoothstep(0., 1.3, p.z));
   o = vec4(out_*mix(.90, 1.08, chance), cover*(stiff > .9 ? .9 : sum ? 1. : mix(.61, 1., dense)));
 }`;
 const DARK_V = HEAD+FETCH+`
@@ -244,7 +251,12 @@ void main() {
   else if (r < 160.) {
     float near = 0.;
     for (int i = 0; i < 10; i++) { float b = float(i)*2.39996, d = 1.2+11.*sqrt(float(i)/10.); near += 1.-through(shadow2, fromSky, p+vec3(d*cos(b), d*sin(b), .1), vec3(3), .05, .004, 2).x; }
-    dark = 1.-.12*(1.-through(shadow, fromSun, p, vec3(3), .05, soft*1.6, 8).x)-.40*pow(near/10., 1.2);
+    float touch = 0.;                                 // darkest beside something low that lies on it; the map knows only the topmost point, so a body on its legs does not count
+    for (int i = 0; i < 6; i++) {
+      float b = float(i)*2.39996+1., d = 2.4*sqrt((float(i)+.5)/6.); vec3 q = (fromSky*vec4(p+vec3(d*cos(b), d*sin(b), 0), 1)).xyz*.5+.5;
+      float over = (q.z-texture(shadow2, q.xy).r)*${REACH}.; touch += smoothstep(.2, .8, over)*smoothstep(28., 14., over);
+    }
+    dark = (1.-.12*(1.-through(shadow, fromSun, p, vec3(3), .05, soft*1.6, 8).x)-.40*pow(near/10., 1.2))*(1.-.42*pow(touch/6., 1.5));
   }
   vec2 g = vec2(p.x+run, p.y)/10.; vec2 f = abs(fract(g)-.5); float dots = smoothstep(.030, .018, length(f))*marks*smoothstep(95., 30., r);
   o = vec4(back*dark*(1.-.22*dots), 1);

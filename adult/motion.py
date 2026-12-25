@@ -11,6 +11,7 @@ import shape                                           # noqa: F401  (finds the 
 import poses as P
 import bamboo
 import sitting
+import sleeping
 import animal
 from rig import Face
 
@@ -268,5 +269,6 @@ CLIPS = dict(
     yawn=Clip(5.4, yawning, lambda t: camera(58, 3, (47, 2, 21.), 32, 27), near=True),
     eat=Clip(sitting.LONG, sitting.eating, lambda t: camera(60, 8, (10, 0, 17), 50, 44), loops=True),
     leaves=Clip(bamboo.LONG, bamboo.browsing, lambda t: camera(60, 8, (10, 0, 17), 50, 44), loops=True),
+    sleep=Clip(sleeping.LONG, sleeping.napping, lambda t: camera(48, 8, (8, 4, 17), 54, 44), loops=True),
     threat=Clip(LONG, threatening, lambda t: camera(62, 6, (13, 0, 33.5), 84, 84), loops=True),
 )

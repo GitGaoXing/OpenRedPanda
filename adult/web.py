@@ -36,7 +36,7 @@ PATCHES = 420                                           # the coat is drawn by p
 DEEP = 3.                                               # centimetres: the deepest place in the coat that is told apart
 POINTS = 5                                              # points of a hair
 ANGLES = np.array([0, 1, 3, 6, 10, 15, 20, 26.])        # of the mouth, at which the length of the hairs around it is written down
-CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves')
+CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves', sleep='sleep')
 RINGS = 40, 56
 PLATES = 4                                              # slices of apple: the one in the hand and those on the ground
 CLOSE = .012                                            # centimetres a frame may differ from the film, for 999 of 1000 points

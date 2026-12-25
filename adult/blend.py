@@ -17,7 +17,7 @@ import face as F
 from rig import Face
 from shape import back, own
 
-PLAY = """# Choose a clip: walk, idle, yawn or threat. Then press the play button of this text editor.
+PLAY = """# Choose a clip: walk, idle, yawn, threat, eat, leaves or sleep. Then press the play button of this text editor.
 NAME = 'threat'
 
 import bpy
@@ -61,7 +61,7 @@ WAY = 0., .3, .45, .6, .72, .82, .91, 1.                    # moments of the rai
 def raising(b):
     """Shares of the shape keys of the two arms in a pose: by how far the hands are raised, and for the last two by how far the shoulder blade has moved up or down with a raised hand
     (motion.rearing notes both). On four feet and in clips without raised hands there are none."""
-    if not hasattr(b, 'hands'):
+    if not hasattr(b, 'reared'):
         return np.zeros((2, len(WAY)+2))
     out = []
     for hand, bob in zip(b.hands, b.bob):
@@ -70,6 +70,74 @@ def raising(b):
         w[-1] -= more.sum()
         out.append(np.r_[w, more])
     return np.array(out)
+
+
+LAID = 'eat', 'leaves', 'sleep'                           # clips in which the skin of the whole body is laid anew in every pose: the rump and the thighs of a sitting animal, the curled trunk
+EVERY, SHAPES, NEAR = 3, 32, .1                           # of these every third frame is worked out; what the bones leave over is kept as shape keys, at most so many, as few as bring 999 of 1000 points this near, in cm
+
+
+def settled(r, clips):
+    """What bones and helper bones leave over of the skin in the clips of LAID, as the few shapes that hold most of it: shapes (k, points, 3), and for each clip the shares of them in every frame."""
+    import hashlib
+    from scipy.interpolate import CubicSpline
+    text = repr((EVERY, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py'))+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
+    path = mesh.KEPT/f'laid_{len(r.v)}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
+    if path.exists():
+        d = np.load(path)
+        return upwards(d['shapes'], {k: d[k] for k in LAID})
+    X, at = [], []
+    for name in LAID:
+        c = clips[name]; n = round(c.long*c.rate)
+        i = np.unique(np.r_[np.arange(0, n, EVERY), n])
+        X += [(r.unposed(c.at(j/c.rate)[0])-r.v).astype('f').ravel() for j in i]; at.append(i)
+    X = np.array(X)
+    e, U = np.linalg.eigh((X@X.T).astype(float)); U = U[:, ::-1][:, :SHAPES]
+    B = U.T.astype('f')@X
+    for k in range(8, SHAPES+1, 4):
+        off = np.linalg.norm((X[::7]-U[::7, :k].astype('f')@B[:k]).reshape(-1, len(r.v), 3), axis=2)
+        if np.percentile(off, 99.9) < NEAR:
+            break
+    U, B = U[:, :k], B[:k]
+    print(f'laid skin: {len(X)} poses, {k} shapes, 999 of 1000 points within {np.percentile(off, 99.9)*10:.1f} mm, farthest {off.max()*10:.1f} mm', flush=True)
+    most = np.abs(U).max(0)                              # so that no slider goes beyond 1
+    shares, a = {}, 0
+    for name, i in zip(LAID, at):
+        shares[name] = CubicSpline(i, U[a:a+len(i)]/most)(np.arange(i[-1]+1)); a += len(i)
+    B = (B*most[:, None]).reshape(k, -1, 3)
+    for old in mesh.KEPT.glob(f'laid_{len(r.v)}_????????.npz'):
+        old.unlink()
+    np.savez(path, shapes=B, **shares)
+    return upwards(B, shares)
+
+
+def upwards(B, shares):
+    """The same with shares from 0 to 1 only, as programs that read the .glb cut off what lies below: one more shape, the first, is there in full all through these clips and holds what that takes away."""
+    every = np.concatenate(list(shares.values()))
+    low = np.minimum(every.min(0), 0); most = every.max(0)-low
+    return np.concatenate([np.tensordot(low, B, 1)[None], B*most[:, None, None]]).astype('f'), {k: np.c_[np.ones(len(s)), (s-low)/most] for k, s in shares.items()}
+
+
+def carried(name, frames):
+    """An apple slice or a twig through a clip, `frames` being its points in every frame: its resting form, the way of its bone as (n, 4, 4) from the first frame on, and what is left of its movement (bites, bending leaves) as shapes and shares."""
+    P0 = frames[0]; c0 = P0.mean(0)
+    M, rest = [], []
+    for p in frames:
+        c = p.mean(0)
+        u, _, vt = np.linalg.svd((P0-c0).T@(p-c))
+        R = vt.T@np.diag([1, 1, np.sign(np.linalg.det(vt.T@u.T))])@u.T
+        m = np.eye(4); m[:3, :3] = R; m[:3, 3] = c-R@c0
+        M.append(m); rest.append(((p-m[:3, 3])@R-P0).ravel())
+    X = np.array(rest)
+    if np.abs(X).max() < 1e-3:
+        return P0, np.array(M), np.zeros((0, *P0.shape)), np.zeros((len(M), 0))
+    U, S, B = np.linalg.svd(X, full_matrices=False)
+    left = np.sqrt(np.maximum(1-np.cumsum(S**2)/np.sum(S**2), 0))*np.linalg.norm(X)/np.sqrt(len(X)*len(P0))
+    k = min(int(np.argmax(left < .015))+1 if (left < .015).any() else 60, 60)
+    off = np.linalg.norm((X-(U[:, :k]*S[:k])@B[:k]).reshape(len(X), -1, 3), axis=2)
+    print(f'{name}: {k} shapes, farthest point {off.max()*10:.1f} mm off', flush=True)
+    share = U[:, :k]*S[:k]; low, most = share.min(0), np.ptp(share, axis=0)
+    # Shares from 0 to 1 only: programs that read the .glb cut off what lies below. What that takes away is part of the resting form.
+    return P0+(low@B[:k]).reshape(P0.shape), np.array(M), (B[:k]*most[:, None]).reshape(k, *P0.shape), (share-low)/most
 
 
 def skeleton(r):
@@ -197,6 +265,7 @@ def furred(x):
 
 def export(bpy, out, objects, rigged, tone):
     """Writes the objects as glTF. It knows no hair, no nodes and only metres."""
+    from mathutils import Matrix
     unit = .01
     me = objects[0].data
     me.color_attributes['tint'].data.foreach_set('color', np.c_[tone, np.ones(len(tone))].astype('f').ravel())
@@ -243,10 +312,14 @@ def export(bpy, out, objects, rigged, tone):
             strip.action_slot = next(s for s in act.slots if s.target_id_type == kind and s.name_display == name)
             strip.action_frame_start, strip.action_frame_end = act.frame_range              # before it had a slot it was one frame long
             strip.frame_start, strip.frame_end = act.frame_range
+    for k in rigged.pose.bones:                         # without a clip it stands, and there is no food
+        k.matrix_basis = Matrix.Identity(4)
+        if k.name[:-1] in film.PROPS:
+            k.scale = (.001,)*3
     bpy.ops.object.select_all(action='DESELECT')
     for o in (rigged, *objects):
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_yup=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_morph=True, export_morph_normal=False,
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_yup=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_morph=True, export_morph_normal=False, export_rest_position_armature=False,
                               export_all_influences=True, export_vertex_color='MATERIAL', export_extras=False, export_optimize_animation_size=True)
 
 
@@ -270,11 +343,24 @@ def main(out, px=9.):
     # While the mouth is shut its lining is drawn together behind the lips.
     for k, (w, *more) in inside.items():
         solids[k] = back(small(k, w)), *more
+    CLIPS = {k: motion.CLIPS['walk_side' if k == 'walk' else k] for k in ('walk', 'idle', 'yawn', 'threat', *LAID)}
+    laid, shares = settled(r, CLIPS)
+    say('laid skin')
+    # Each apple slice and each twig hangs on a bone of its own and is drawn small as a grain of dust in the clips that have none.
+    held, eats = {}, {}
+    for name in LAID:
+        c = CLIPS[name]
+        moments = [film.props(c.at(i/c.rate)[0]) for i in range(round(c.long*c.rate)+1)]
+        for k in moments[0]:
+            held[k], eats[k] = carried(k, [np.asarray(m[k], float) for m in moments]), name
+            solids[k] = held[k][0], *film.looks(k)
     st = Studio(s, x.coat, x.hairs, solids, x.eyes(b, look, np.zeros(3)), 64, ground=0.)
     bpy = st.bpy
     from mathutils import Matrix, Vector
     say('scene')
     bones = skeleton(r)
+    limbs = len(bones)
+    bones += [(k, None, p[0].mean(0), p[0].mean(0)+[0, 0, 2.]) for k, p in held.items()]
     arm = bpy.data.armatures.new('skeleton'); arm.display_type = 'STICK'
     rigged = bpy.data.objects.new('skeleton', arm); st.scene.collection.objects.link(rigged)
     rigged.show_in_front = True
@@ -289,7 +375,7 @@ def main(out, px=9.):
     index = {n[0]: i for i, n in enumerate(bones)}
     up = [index[n[1]] if n[1] else -1 for n in bones]
     # Weights.
-    W = np.c_[r.led[:, :46], np.zeros((len(s.v), 4), 'f'), r.led[:, 46:]]
+    W = np.c_[r.led[:, :46], np.zeros((len(s.v), 4), 'f'), r.led[:, 46:], np.zeros((len(s.v), len(held)), 'f')]
     for j, sign in ((0, 1), (1, -1)):
         on = s.v[:, 1]*sign > 0
         W[:, 48+j] = r.pinna*on; W[:, 46+j] = np.maximum(r.scalp-r.pinna, 0)*on
@@ -321,6 +407,8 @@ def main(out, px=9.):
             key(skin, f'raise{j}.{n}', s.v+to*(near*np.heaviside(np.round(s.v[:, 1]*side, 6), .5))[:, None])
     # So is the throat below a bent head (Flesh.throat), as far as it goes with the head and not with the keys above.
     key(skin, 'throat', s.v+(r.unposed(ups[len(WAY)-1])-s.v)*((1-near)*rig.step((s.v[:, 0]-33)/3))[:, None])
+    for j, p in enumerate(laid):
+        key(skin, f'laid{j:02}', s.v+p)
     bind(skin, W)
     m = skin.modifiers.new('round joints', 'CORRECTIVE_SMOOTH'); m.iterations, m.factor = 12, .5
     say('skin')
@@ -329,6 +417,12 @@ def main(out, px=9.):
         w = np.zeros((n, len(bones)), 'f')
         if name[:4] == 'claw':
             w[:] = W[x.beds[name]].mean(0)
+        elif name in held:
+            w[:, limbs+list(held).index(name)] = 1
+            if len(held[name][2]):
+                o.shape_key_add(name='rest')
+                for j, p in enumerate(held[name][2]):
+                    key(o, f'{name}_{j:02}', held[name][0]+p)
         else:
             w[:, 7] = 1
             o.shape_key_add(name='rest')
@@ -351,9 +445,8 @@ def main(out, px=9.):
     st.scene.render.fps = 30
     inv = np.linalg.inv
     local = np.array([rest[i] if u < 0 else inv(rest[u])@rest[i] for i, u in enumerate(up)])
-    keyed = [skin, *(st.solid[k] for k in inside)]
-    for name in ('walk', 'idle', 'yawn', 'threat'):
-        clip = motion.CLIPS['walk_side' if name == 'walk' else name]
+    keyed = [skin, *(st.solid[k] for k in inside), *(st.solid[k] for k in held if len(held[k][2]))]
+    for name, clip in CLIPS.items():
         frames = round(clip.long*clip.rate)+1
         pose, faces = [], []
         for i in range(frames):
@@ -361,10 +454,13 @@ def main(out, px=9.):
             T = rig.matrices(b, r.rest)
             T = np.concatenate([T, ears(T, look), rig.helpers(T)])
             T = np.concatenate([T, np.tile([[[0, 0, 0, 1.]]], (len(T), 1, 1))], 1)
+            T = np.concatenate([T, *([held[k][1][i]] if eats[k] == name else [np.eye(4)] for k in held)])
             now = T@rest
             pose.append(np.array([inv(local[j])@(now[j] if u < 0 else inv(now[u])@now[j]) for j, u in enumerate(up)]))
             arms = {f'raise{j}.{n}': w for n, side in zip('LR', raising(b)) for j, w in enumerate(side)}
-            faces.append(dict(**arms, **opening(look.mouth), throat=r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'tongue_out': look.tongue/.5}, **licking(look.lick)))
+            more = {f'laid{j:02}': w for j, w in enumerate(shares[name][i] if name in shares else np.zeros(len(laid)))}
+            more.update({f'{k}_{j:02}': w for k in held for j, w in enumerate(held[k][3][i] if eats[k] == name else np.zeros(len(held[k][2])))})
+            faces.append(dict(**arms, **more, **opening(look.mouth), throat=0. if name in LAID else r.flesh.bowed(b), **{'blink.L': look.shut[0], 'blink.R': look.shut[1], 'breath': look.breath/.3, 'nose': look.nose, 'brow': look.brow, 'puff': look.puff, 'tongue_out': look.tongue/.5}, **licking(look.lick)))
         act = bpy.data.actions.new(name); act.use_fake_user = True
         rigged.animation_data_create().action = act
         slot = act.slots.new(id_type='OBJECT', name='skeleton'); rigged.animation_data.action_slot = slot
@@ -386,6 +482,9 @@ def main(out, px=9.):
                 curve(bag, f'pose.bones["{bone}"].location', i, pose[:, j, i, 3])
             for i in range(4):
                 curve(bag, f'pose.bones["{bone}"].rotation_quaternion', i, [g[i] for g in turns])
+            if bone in held:
+                for i in range(3):
+                    curve(bag, f'pose.bones["{bone}"].scale', i, np.full(frames, 1. if eats[bone] == name else .001))
         for o in keyed:
             ks = o.data.shape_keys
             slot = act.slots.new(id_type='KEY', name=o.name)

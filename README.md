@@ -1,7 +1,7 @@
 # OpenRedPanda
 
 A furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built entirely from code.
-One size table defines the animal; the drawings, the body, the coat, the rig and six motions are all computed from it.
+One size table defines the animal; the drawings, the body, the coat, the rig and seven motions are all computed from it.
 
 ![Five views of the adult red panda](docs/turnaround/1-body.png)
 
@@ -33,9 +33,9 @@ All commands run in `adult/`. Results go to `adult/out/`, which is not part of t
 ```sh
 .venv/bin/python -W ignore mesh.py 2                                        # body only: a quick check of the installation
 .venv/bin/python -W ignore film.py still out/three.png stand three 22 64    # one still: pose, view, pixels per centimetre, samples
-.venv/bin/python -W ignore blend.py out/red-panda.blend                     # a Blender 4.5 file with rig, fur and the four motions without food
-.venv/bin/python -W ignore blend.py out/red-panda.glb                       # glTF for other programs: no fur, but skeleton, shape keys and the same four motions
-.venv/bin/python -W ignore web.py out/web                                   # data of the live page, about 10 minutes
+.venv/bin/python -W ignore blend.py out/red-panda.blend                     # a Blender 4.5 file with rig, fur and all seven motions
+.venv/bin/python -W ignore blend.py out/red-panda.glb                       # glTF for other programs: no fur, but skeleton, shape keys and the same motions
+.venv/bin/python -W ignore web.py out/web                                   # data of the live page, about 12 minutes
 ```
 
 Rendering takes 10-20 GB of memory: run one at a time.
@@ -43,7 +43,6 @@ Rendering takes 10-20 GB of memory: run one at a time.
 ### Live page
 
 The page draws the animal with fur in WebGL 2: turn it, zoom, switch motions, scrub.
-Two motions, sitting and eating an apple slice or bamboo leaves, play only here.
 It loads the exported data from a folder `model` beside it.
 
 ```sh

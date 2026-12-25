@@ -1,7 +1,7 @@
 # Working on the red panda
 
-This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and six motions
-(standing, walking, yawning, standing up in threat, sitting and eating an apple slice, sitting and eating bamboo leaves). Goal: photorealistic and cute, with natural movement.
+This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and seven motions
+(standing, walking, yawning, standing up in threat, sitting and eating an apple slice, sitting and eating bamboo leaves, sleeping curled round its tail). Goal: photorealistic and cute, with natural movement.
 
 Data flows one way: size table and face lines (`docs/turnaround/`) -> drawings, and -> body -> coat -> fur and rig -> motion ->
 stills, Blender file, live web page (`adult/`).
@@ -29,8 +29,9 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the six motions, the Blender and glTF exports and the live page.
-The two eating motions play on the live page only: the exports and the stills do not draw the apple and the twig yet (item 7 of `adult/TODO.md`).
+Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the seven motions, the Blender and glTF exports and the live page.
+Stills, exports and the live page have all seven motions, with the apple and the bamboo. In the exports the skin of the sitting and the lying animal is kept as shape keys (`laid...`, see `settled` in `adult/blend.py`).
+The owner has not yet judged the sleeping motion as final.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
@@ -44,7 +45,7 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. More motions: tilt the head, look back, lie down and sleep.
+1. More motions: tilt the head, look back.
 2. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
 3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
@@ -90,6 +91,9 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
   in its full width (`Flesh.seated` in `adult/rig.py`) and lies in a bow on the side of the forefoot that stands. In every new pose lay the tail
   across the default view, not along it, or the rings vanish. It eats from one hand while the other arm props the chest.
   An apple slice goes to the mouth; with bamboo (`adult/bamboo.py`) the hand hardly moves and the head comes to the leaf, which then hangs out of the corner of the mouth.
+- Sleeping (`adult/sleeping.py`): the head rests on the tail, not on the paws, and the tail runs on under the whole face, its tip showing beyond the far cheek. The ring is closed
+  by curling the trunk (chest about 90 degrees against the hips), never by a longer tail. From low in front, back and crown form one unbroken arch.
+- Shape keys in the exports take values from 0 to 1 where they can: some programs that read a `.glb` cut off negative ones.
 - Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point
   behind its middle. The pattern is the same with the mouth shut and open; the white never runs back in separate points.
 - Open mouth: lower lip round from the front, no white behind the corner of the mouth, dark middle of the lower lip.
