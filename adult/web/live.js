@@ -226,7 +226,7 @@ void main() {
   }
   float shine = lobe(asin(clamp(tl, -1., 1.))+asin(clamp(tv, -1., 1.)), .07, .28)*sl;
   // from the sky and the sun; light from behind that shines through; gleam
-  vec3 out_ = col*(1.0764*fall+.2757*sl*day)+(stiff > .9 ? 0. : 26.)*pow(max(col, 0.), vec3(.72))*glow+(.014+.030*dull)*(1.38*gleam+.45*shine*day.x);
+  vec3 out_ = col*(1.0764*fall+.2757*sl*day)+(stiff > .9 ? 0. : mix(10., 26., smoothstep(.45, .80, bright)))*pow(max(col, 0.), vec3(.72))*glow+(.014+.030*dull)*(1.38*gleam+.45*shine*day.x);
   if (!(dot(out_, vec3(1)) < 1e4)) discard;            // no number: it would stay in the sum of a still
   out_ *= mix(.12, 1., smoothstep(0., 1.3, p.z));       // the floor keeps the light from the hair of the soles
   o = vec4(out_*mix(.90, 1.08, chance), cover*(stiff > .9 ? .9 : sum ? 1. : mix(.61, 1., dense)));

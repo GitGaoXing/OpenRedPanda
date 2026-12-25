@@ -69,6 +69,7 @@ SHADES = dict(
     tear=[(24, 12, 10), (50, 19, 12), (78, 30, 17), (108, 46, 25), (124, 58, 33), (32, 22, 19), (44, 28, 22)])
 LONE = 0, .55, .72, .86, 1
 BELOW = .76  # brightness of the hair under the guard hairs, in red fur only: the gaps between wisps look dark
+PALE = .70, .89  # tail: which part of its shade a pale hair shows from root to end. Beiguo's pale rings are an even orange tan; hairs dark below and bright at the end would drown the dark rings along the edge
 RED = 'rust', 'maroon', 'orange', 'ring', 'tear', 'gold', 'russet'
 STEADY = dict(strand=.9, white=.45, cream=.4, sand=.7, grey=.5)     # light hair varies less in brightness from hair to hair
 SMOOTH = .3  # share of its length over which the direction of the hair is averaged
@@ -317,13 +318,16 @@ def grow(skin, style=STYLE, seed=1, share=1., seen=None, part=200000):
             if len(j):
                 t = np.log(root.at(skin.colour)[j]+1e-5)+small['pick'][i[j]]
                 t[:, [COLOURS.index(k) for k in ('ring', 'maroon', 'black')]] = -99
-                light = shades[t.argmax(1)[:, None], (shift[j]*(shades.shape[1]-1)).astype(int)]
+                light = shades[t.argmax(1)[:, None], ((PALE[0]+(PALE[1]-PALE[0])*shift[j])*(shades.shape[1]-1)).astype(int)]
                 of = lambda name: shades[COLOURS.index(name)][(shift[j]*(shades.shape[1]-1)).astype(int)]
                 way = skin.along(c[j].reshape(-1, 3)).reshape(len(j), -1)+(.14*g()+.10*small['pick'][i, 0])[j, None]
                 ring, tip = skin.banded(way)
-                dark = .62*of('russet')+.18*of('ring')+.20*of('smoke')
+                # Dark to the very end: from behind one sees little but the ends of the hairs, and pale ends would hide the rings.
+                dim = lambda name: shades[COLOURS.index(name)][(np.minimum(shift[j], .78)*(shades.shape[1]-1)).astype(int)]
+                dark = .62*of('russet')+.20*dim('ring')+.18*dim('smoke')
                 tint[j] = light*(1-ring-tip)[..., None]+dark*ring[..., None]+(.84*of('black')+.16*of('smoke'))*tip[..., None]
             tone = (l.vary*g()+np.log(small['tone'][i]))*np.array([STEADY.get(c_, 1) for c_ in COLOURS])[kind]
+            tone[j] *= .5                                               # rings are even from hair to hair
             tint = tint*(np.exp(tone)*share**-.2)[:, None, None]  # fewer hairs scatter less light
             return c.astype('f'), radius.astype('f'), np.clip(tint, .001, .985).astype('f')
         starts = range(0, max(len(every), 1), part)

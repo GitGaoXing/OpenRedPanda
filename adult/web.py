@@ -260,6 +260,7 @@ class Web:
             share_ = .5+.35*np.clip((t.mean(1)@[.3, .6, .1]-.3)/.3, 0, 1)[:, None, None]         # a white hair has little colour of its own: on the edge of the brow it takes on the brown around it
             in_ear = (x.coat.ear[c[:, 0]] > .5)[:, None, None]
             crowd, plain = self.among(grown[:, 0], t, k)
+            share_ = share_*(1-np.clip(x.coat.rings[c[:, 0]].astype(float), 0, 1))[:, None, None]          # on the tail the colour changes along each hair: the mean of whole hairs would wash the rings out
             t = np.where(in_ear, .4*t+.6*plain[:, None], (1-share_)*t+share_*np.sqrt(t*crowd[:, None]))            # in an ear, white runs into grey softly: there it is the mean of the colours
             if k == 'tufts':                            # no light comes through a hair from behind on the page: the dark ones on the outer side of the lock would look like a gap below the ear, those beside the brown fur too pale
                 deep = shadowed(np.abs(own(grown[:, grown.shape[1]//4]))*[1, 1, 0]+own(grown[:, grown.shape[1]//4])*[0, 0, 1])[:, None, None]

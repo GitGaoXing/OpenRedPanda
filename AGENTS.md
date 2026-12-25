@@ -34,7 +34,8 @@ The eating motion plays on the live page only: the exports and the stills do not
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
-lies over the outer half of the eye. The mouth is approved shut and open. The tail has drawn no objection.
+lies over the outer half of the eye. The mouth is approved shut and open.
+The tail rings show from every side up to the edge of the fur; seen level from straight behind, along the tail, they are faint.
 The brown fur meets the white lock under the ear in one bow, without a corner. The colours of the live page are matched to
 high-quality stills from the same cameras, above all the width of the white marks: compare again after a change to `adult/web/live.js`.
 
@@ -84,7 +85,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
   back: no clear footage. `lines.json` holds the raised ear and the skin is built from it; the place at rest is the mean of 21 ears of Beiguo.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
-- Sitting: the haunches are a round cushion pressed flat on the ground, the widest part of the body, and the tail leaves from under them
+- Sitting: the haunches are a round cushion pressed flat on the ground, wider than the waist, each thigh one large egg up to the knee; the tail leaves from under them
   in its full width (`Flesh.seated` in `adult/rig.py`). It eats from one hand while the other arm props the chest.
 - Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point
   behind its middle. The pattern is the same with the mouth shut and open; the white never runs back in separate points.
@@ -93,6 +94,14 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 ## Checking a change
 
 - Judge likeness strictly and feature by feature, from the front, side, three-quarter, back and top.
+- A new pose or shape: go through the whole animal, not only the part you worked on. In six views (both sides, front, front left, rear, rear right),
+  bare skin first, then fur: head and neck, chest and shoulders, each foreleg, back line, belly, rump, root of the tail and tail, each hind leg,
+  contact with the ground and weight. For each region write what the real animal looks like in this pose, then what the picture shows, then
+  "OK", "wrong" or "cannot tell". A region without a reference is "cannot tell", never "OK", and is named in the report.
+- Then have the pictures judged blind: a fresh agent or person gets only the pictures, this list of regions and the deliberate exaggerations above,
+  not what was changed or what you suspect, and always the bare skin too: fur hides faults of form. It sees faults that the maker looks past, and it also reports false ones: check each against
+  footage before changing anything.
+- When a fault has a cause in the code, look for the same cause in all other poses.
 - After a change of the head, run `agree_head.py` in `docs/turnaround/`: surface and drawings agree within about 2 mm.
 - Look at motion on the live page. Render stills only once the look is settled; do not render long clips.
 - One render at a time, and no code edits while a clip is rendering. `film.py clip` skips frames that exist: delete a

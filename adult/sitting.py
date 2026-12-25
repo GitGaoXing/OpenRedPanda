@@ -55,6 +55,7 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
                course=((0, 184), (6, 181), (40, 180)), sway=((0, 0), (8, 10+sway), (22, 34+sway), (40, 62+sway)))
     b.head.R = b.head.R@P.turn(tilt, 'x')
     b.seat = np.array(SEAT[0]), np.array(SEAT[1]), *SEAT[2:]
+    b.thighs = np.array(THIGH[0]), np.array(THIGH[1]), THIGH[2]
     b.hands = [0., 0.]
     for k, n in ((1, 'L'), (-1, 'R')):
         toe = np.array([13.6, 7.4*k, 0])
@@ -73,7 +74,8 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
     return b
 
 
-SEAT = (1.2, 0., 7.4), (8.3, 7.7, 7.0), 17., 5.8         # the cushion of the haunches: middle and half axes of the skin, how high it runs out above, how far it leans forwards there
+SEAT = (1.2, 0., 7.4), (8.3, 8.8, 7.0), 16.5, 5.8         # the cushion of the haunches: middle and half axes of the skin, how high it runs out above, how far it leans forwards there
+THIGH = (3.6, 5.6, 7.9), (7.6, 4.4, 6.9), 12.             # the egg of the left thigh: middle and half axes of the skin, degrees it is tipped up in front
 STAND = 17.5                                            # how far in front of the hips the wrist of the standing foreleg is
 # Hands, for the left one: place of the wrist, turn, how far closed, pole of the elbow.
 REST = (25.6, 7.4, 15.2), basis((.10, -.78, .58), (.93, .42, .2)), 24., (.1, .30, -1.)

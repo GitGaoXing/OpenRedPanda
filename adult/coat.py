@@ -12,6 +12,7 @@ import sheet as D
 from shape import A, H, M, Coat, inside, own, step, unit
 
 COLOURS = 'rust', 'maroon', 'black', 'white', 'cream', 'orange', 'pale', 'ring', 'tear', 'sand', 'grey', 'smoke', 'gold', 'russet', 'strand'
+WIDER = .25                                             # centimetres added to each side of a dark ring in the hair: seen aslant, bright hairs cover the edges of the dark ones
 # The skin under each colour, as shown on a screen.
 SHADES_SKIN = [(48, 34, 31), (40, 30, 29), (26, 22, 23), (234, 229, 225), (206, 182, 162), (78, 52, 42), (100, 72, 58), (50, 34, 31), (40, 28, 27), (110, 80, 64), (120, 110, 106), (52, 45, 43), (88, 58, 42), (58, 34, 26), (236, 233, 231)]
 # Degrees the hair turns from straight back towards the belly, by the place along the trunk (x). Measured on photograph cq16.
@@ -416,7 +417,7 @@ class Map:
         """Share of a dark ring and of the dark tip at places along the tail."""
         ring = np.zeros(np.shape(t))
         for at, much in D.TAILRINGS:
-            ring = np.maximum(ring, much**.5*soft(D.RINGWIDE/2-np.abs(t-at), .13))
+            ring = np.maximum(ring, much**.5*soft(D.RINGWIDE/2+WIDER-np.abs(t-at), .13))
         tip = step((t-D.DUSK[0]+.6)/(D.DUSK[1]-D.DUSK[0]+1.2))
         return ring*(1-tip), tip
 

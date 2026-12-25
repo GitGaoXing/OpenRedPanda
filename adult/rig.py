@@ -19,6 +19,7 @@ from shape import A, H, M, SIZE, back, own, step, unit
 HERE = Path(__file__).resolve().parent
 KINDS = 'foreL', 'foreR', 'hindL', 'hindR'
 GROUND = .5                                              # how high the skin of a seated animal lies above the ground, on its pressed fur
+BENT = 10, 22                                           # degrees between pelvis and root of the tail: from where on, and from where on fully, the root goes with the tail whole
 TAILFUR = 2.3                                           # length of its fur, as in shape.py
 TAILS = 18                                              # frames along the tail
 BLUR = dict(fore=((17.6, 9.6, 2.6), (6, 5, 2.6)), hind=((19.5, 10.4, 4.0), (7, 6, 3)))        # as in poses.py: heights at which one bone hands over to the next, and over what length
@@ -269,7 +270,43 @@ class Flesh:
         new = self.lay(new, self.straight(b, KINDS[0]), self.straight(b, KINDS[1]), self.heel)
         if getattr(b, 'seat', None) is not None:
             new = self.seated(new, b, T)
+        else:
+            bent = np.degrees(np.arccos(np.clip((np.trace(T[0, :, :3].T@T[28, :, :3])-1)/2, -1, 1)))
+            much = float(step(np.clip((bent-BENT[0])/(BENT[1]-BENT[0]), 0, 1)))
+            if much:
+                new = new+much*(self.drooping(new, b, T)-new)
         return new, U@V
+
+    def rooted(self, new, b, T):
+        """The root of the tail goes with the tail whole. On four feet its skin goes half with the pelvis, half with the tail; where the tail is bent sharply that squeezes it flat."""
+        at = np.linspace(0, b.way[-1]*.97, TAILS)
+        way = b.way[self.root[1]]
+        k = np.clip(np.searchsorted(at, way)-1, 0, TAILS-2)
+        f = np.clip((way-at[k])/(at[k+1]-at[k]), 0, 1)[:, None, None]
+        M = T[28+k]*(1-f)+T[29+k]*f
+        whole = np.einsum('ijk,ik->ij', M[:, :, :3], self.v)+M[:, :, 3]
+        return new+(whole-new)*self.root[0][:, None]
+
+    @staticmethod
+    def tube(b, first=0., wider=2.1):
+        """Points along the tail from `first` on and how thick its skin is there; by `wider` it widens into the rump."""
+        s = np.arange(first, b.way[-1]-4.5, .6)
+        line = np.stack([np.interp(s, b.way, b.tail_line[:, k]) for k in range(3)], 1)
+        return line, np.interp(s, P.A.TAIL[:, 0], P.A.TAIL[:, 1])-TAILFUR+wider*np.exp(-(s/9)**2)
+
+    def drooping(self, new, b, T):
+        """The rump of an animal that stands upright, with the tail bent down from it."""
+        new = new+.5*(self.rooted(new, b, T)-new)
+        line, thick = self.tube(b, 3., .5)
+        share = self.w[:, 28:28+TAILS].sum(1)+self.w[:, :7].sum(1)*step((6-self.v[:, 0])/6)
+        i = np.flatnonzero(share > .02)
+        e = new[i][:, None]-line[None]
+        gap = np.linalg.norm(e, axis=2)+1e-6
+        k = (gap-thick).argmin(1); r = np.arange(len(i))
+        push = np.zeros_like(new)
+        push[i] = (np.maximum(-(gap-thick)[r, k], 0)*step(share[i]/.5))[:, None]*e[r, k]/gap[r, k][:, None]
+        new = new+self.smooth(push, 6)
+        return new+(self.smooth(new, 40)-new)*(step((7-self.v[:, 0])/5)*step((self.v[:, 0]+12)/6)*step(share/.5))[:, None]
 
     def seated(self, new, b, T):
         """The rump of an animal that sits. The bones alone end in a point there and the root of the tail, bent by eighty degrees, is squeezed flat; in life the flesh of the haunches spreads into
@@ -277,21 +314,12 @@ class Flesh:
         how high it runs out into the loins above its middle, and how far it leans forwards on the way there."""
         c, half, rise, lean = b.seat
         w = self.w
-        # On four feet the skin of the root goes half with the pelvis, half with the tail. Here it goes with the tail whole.
-        at = np.linspace(0, b.way[-1]*.97, TAILS)
-        way = b.way[self.root[1]]
-        k = np.clip(np.searchsorted(at, way)-1, 0, TAILS-2)
-        f = np.clip((way-at[k])/(at[k+1]-at[k]), 0, 1)[:, None, None]
-        M = T[28+k]*(1-f)+T[29+k]*f
-        whole = np.einsum('ijk,ik->ij', M[:, :, :3], self.v)+M[:, :, 3]
-        new = new+(whole-new)*self.root[0][:, None]
-        share = w[:, 28:28+TAILS].sum(1)+w[:, :7].sum(1)*step((22-self.v[:, 0])/7)
+        new = self.rooted(new, b, T)
+        share = w[:, 28:28+TAILS].sum(1)+w[:, :7].sum(1)*step((29-self.v[:, 0])/14)
         for j in (2, 3):                                 # the thigh as far as it lies against the body
             share = share+w[:, 8+5*j]*step((self.v[:, 2]-13)/5)
         i = np.flatnonzero(share > .02)
-        s = np.arange(0, b.way[-1]-4.5, .6)
-        line = np.stack([np.interp(s, b.way, b.tail_line[:, k]) for k in range(3)], 1)
-        thick = np.interp(s, P.A.TAIL[:, 0], P.A.TAIL[:, 1])-TAILFUR+2.1*np.exp(-(s/9)**2)
+        line, thick = self.tube(b)
         thick[0] = .1
         for turn_ in range(3):
             x = new[i]
@@ -312,13 +340,47 @@ class Flesh:
             push = np.zeros_like(new)
             push[i] = (deep*step(share[i]/.5))[:, None]*unit(up*(1-t)+out*t)
             new = new+self.smooth(push, 6)
+        new = self.haunches(new, b)
         even = self.smooth(new, 14)-new                  # and has no dents where it was pushed out
         new = new+even*(step((13-self.v[:, 0])/4)*step(share/.5))[:, None]
         even = self.smooth(new, 45)-new                  # least of all behind the root of the tail
         new = new+even*(step((3-self.v[:, 0])/4)*step((self.v[:, 0]+13)/6)*step(share/.5))[:, None]
+        fore = w[:, 8:18].sum(1)+w[:, 46:50].sum(1)
+        x, z = self.v[:, 0], self.v[:, 2]
+        flank = step((x-7)/6)*step((33-x)/8)*step((z-13)/5)*step((.3-fore)/.25)                 # the loins and flanks, where cushion and thighs run out
+        corner = step((x+6)/5)*step((6-x)/5)*step((z-15)/4)                                    # above the root of the tail
+        edge = sum(4*np.clip(a*(1-a), 0, .25) for a in (w[:, 18:20].sum(1), w[:, 23:25].sum(1)))*step((z-8)/3)       # where a thigh joins the body
+        for place, times in ((flank, 160), (corner, 60), (np.minimum(edge*1.5, 1), 25)):
+            new = new+(self.smooth(new, times)-new)*(place*(self.free > .5))[:, None]
         low = GROUND+.25*np.log1p(np.exp((new[:, 2]-GROUND)/.25))        # it lies flat on the ground
         on = step(share/.4)
         new[:, 2] += (low-new[:, 2])*on
+        return new
+
+    def haunches(self, new, b):
+        """The thighs of an animal that sits: each is one large egg from the rump to the knee, with the shank folded against it. The bones alone leave a knob of a knee on the flank and a deep cleft
+        between thigh and shank. `b.thighs`: middle (left side), three half axes, how far the egg is tipped up in front (degrees)."""
+        c, half, tip = b.thighs
+        E = P.turn(tip)
+        w = self.w
+        for j, s in ((2, 1), (3, -1)):
+            m = np.array([1, s, 1.])
+            thigh, shank = w[:, 8+5*j]+w[:, 8+5*j+1], w[:, 8+5*j+2]
+            trunk = w[:, :7].sum(1)*step((28-self.v[:, 0])/12)
+            share = step((thigh+shank*step((self.v[:, 2]-3.5)/3)+trunk)/.6)*step((new[:, 1]*s-1.5)/2.5)
+            i = np.flatnonzero(share > .02)
+            for turn_ in range(3):
+                d = ((new[i]*m)-c)@E
+                r = np.linalg.norm(d/half, axis=1)+1e-6
+                deep = np.linalg.norm(d, axis=1)*(1/r-1)
+                go = d/half**2
+                go[:, 1] = np.maximum(go[:, 1], .25*np.linalg.norm(go, axis=1))      # never towards the middle of the body
+                go = unit(go)@E.T*m
+                soft = .3+.9*step(d[:, 2]/half[2]+.1)         # above it runs out softly into the flank
+                deep = np.maximum(soft*np.log1p(np.exp(np.clip(deep/soft, -30, 30)))-(soft*np.log(2) if turn_ else 0), 0)
+                push = np.zeros_like(new)
+                push[i] = (deep*share[i])[:, None]*go
+                new = new+self.smooth(push, 5)
         return new
 
     def __call__(self, b, T):
