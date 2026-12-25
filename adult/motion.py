@@ -23,7 +23,6 @@ def smooth(table):
 
 
 P.SWING, P.GROUND = ({k: smooth(t) for k, t in d.items()} for d in (P.SWING, P.GROUND))
-P.LIFT = dict(P.LIFT, hind=3.7)                         # the swinging hind foot clears the ground as on photograph cq7
 soft = lambda t: np.clip(t, 0, 1)**2*(3-2*np.clip(t, 0, 1))
 
 
@@ -91,7 +90,7 @@ class Clip:
 # ---------------------------------------------------------------- walk
 def walking(t):
     """One stride over and over, on the spot: the camera goes along."""
-    s = (t/.9) % 1
+    s = (t/P.TIME) % 1
     b = P.walk(s)
     nod = 1.6*np.cos(4*np.pi*(s-.30))
     b.head.R = b.head.R@P.turn(nod+13)                   # it looks ahead with open eyes, not up from under its brow
@@ -260,10 +259,10 @@ STILLS = dict(stand=lambda: (P.standing(), Face(), (0, 0, 0)), idle=lambda: (P.i
 
 side = lambda t: camera(0, 5, (11, 0, 14.5), 104, 43.9)
 CLIPS = dict(
-    walk_side=Clip(.9, walking, side, loops=True),
-    walk_three=Clip(.9, walking, lambda t: camera(48, 14, (14, 0, 13.5), 86, 48.4), loops=True),
-    walk_front=Clip(3.6, coming, lambda t: camera(90, 6, (20, 0, 14.3), 46, 46), loops=True),
-    walk_rear=Clip(.9, walking, lambda t: camera(-52, 24, (10.5, 0, 12.6), 94, 52.9), loops=True),
+    walk_side=Clip(P.TIME, walking, side, loops=True),
+    walk_three=Clip(P.TIME, walking, lambda t: camera(48, 14, (14, 0, 13.5), 86, 48.4), loops=True),
+    walk_front=Clip(4*P.TIME, coming, lambda t: camera(90, 6, (20, 0, 14.3), 46, 46), loops=True),
+    walk_rear=Clip(P.TIME, walking, lambda t: camera(-52, 24, (10.5, 0, 12.6), 94, 52.9), loops=True),
     idle=Clip(IDLE, standing, lambda t: camera(50, 10, (17, 0, 14.5), 82, 46.1), loops=True),
     yawn=Clip(5.4, yawning, lambda t: camera(58, 3, (47, 2, 21.), 32, 27), near=True),
     threat=Clip(LONG, threatening, lambda t: camera(62, 6, (13, 0, 33.5), 84, 84), loops=True),

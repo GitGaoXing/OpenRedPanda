@@ -317,9 +317,11 @@ class Body:
         return unary_union([shadow(s, V) for s in self.solids()[name]])
 
 
-# Walk on the ground, means of three adults (Plocek & Dunham 2023, doi 10.1002/jez.2725, table 3): a stride is .71 body lengths and takes .89 s, a foot is on the ground
+# Walk on the ground, means of three adults (Plocek & Dunham 2023, doi 10.1002/jez.2725, table 3): a stride is .71 body lengths, a foot is on the ground
 # for 66.5 % of it, and the forefoot lands 21.1 % after the hind foot of the same side.
-STRIDE, TIME, DUTY, PHASE = .71*(A.NOSE-A.RUMP), .89, .665, .211
+# The outlines of Beiguo in three passages (BV1i4oHBYEip, 9.2 to 10.2, 14.3 to 16 and 50.6 to 52.9 s) fit the same stride, ground time and order of the feet; the time of a stride, 1.1 s,
+# is their mean (.92, 1.14 and 1.19 s; the three adults above take .89 s).
+STRIDE, TIME, DUTY, PHASE = .71*(A.NOSE-A.RUMP), 1.1, .665, .211
 LANDS = dict(hindL=0., foreL=PHASE, hindR=.5, foreR=.5+PHASE)
 ease = lambda t: (lambda k: k*k*(3-2*k))(np.clip(t, 0, 1))
 # How the foot turns over a stride: share of the ground time or of the swing, degrees (toes down is negative). Read off the side view frames.
@@ -327,8 +329,8 @@ ease = lambda t: (lambda k: k*k*(3-2*k))(np.clip(t, 0, 1))
 # which halves the swing of the thigh.
 GROUND = dict(hind=[(0, -7), (.12, -12), (.24, -16), (.36, -21), (.48, -30), (.6, -41), (.72, -53), (.84, -61), (1, -74)], fore=[(0, 0), (.35, 0), (.6, -10), (.82, -30), (1, -70)])
 SWING = dict(hind=[(0, -74), (.16, -81), (.4, -57), (.64, -27), (.88, -8), (1, -7)], fore=[(0, -70), (.25, -90), (.6, -42), (.85, 4), (1, 0)])
-LIFT = dict(hind=2.8, fore=4.4)
-SHIFT = dict(hind=-3.4, fore=-1.0)           # middle of the ground time against the standing pose; the hind foot lands just behind the print of the forefoot
+LIFT = dict(hind=4.3, fore=4.4)
+SHIFT = dict(hind=-3.4, fore=-3.0)           # middle of the ground time against the standing pose; both fit the outlines of Beiguo
 
 
 # The shoulder blade carries the shoulder joint along: turn (degrees, lower end forward) and glide on the rib cage (cm) at landing and at lift-off.
@@ -336,7 +338,7 @@ BLADE, GLIDE = (31, -16), (1.5, -1.5)
 # From the front (degrees, cm): the forefeet turn in and land beside the midline, the hind feet turn out a little. Read off head-on frames and photos of walking animals.
 YAW = dict(hind=8, fore=-20)
 TRACK = dict(hind=3.8, fore=1.6)             # how far beside the midline the toes come down
-ASIDE = dict(hind=.6, fore=2.2)              # how far a swinging foot goes out around the standing one
+ASIDE = dict(hind=.6, fore=3.3)              # how far a swinging foot goes out around the standing one
 
 
 def footstep(kind, p):
@@ -377,10 +379,10 @@ def sideways(t, much=1.):
 
 
 def walk(t, much=1.):
-    """Pose at share t of the stride; 0 is where the left hind foot lands. Back, neck, head and tail as in the frames of a walking animal: shoulders and head lower than at rest.
+    """Pose at share t of the stride; 0 is where the left hind foot lands. Back and tail as in the frames of a walking animal; the head is carried as Beiguo does on average, lower than at rest.
     `much` scales the sideways turns; the middle of the trunk stays on the line of travel."""
     yaws, rolls, sway = sideways(t, much)
-    make = lambda y: Body((HIND[0][0], y, HIND[0][2]+1.2+.35*np.cos(4*np.pi*(t-.33))), pelvis=-2, bends=(-2.4, -2.4, -2.4, 0, 0, 0), head=-14, course=WALKTAIL, yaws=yaws, rolls=rolls, sway=sway)
+    make = lambda y: Body((HIND[0][0], y, HIND[0][2]+1.2+.35*np.cos(4*np.pi*(t-.33))), pelvis=-2, bends=(-2.4, -2.4, -2.4, 0, 4.5, 4.5), head=-10, course=WALKTAIL, yaws=yaws, rolls=rolls, sway=sway)
     b = make(-make(0).line[3:6, 1].mean())
     b.down = {}
     for name, start in LANDS.items():
