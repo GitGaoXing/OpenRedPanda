@@ -9,6 +9,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 import shape                                           # noqa: F401  (finds the drawings)
 import poses as P
+import sitting
 import animal
 from rig import Face
 
@@ -264,5 +265,6 @@ CLIPS = dict(
     walk_rear=Clip(P.TIME, walking, lambda t: camera(-52, 24, (10.5, 0, 12.6), 94, 52.9), loops=True),
     idle=Clip(IDLE, standing, lambda t: camera(50, 10, (17, 0, 14.5), 82, 46.1), loops=True),
     yawn=Clip(5.4, yawning, lambda t: camera(58, 3, (47, 2, 21.), 32, 27), near=True),
+    eat=Clip(sitting.LONG, sitting.eating, lambda t: camera(60, 8, (10, 0, 17), 50, 44), loops=True),
     threat=Clip(LONG, threatening, lambda t: camera(62, 6, (13, 0, 33.5), 84, 84), loops=True),
 )

@@ -18,6 +18,8 @@ from shape import A, H, M, SIZE, back, own, step, unit
 
 HERE = Path(__file__).resolve().parent
 KINDS = 'foreL', 'foreR', 'hindL', 'hindR'
+GROUND = .5                                              # how high the skin of a seated animal lies above the ground, on its pressed fur
+TAILFUR = 2.3                                           # length of its fur, as in shape.py
 TAILS = 18                                              # frames along the tail
 BLUR = dict(fore=((17.6, 9.6, 2.6), (6, 5, 2.6)), hind=((19.5, 10.4, 4.0), (7, 6, 3)))        # as in poses.py: heights at which one bone hands over to the next, and over what length
 
@@ -171,6 +173,8 @@ class Flesh:
         self.balls = {k: rig.skin.leg_fur(P.LEGS[k][0][:, 2], k) for k in ('fore', 'hind')}
         self.n_ = n
         self._raised()
+        body = self.w[:, 28:28+TAILS].sum(1)+self.w[:, :7].sum(1)
+        self.root = step((6.5-v[:, 0])/5)*step(body/.5), cKDTree(rig.rest.tail_line).query(v, workers=8)[1]
 
     def smooth(self, x, times):
         for _ in range(times):
@@ -263,7 +267,59 @@ class Flesh:
             push[i] = np.maximum(-m, 0)[:, None]*go*step(share[i]/.5)[:, None]
             new = new+self.smooth(push, 3+int(9*up[j]) if j < 2 else 3)            # a raised arm: wider, so that the flesh of the elbow swells and does not fold
         new = self.lay(new, self.straight(b, KINDS[0]), self.straight(b, KINDS[1]), self.heel)
+        if getattr(b, 'seat', None) is not None:
+            new = self.seated(new, b, T)
         return new, U@V
+
+    def seated(self, new, b, T):
+        """The rump of an animal that sits. The bones alone end in a point there and the root of the tail, bent by eighty degrees, is squeezed flat; in life the flesh of the haunches spreads into
+        one round cushion and the tail leaves from under it in its full width. `b.seat` is that cushion: middle and three half axes, in the world,
+        how high it runs out into the loins above its middle, and how far it leans forwards on the way there."""
+        c, half, rise, lean = b.seat
+        w = self.w
+        # On four feet the skin of the root goes half with the pelvis, half with the tail. Here it goes with the tail whole.
+        at = np.linspace(0, b.way[-1]*.97, TAILS)
+        way = b.way[self.root[1]]
+        k = np.clip(np.searchsorted(at, way)-1, 0, TAILS-2)
+        f = np.clip((way-at[k])/(at[k+1]-at[k]), 0, 1)[:, None, None]
+        M = T[28+k]*(1-f)+T[29+k]*f
+        whole = np.einsum('ijk,ik->ij', M[:, :, :3], self.v)+M[:, :, 3]
+        new = new+(whole-new)*self.root[0][:, None]
+        share = w[:, 28:28+TAILS].sum(1)+w[:, :7].sum(1)*step((22-self.v[:, 0])/7)
+        for j in (2, 3):                                 # the thigh as far as it lies against the body
+            share = share+w[:, 8+5*j]*step((self.v[:, 2]-13)/5)
+        i = np.flatnonzero(share > .02)
+        s = np.arange(0, b.way[-1]-4.5, .6)
+        line = np.stack([np.interp(s, b.way, b.tail_line[:, k]) for k in range(3)], 1)
+        thick = np.interp(s, P.A.TAIL[:, 0], P.A.TAIL[:, 1])-TAILFUR+2.1*np.exp(-(s/9)**2)
+        thick[0] = .1
+        for turn_ in range(3):
+            x = new[i]
+            d = x-c; high = np.maximum(d[:, 2], 0)
+            d = d-np.c_[lean*(high/rise)**2, 0*high, 0*high]
+            half_ = np.where(d[:, 2:] > 0, half*[1, 1, 0]+[0, 0, rise], half)
+            m = np.linalg.norm(d/half_, axis=1)+1e-6
+            ball = np.linalg.norm(d, axis=1)*(1-1/m)     # below 0 inside
+            up = unit(d/half_**2)
+            e = x[:, None]-line[None]
+            gap = np.linalg.norm(e, axis=2)+1e-6
+            k = (gap-thick).argmin(1); r = np.arange(len(i))
+            tube = (gap-thick)[r, k]; out = e[r, k]/gap[r, k][:, None]
+            t = step((ball-tube)/1.6+.5)[:, None]        # which of the two is nearer to its surface
+            soft = .7*(1-t[:, 0])+.15                    # into the back and the flanks it runs out softly
+            deep = soft*np.log1p(np.exp(np.clip(-np.minimum(ball, tube)/soft, -30, 30)))
+            deep = np.maximum(deep-soft*np.log(2)*(turn_ > 0), 0)
+            push = np.zeros_like(new)
+            push[i] = (deep*step(share[i]/.5))[:, None]*unit(up*(1-t)+out*t)
+            new = new+self.smooth(push, 6)
+        even = self.smooth(new, 14)-new                  # and has no dents where it was pushed out
+        new = new+even*(step((13-self.v[:, 0])/4)*step(share/.5))[:, None]
+        even = self.smooth(new, 45)-new                  # least of all behind the root of the tail
+        new = new+even*(step((3-self.v[:, 0])/4)*step((self.v[:, 0]+13)/6)*step(share/.5))[:, None]
+        low = GROUND+.25*np.log1p(np.exp((new[:, 2]-GROUND)/.25))        # it lies flat on the ground
+        on = step(share/.4)
+        new[:, 2] += (low-new[:, 2])*on
+        return new
 
     def __call__(self, b, T):
         G = blend(self.w, T)

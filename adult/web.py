@@ -16,6 +16,7 @@ from scipy.cluster.vq import kmeans2
 from scipy.spatial import cKDTree
 import blend
 import film
+import food
 import mesh
 import fur
 import motion
@@ -34,8 +35,9 @@ PATCHES = 420                                           # the coat is drawn by p
 DEEP = 3.                                               # centimetres: the deepest place in the coat that is told apart
 POINTS = 5                                              # points of a hair
 ANGLES = np.array([0, 1, 3, 6, 10, 15, 20, 26.])        # of the mouth, at which the length of the hairs around it is written down
-CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat')
+CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat')
 RINGS = 40, 56
+PLATES = 4                                              # slices of apple: the one in the hand and those on the ground
 CLOSE = .012                                            # centimetres a frame may differ from the film, for 999 of 1000 points
 
 
@@ -83,6 +85,7 @@ class Web:
             self.take(k, len(w))
         ball = RINGS[0]*RINGS[1]
         self.take('eyeL', ball); self.take('eyeR', ball)
+        self.take('food', PLATES*len(food.points(0)))
 
     def stretched(self):
         """Where the skin grows wide when the mouth opens or the eyes shut, 0 to 1: hair must be dense there."""
@@ -123,6 +126,7 @@ class Web:
         self.axes = []
         for c, d, r in x.eyes(b, look, np.zeros(3)):
             out.append(eyeball(c, d, r, *RINGS)[0]); self.axes.append(d)
+        out += getattr(b, 'food', None) or [food.points(0)]*PLATES           # the page draws them only in the clip that has them
         return np.concatenate(out).astype('f')+shift.astype('f')
 
     # ------------------------------------------------------------ what does not move
@@ -161,6 +165,10 @@ class Web:
             more[a:a+m] = np.stack([np.cos(i), np.sin(i)*np.cos(t), np.sin(i)*np.sin(t), 0*i+j], -1).reshape(-1, 4)
             rough[a:a+m] = .05
             quads[k] = eyeball(np.zeros(3), np.array([1., 0, 0]), 1., *RINGS)[1]+a
+        a, m = self.groups['food']
+        t, r = food.tints()
+        tone[a:a+m], rough[a:a+m] = np.tile(t, (PLATES, 1)), np.tile(r, PLATES)
+        quads['food'] = np.concatenate([food.faces()+a+k*len(t) for k in range(PLATES)])
         tri = lambda q: q if q.shape[1] == 3 else np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
         faces, draws, at = [], {}, 0
         every = []
@@ -341,6 +349,7 @@ class Web:
         on = (self.x.rig.h[:, 0] > 6)*np.bincount(self.x.s.q.ravel(), np.repeat(self.x.s.area, 4), len(self.x.s.v)); on /= on.sum()      # centre of the head: by area, not by count of points
         for i in range(n):
             b, look, shift = c.at(i/c.rate)
+            eats = hasattr(b, 'food')
             p = self.points(b, look, shift)
             X[i] = p.ravel()
             T = rig.matrices(b, self.x.rig.rest)[:len(ends)]
@@ -379,7 +388,7 @@ class Web:
         f.add('middle', calm(middle)); f.add('head', calm(head))
         parts = f.save()
         print(f'{name}: {n} frames, {k} patterns, 999 of 1000 points within {worst*10:.2f} mm, farthest {off.max()*10:.1f} mm, ground {speed:.1f} cm/s, {path.stat().st_size/1e6:.1f} MB', flush=True)
-        return dict(frames=n, rate=c.rate, patterns=k, speed=speed, parts=parts)
+        return dict(frames=n, rate=c.rate, patterns=k, speed=speed, food=eats, parts=parts)
 
 
 def main(out, *names):
