@@ -209,6 +209,8 @@ def head(s, x, y):
             if g.is_empty:
                 continue
             s.fill(g, colour, o)
+            for tone, q in S.mixed() if n == 'fawn' else ():
+                s.line(LineString((((q-A.HEAD)*[1, k, 1])@R.T)[:, :2]).intersection(g.buffer(.12)), tone, w*1.1)
             s.line(unary_union([h for h in each(cut(edge(g), whole.buffer(-.07))) if h.length > .4]), SOFT, w*.9)
     # where a nearer part hides a farther one
     d = np.where(on & ~body, depth, np.nan)

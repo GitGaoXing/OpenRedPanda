@@ -107,16 +107,16 @@ void main() {
     int s = m.w > .5 ? 1 : 0;
     vec3 d = normalize(m.xyz); float a = acos(clamp(d.x, -1., 1.)), t = atan(d.z, d.y);
     float rays = 1.+.14*sin(23.*t+2.*sin(5.*t))*sin(41.*t+1.)+.07*sin(97.*t), high = clamp(a/.75, 0., 1.)*sin(t);
-    vec3 iris = vec3(.036, .0165, .0098)*rays*clamp(1.-.62*high, .25, 1.7);
-    col = .0012+(iris-.0012)*(.16+.84*clamp((a-.24)/.26, 0., 1.))*(1.-.72*clamp((a-.72)/.2, 0., 1.));
+    vec3 iris = 1.6*vec3(.036, .0165, .0098)*rays*clamp(1.-.62*high, .25, 1.7);
+    col = .0012+(iris-.0012)*(.16+.84*clamp((a-.33)/.23, 0., 1.))*(1.-.72*clamp((a-.72)/.2, 0., 1.));
     vec3 r = reflect(-to, N); float g = noise(r*5.);
-    float one = dot(r, glintA[s])+.03*(g-.5), two = dot(r, glintB[s])+.34*(g-.5);
-    glow = vec3(1.05)*smoothstep(.966, .986, one)+vec3(.23, .245, .29)*(.10*smoothstep(.45, .90, two)+.42*smoothstep(.85, 1.06, two));
+    float one = dot(r, glintA[s])+.05*(g-.5), two = dot(r, glintB[s])+.34*(g-.5);
+    glow = vec3(1.1)*smoothstep(.962, .986, one)+vec3(.23, .245, .29)*(.10*smoothstep(.45, .90, two)+.42*smoothstep(.85, 1.06, two));
     float cover = smoothstep(.55, .92, s == 0 ? shut.x : shut.y); glow *= 1.-cover; col = mix(col, vec3(.004, .003, .003), cover);
   }
   if (kind == 0) {
     wet = e.y*(1.-clamp(1.3*shut.x, 0., 1.))+e.z*(1.-clamp(1.3*shut.y, 0., 1.));
-    col = mix(col, vec3(.15, .14, .165), wet);
+    col = mix(col, vec3(.03, .027, .03), wet);
     nose = clamp(2.*e.x-1., 0., 1.);
     if (nose > .02) {                             // leather of the nose
       vec3 q = vec3(m.zw, m.z*m.w*.3);
@@ -193,30 +193,43 @@ out vec4 o;
 float lobe(float x, float at, float wide) { x = (x-at)/wide; return exp(-.5*x*x)/(wide*2.5066); }
 void main() {
   vec3 T = normalize(t), N = normalize(n), to = normalize(eye-p), col = linear(c);
-  float bright = dot(col, vec3(.3, .6, .1));      // light that goes round in a coat of colour comes out brighter and paler than from a single hair
-  col = mix(col, mix(pow(col, vec3(.86))*1.07, col*.95, smoothstep(.30, .60, bright)), smoothstep(.008, .04, bright));
-  if (stiff > .9) col = vec3(.80, .78, .74);
+  float bright = dot(col, vec3(.3, .6, .1)), pale = stiff > .9 ? 0. : smoothstep(.2, .55, bright);
+  // Pale hair lets most light through, the more so towards its tip: over dark fur it fades out instead of standing there white. In a still chance decides anew in every frame, in motion once for each hair.
+  float dense = 1.-pale*mix(.55, 1., smoothstep(.35, 1., s));
+  if (dense < (sum ? fract(sin(dot(gl_FragCoord.xy+salt*1.37, vec2(12.9898, 78.233))+chance*91.7)*43758.5453) : .7*fract(chance*7.31))) discard;
+  // light that goes round in a coat of colour comes out brighter and paler than from a single hair
+  col = mix(col, mix(pow(col, vec3(.88))*1.07, col*.95, smoothstep(.30, .60, bright)), smoothstep(.008, .04, bright));
+  if (stiff > .9) col = min(linear(c), vec3(.80, .78, .74));         // whiskers are white, the bristles of the brow dark
+  if (stiff > .47 && stiff < .9) col = mix(col, vec3(dot(col, vec3(.3, .6, .1))), .5)*.92;           // the lock and the wisps of the ear
+  if (stiff > .4 && stiff < .47) col *= .65;                         // the wisps stand in the shade of the hollow
   // A hair weakens the light behind it by its own colour: white fur glows through and through, dark fur is black a little below its surface.
-  vec3 much = 6.5*(1.-.84*sqrt(clamp(col, 0., 1.)));
+  if (!sum && stiff < .4) col *= 1.+.22*pale;                          // moving, a pale hair is solid and lets no light through to its neighbours
+  col *= mix(vec3(1), vec3(1.10, 1.276, 1.122), smoothstep(3., 4.4, col.r/max(col.g, 1e-3))*(1.-step(.9, stiff)));      // light that has gone through many red hairs comes out more orange
+  vec3 much = 6.5*(1.-(.84+.16*pale)*sqrt(clamp(col, 0., 1.)));
   float tl = dot(T, sun), tv = dot(T, to), sl = sqrt(max(0., 1.-tl*tl)), sv = sqrt(max(0., 1.-tv*tv));
   vec3 day = stiff > .9 ? vec3(1) : through(shadow, fromSun, p, much, .06, soft, 4);
-  vec3 fall; float gleam;
+  vec3 fall, glow; float gleam;
   float dull = smoothstep(.002, .30, dot(col, vec3(.3, .6, .1)));
   if (sum) {
     float bl = dot(T, beam), bs = sqrt(max(0., 1.-bl*bl));
     vec3 way = stiff > .9 ? vec3(.5) : through(shadow2, fromSky, p, much, .06, soft, 4);
-    fall = 2.5465*sky(beam.z)*bs*way;
+    float face = dot(N, beam); fall = 2.5465*sky(beam.z)*mix(bs, .64*(.5+max(face, -.5)), .6*pale)*way;
+    float past = -(dot(beam, to)-bl*tv)/max(bs*sv, .05);        // 1: the light comes from behind the hair and shines through it
+    glow = sky(beam.z)*bs*pow(way, vec3(.4))*pow(max(past, 0.), 1.5)*(.06+pow(1.-max(dot(N, to), 0.), 2.));
     gleam = 1.6*bs*sky(beam.z).x*way.x*lobe(asin(clamp(bl, -1., 1.))+asin(clamp(tv, -1., 1.)), .07, .30);
   } else {
     vec3 F = normalize(N-T*dot(N, T)*.6+T*.10); if (stiff > .4) F = normalize(to-T*tv+vec3(0, 0, .5));
     float open = stiff > .9 ? 1. : mix(.62, 1., through(shadow2, fromSky, p, vec3(2.2), .25, .012, 3).x);
-    fall = .88*around(F)*exp(-much*(under*.42+.07))*open;
-    gleam = .55*around(F).x*exp(-much.x*under*.6)*open;
+    fall = mix(.78, .90, pale)*around(F)*exp(-much*(under*.42+.07))*open;
+    gleam = .42*around(F).x*exp(-much.x*under*.6)*open;
+    glow = .03*pow(1.-max(dot(N, to), 0.), 3.)*sky(.5-.5*dot(N, to))*exp(-much*under*.3)*open;
   }
   float shine = lobe(asin(clamp(tl, -1., 1.))+asin(clamp(tv, -1., 1.)), .07, .28)*sl;
-  vec3 out_ = col*(1.38*fall+.99/3.1416*1.25*sl*day)+(.012+.030*dull)*(1.38*gleam+.45*shine*day.x);
+  // from the sky and the sun; light from behind that shines through; gleam
+  vec3 out_ = col*(1.0764*fall+.2757*sl*day)+(stiff > .9 ? 0. : 26.)*pow(max(col, 0.), vec3(.72))*glow+(.014+.030*dull)*(1.38*gleam+.45*shine*day.x);
   if (!(dot(out_, vec3(1)) < 1e4)) discard;            // no number: it would stay in the sum of a still
-  o = vec4(out_*mix(.90, 1.08, chance), cover*(stiff > .9 ? .9 : 1.));
+  out_ *= mix(.12, 1., smoothstep(0., 1.3, p.z));       // the floor keeps the light from the hair of the soles
+  o = vec4(out_*mix(.90, 1.08, chance), cover*(stiff > .9 ? .9 : sum ? 1. : mix(.61, 1., dense)));
 }`;
 const DARK_V = HEAD+FETCH+`
 layout(location=0) in uint id; uniform mat4 view;
@@ -456,7 +469,7 @@ export class Live {
 
   glints(axis, c) {
     const side = unit(cross([0, 0, 1], axis)), top = cross(axis, side);
-    return [[-.10, .42, .90, .42, -.1, .38], [.04, .42, .90, .34, 0, .40]].map(([r, u, t, wide, low, high]) => {
+    return [[-.12, .50, .90, .42, -.1, .44], [.04, .42, .90, .34, 0, .40]].map(([r, u, t, wide, low, high]) => {
       let n = unit(add(add(add([0, 0, 0], c.x, r), c.y, u), c.to, t));
       const f = Math.max(dot(n, axis), .05), a = wide*Math.tanh(Math.atan2(dot(n, side), f)/wide), b = clamp(Math.atan2(dot(n, top), f), low, high);
       n = unit(add(add(axis, side, Math.tan(a)), top, Math.tan(b)));

@@ -65,9 +65,6 @@ def whiskers(skin, v, rng):
             q, w = hair([13.45-1.6*b, .55+1.55*b, -7.95+rng.normal(0, .08)], [.30-.3*b, .40+rng.normal(0, .15), -1.], rng.uniform(.22, .50), [-.25, 0, -.1], .0036)
             out.append((q*[1, s, 1], w))
         for k in range(3):
-            q, w = hair([12.0-.1*k, 1.95+.28*k, -3.6+.1*k], [.55, .25+.20*k, 1.], 1.9+.3*k, [-.45, 0, 0], .0055)
-            out.append((q*[1, s, 1], w))
-        for k in range(3):
             q, w = hair([12.8-.35*k, .6+.35*k, -8.9], [.25, .5, -1.], .9+.2*k, [-.4, 0, 0], .0048)
             out.append((q*[1, s, 1], w))
     points = back(np.array([o[0] for o in out])).astype('f')
@@ -82,14 +79,16 @@ def bristles(skin, v, rng):
     tree, t = cKDTree(h[i]), np.linspace(0, 1, 10)[:, None]
     c = H['brow'].mean(0)
     out = []
-    for _ in range(7):
-        q = c+[.3, rng.normal(0, .30), rng.normal(0, .26)]
+    for k in range(13):                                  # most lie on the white and point up and out along it, four stand off, long and fine
+        s = rng.uniform(0, .75)
+        q = c+[.3, -.22+.40*s+rng.normal(0, .15), -.62+.95*s]
         p = h[i[tree.query(q)[1]]]
-        go = unit(np.array([.35, .30+rng.normal(0, .25), 1.]))
-        out.append(p-.04*go+rng.uniform(.55, 1.15)*(t*go+t*t*np.array([-.45, rng.normal(0, .12), 0])))
+        free = k > 8
+        go = unit(np.array([.75 if free else .34, .42+rng.normal(0, .16), 1.]))
+        out.append(p+.10*np.array([1., 0, 0])+(rng.uniform(1.6, 2.3) if free else rng.uniform(.55, .95))*(t*go+t*t*np.array([-.55, rng.normal(.10, .12), -.05])))
     p = np.array(out)
     p = back(np.concatenate([p, p*FLIP])).astype('f')
-    return p, np.broadcast_to(.0042*np.interp(t[:, 0], (0, .4, 1), (1, .8, .15)), p.shape[:2]).astype('f').copy(), np.full(p.shape, .006, 'f')
+    return p, np.broadcast_to(.0062*np.interp(t[:, 0], (0, .4, 1), (1, .8, .15)), p.shape[:2]).astype('f').copy(), np.full(p.shape, .006, 'f')
 
 
 def lie(points, tree, v, n, lift):
@@ -110,7 +109,7 @@ def tufts(skin, coat, v, n, share, rng):
     drawn = H['ear_lock']
     edge = np.vstack([[drawn[0]+[0, .40, .62]], drawn[:7], drawn[7:10]])          # the outer edge from the lower arm down to the tip, then the lower edge back to the head
     edge[1:5, 1] += .16, .27, .24, .10                  # at the waist the hairs bridge the corner between the ear and the lock: the outline is hollow there, without a step
-    inner = drawn[[9, 10, 11, 12]]                      # the border with the brown fur
+    inner = np.vstack([drawn[9:13], drawn[12]+[.12, -.36, .46], drawn[12]+[.2, -.9, .92]])       # the border with the brown fur, which runs on in the same bow to the lower edge of the ear
     way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(edge[:, 1:], axis=0), axis=1))]
     waist, tip_ = way[2], way[7]
     here = np.flatnonzero((np.linalg.norm(own(v)-[8.2, 5.5, -1.2], axis=1) < 5) & (coat.ear < .05))
@@ -136,8 +135,8 @@ def tufts(skin, coat, v, n, share, rng):
         high = np.einsum('ij,ij->i', line-skin_[k], normal[k]*[1, 1, 1])
         inside = np.flatnonzero(high < .05)
         first = inside[-1] if len(inside) else np.abs(high).argmin()
-        # It comes to light at the border with the brown fur; what lies further in is hidden and left out.
-        edge_ = np.interp(line[:, 2], inner[:, 2], inner[:, 1])-.15-rng.gamma(2., .16)
+        # It comes to light at the border with the brown fur, a millimetre or two further out or in; what lies beyond is hidden and left out.
+        edge_ = np.interp(line[:, 2], inner[:, 2], inner[:, 1])+.12-rng.gamma(2., .06)
         front = np.interp(line[:, 2], inner[:, 2], inner[:, 0])+.12+rng.gamma(2., .06)
         out_ = np.flatnonzero((line[:, 1] < edge_) | (line[:, 2] > .30+np.clip(end[2]+.3, 0, 1)) | (line[:, 0] > front))
         first = min(max(first, out_[-1] if len(out_) else 0), 52)

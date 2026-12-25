@@ -137,7 +137,9 @@ class Web:
         tint = np.concatenate([x.hairs[k][2].mean(1) for k in ('guard', 'middle', 'under')])
         gap, i = cKDTree(roots).query(s.v, k=8, workers=8)
         furred = np.clip((.45-gap[:, 5])/.25, 0, 1)*np.clip((c.pad-.03)/.05, 0, 1)*(1-c.wet)*(1-self.lid)        # none on the pad of the nose, its nostrils and its groove
-        tone[:len(s.v)] = base+(tint[i].mean(1)*(.42+.5*self.tight[:, None])-base)*furred[:, None]
+        down = tint[i].mean(1)
+        light = np.clip((down@[.3, .6, .1]-.15)/.3, 0, 1)*(c.ear < .5)          # between white hairs it is not dark: they pass the light on
+        tone[:len(s.v)] = base+(down*np.maximum(.42+.5*self.tight, .42+.45*light)[:, None]-base)*furred[:, None]
         rough[:len(s.v)] = .6-.18*c.dark-.22*c.wet
         left = s.v[:, 1] > 0
         extra[:len(s.v)] = np.c_[.5*np.clip((.07-c.pad)/.03, 0, 1)*(h[:, 0] > 11)+.5*c.nose, c.wet*left, c.wet*~left, 0*c.wet]
@@ -244,9 +246,10 @@ class Web:
             under = self.buried(q[:, [0, 2, 4]], k)
             q = np.einsum('nij,nkj->nki', F, q-o[:, None])
             good = np.isfinite(q).all((1, 2)) & (np.abs(q).max((1, 2)) < most) & (np.linalg.norm(p[:, -1]-p[:, 0], axis=1) > 1e-3)
-            t = .5*t+.5*np.sqrt(t*self.among(p[:, 0], t, k)[:, None])
+            share_ = .5+.35*np.clip((t.mean(1)@[.3, .6, .1]-.3)/.3, 0, 1)[:, None, None]         # a white hair has little colour of its own: on the edge of the brow it takes on the brown around it
+            t = (1-share_)*t+share_*np.sqrt(t*self.among(p[:, 0], t, k)[:, None])
             tone = [srgb(t[:, a:b].mean(1)) for a, b in ((0, 2), (p.shape[1]//2-1, p.shape[1]//2+1), (-3, None))]
-            kind = np.full((m, 1), {'whiskers': 255, 'bristles': 255}.get(k, {'tufts': 128, 'fans': 128}.get(k, 0)), 'u1')
+            kind = np.full((m, 1), {'whiskers': 255, 'bristles': 255}.get(k, {'tufts': 128, 'fans': 110}.get(k, 0)), 'u1')
             order = rng.permutation(np.flatnonzero(good))
             out['corner'].append(corner[order].astype('u4'))
             extra = np.c_[w.max(1)/.05, under/DEEP, rng.random(m)]                # greatest radius, how deep in the coat at root, middle and tip, and a chance
@@ -291,7 +294,13 @@ class Web:
             i = np.random.default_rng(2).choice(len(at), min(len(at), 500000), replace=False)
             self.crowd = cKDTree(at[i]), of[i]
         tree, of = self.crowd
-        return of[tree.query(root, k=16, workers=10)[1]].mean(1)
+        plain, thick = np.empty((2, len(root), 3))
+        for a in range(0, len(root), 200000):
+            near = of[tree.query(root[a:a+200000], k=64, workers=10)[1]]           # light goes further in pale fur: more neighbours count there
+            plain[a:a+200000], thick[a:a+200000] = near[:, :16].mean(1), np.exp(np.log(near+.004).mean(1))-.004
+        # In pale fur the light passes so many hairs that a few brown ones dim it all: there what they swallow adds up.
+        pale = np.clip((plain@[.3, .6, .1]-.12)/.2, 0, 1)[:, None]
+        return plain*(1-pale)+thick*pale
 
     def buried(self, p, name):
         """How far points of hairs lie below the outside of the coat, in centimetres: the light of the sky reaches them through that much hair."""

@@ -32,12 +32,16 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the four motions, the Blender and glTF exports and the live page.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
-The owner approved the face on the live page with the mouth shut and open. The tail has drawn no objection.
+The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
+lies over the outer half of the eye. The mouth is approved shut and open. The tail has drawn no objection.
+The brown fur meets the white lock under the ear in one bow, without a corner. The colours of the live page are matched to
+high-quality stills from the same cameras, above all the width of the white marks: compare again after a change to `adult/web/live.js`.
 
 Next steps:
 
-1. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
-2. Later: other ages, and a low-polygon version for games. Neither has been started here.
+1. More motions: sit and eat, tilt the head, look back, lie down and sleep.
+2. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
+3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 

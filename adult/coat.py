@@ -13,7 +13,7 @@ from shape import A, H, M, Coat, inside, own, step, unit
 
 COLOURS = 'rust', 'maroon', 'black', 'white', 'cream', 'orange', 'pale', 'ring', 'tear', 'sand', 'grey', 'smoke', 'gold', 'russet', 'strand'
 # The skin under each colour, as shown on a screen.
-SHADES_SKIN = [(48, 34, 31), (40, 30, 29), (26, 22, 23), (234, 229, 225), (206, 182, 162), (78, 52, 42), (100, 72, 58), (50, 34, 31), (40, 28, 27), (110, 80, 64), (120, 110, 106), (52, 45, 43), (88, 58, 42), (58, 34, 26), (196, 176, 164)]
+SHADES_SKIN = [(48, 34, 31), (40, 30, 29), (26, 22, 23), (234, 229, 225), (206, 182, 162), (78, 52, 42), (100, 72, 58), (50, 34, 31), (40, 28, 27), (110, 80, 64), (120, 110, 106), (52, 45, 43), (88, 58, 42), (58, 34, 26), (236, 233, 231)]
 # Degrees the hair turns from straight back towards the belly, by the place along the trunk (x). Measured on photograph cq16.
 TURN = (0, 8, 14, 21, 34, 44), (8, 20, 39, 46, 50, 46)
 # White hairs lie backwards over the black: their roots end this far (cm) in front of the drawn edge.
@@ -155,7 +155,7 @@ class Map:
         self.length, self.depth = length, np.maximum(depth, .05)
         self.way = tangent(way, m)
         self.free = np.clip(ear*(1-.6*(1-front)), 0, 1)                  # hair that stands straight off the skin instead of following it
-        self.calm = np.clip(1-.35*ear-.35*only, .2, 1)
+        self.calm = np.clip(1-.35*ear-.35*only-.40*w['head'], .2, 1)
         self.gather = 1-.35*ear*front-.15*ear*rimmed-.22*only
         self.fine = 1+1.1*only+2*ear*np.maximum(front, rimmed)
         self.mixed = 1-.6*ear-.3*only
@@ -184,6 +184,8 @@ class Map:
         self.length, self.depth = self.length*(1+.22*coarse*soft(y-3.4, .3)), self.depth*(1+.12*coarse)
         self.length, self.depth = self.length*(1-.3*self.flat)+.48*self.hang, self.depth*(1-.6*self.flat)+.46*self.hang
         self.gather, self.uneven, self.fine = self.gather+.18*coarse, self.uneven+.5*coarse, self.fine-.35*coarse
+        over = w['head']*np.exp(-((y-2.7)/.9)**2-((z+3.74)/.36)**2)*(x > 9)
+        self.length, self.depth = self.length*(1+.45*over), self.depth*(1+.10*over)
         self.fine = self.fine+.2*w['head']*self.colour[:, COLOURS.index('white')]
         self.way = self.way*np.c_[s*0+1, s, s*0+1]                      # back to the side it belongs to
 
@@ -243,6 +245,9 @@ class Map:
         k = np.exp(-(np.clip(gap, 0, 9)/1.6)**2)*soft(y-5., .4)*soft(1.0-z, .4)*soft(x-6., .5)
         a = np.radians(D.fall(z+A.HEAD[2]))
         way = way*(1-.8*k[:, None])+.8*k[:, None]*np.c_[-.55*np.ones(len(x)), np.cos(a), -np.sin(a)]
+        k = np.exp(-((y-2.85)/1.15)**2-((z+3.72)/.46)**2)*soft(x-8., .5)
+        k = np.clip(1.5*k, 0, 1)[:, None]
+        way = unit(way)*(1-k)+k*unit(np.array([-.50, 1., -.24]))
         return unit(way)
 
     def _ear(self, h, n):
@@ -409,7 +414,7 @@ class Map:
         cheek = np.maximum(cheek, soft(-side, .22)*soft(y-4.4, .15))
         cheek = np.minimum(cheek, soft(.6-side, .15))
         lipz = np.where(np.abs(up) < 8, r[:, 2]-up, -8.4)
-        muzzle = zone('muzzle', .07)*soft(x-9.6, .2)
+        muzzle = zone('muzzle', .07+.07*step((-5.6-z)/.9), .05)*soft(x-9.6, .2)
         muzzle = np.maximum(muzzle, soft(r[:, 0]-13.2, .1)*soft(-5.2-r[:, 2], .15))
         # Chin: white in front and at the sides, a V of near black between the branches of the jaw; its thin edge is rust.
         t = np.array(D.THROAT)
@@ -426,12 +431,13 @@ class Map:
         beside = soft(r[:, 1]-1.55, .12)*(np.abs(up) < 8)
         chin = chin*(1-beside)+side_*beside
         edge = np.exp(-((r[:, 0]-np.interp(r[:, 1], *V.T)+.25)/.22)**2)*below*soft(3.-r[:, 1], .2)*(1-chin)
-        brow = zone('brow', .07, .03)*soft(self.lid-.33, .035)              # between eye and brow a strip of brown fur, the lid when the eye shuts
+        brow = zone('brow', .055, .06)*soft(self.lid-.205, .03)              # between eye and brow a strip of brown fur, the lid when the eye shuts
         tear = np.maximum(zone('tear', .08, .06)*soft(x-8.4, .2), 0)*(1-muzzle)
         cheek = cheek*(1-tear*.9)*(1-.10*step((y-4.4)/1.8))
         lid = zone('lid', .10, .04)
-        fawn = zone('fawn', .09)*(.35+.65*step((self.lid-.22)/.35))       # the edge of the lid itself is darker
-        socket = np.exp(-(np.maximum(self.lid, 0)/(.17-.06*step((z+3.6)/.6)))**3)          # the dark rim of the eye is narrow above and wide below
+        # Over the outer half of the eye a straight patch, brown inside and white outside, with brown fur between it and the eye, the brow and the cheek.
+        fawn = zone('fawn', .10)*(1-brow)*soft(self.lid-.24, .05)*np.interp(y, (1.8, 2.3, 2.75, 3.4), (.12, .48, .90, .80))
+        socket = np.exp(-(np.maximum(self.lid, 0)/(.185-.03*step((z+3.6)/.6)))**3)          # the dark rim of the eye is narrow above and wide below
         # Under the head everything behind the edge of the jaw is black.
         throat = below*soft(-v, .18)*(1-chin)
         throat = np.maximum(throat, below*soft(np.interp(r[:, 1], *V.T)-.26-r[:, 0], .10)*soft(2.3-r[:, 1], .2)*(1-chin))         # and between the white sides of the chin, up to the point of the V
@@ -442,7 +448,8 @@ class Map:
         E = self.skin.ear
         ear = np.maximum(ear, 0)*soft(-(r-E.c)@E.front-.75, .12)         # only behind the ear
         off = (r-E.c)@E.front
-        ear = np.maximum(ear, soft(y-5.3, .3)*soft(z+1.5, .35)*soft(.7-z, .3)*soft(-.12-off, .14)*soft(off+1.3, .3))         # and behind the front edge of the white lock: a narrow strip of it shows from the side once the ear turns outwards
+        within = np.interp(z, *H['ear_lock'][[9, 10, 11, 12]][:, [2, 1]].T)            # the border of the lock with the brown fur: nothing black on the side of the face
+        ear = np.maximum(ear, soft(y-np.maximum(within, 5.3)-.12, .10)*soft(z+1.5, .35)*soft(.7-z, .3)*soft(-.12-off, .14)*soft(off+1.3, .3))         # and behind the front edge of the white lock: a narrow strip of it shows from the side once the ear turns outwards
         self.behind = ear
         ends = 1-soft(9.35-r[:, 0], .10)*soft(-7.6-r[:, 2], .10)            # behind the corner of the mouth the white of the muzzle ends: no patch of it on the black of the throat
         white = np.maximum.reduce([muzzle*ends, chin*ends, brow, cheek])*(1-socket)
@@ -467,9 +474,11 @@ class Map:
         black = rest*np.maximum.reduce([throat, .75*socket, ear*.97, np.minimum(2.*lip, .90)*(lip > .04), .45*above_nose])
         ashy = np.minimum(rest-black, .55*above_nose)
         rest = rest-black-ashy
-        inner = np.exp(-(((y-1.75)/.62)**2+((z+4.55)/.50)**2))*soft(x-9, .3)          # darkest below the inner corner of the eye
+        a_, b_ = .93*(y-2.0)-.37*(z+5.12), .37*(y-2.0)+.93*(z+5.12)
+        inner = np.maximum(np.exp(-((a_/1.0)**2+(b_/.40)**2)**1.3), np.exp(-(((y-1.52)/.34)**2+((z+4.72)/.42)**2)**1.3))*soft(x-9, .3)
+        dusk = .72*rest*(1-tear)*inner          # darkest below the inner corner of the eye
         streak = rest*np.maximum(tear, .8*socket)
-        black = black+streak*.52*inner; dim = streak*.30*inner; streak = streak*(1-.82*inner)
+        black = black+streak*.60*inner+.8*dusk; dim = streak*.26*inner+.2*dusk; rest = rest-dusk*(1-np.maximum(tear, .8*socket)); streak = streak*(1-.86*inner)
         rest = rest-streak
         fold = rest*lid; rest = rest-fold
         light = rest*fawn; rest = rest-light
@@ -482,7 +491,7 @@ class Map:
         pale = np.exp(-(y/3.4)**2)*soft(z+4.2, .4)*soft(3.-z, .8)          # the middle of the forehead is the lightest part of the red
         for k, share in (('strand', coarse), ('white', (white-coarse)*(.93-.14*rows)), ('cream', (white-coarse)*.07), ('smoke', white*.09*rows+.35*ashy+dim), ('grey', white*.05*rows+.65*ashy), ('black', black),
                          ('tear', .22*streak+.1*edge*rest), ('russet', .38*streak), ('rust', .30*streak), ('gold', .10*streak),
-                         ('orange', .4*fold), ('russet', .6*fold), ('sand', .62*light), ('cream', .28*light), ('gold', .10*light),
+                         ('orange', .4*fold), ('russet', .6*fold), ('strand', .80*light), ('sand', .20*light),
                          ('rust', back_*.68), ('orange', back_*.13), ('russet', back_*.13), ('maroon', back_*.06),
                          ('gold', rest*gold*(.46+.16*nose)*(1+.45*pale)), ('orange', rest*gold*.10*pale), ('rust', rest*gold*(.34-.12*nose)*(1-.55*pale)), ('russet', rest*gold*(.20-.04*nose)*(1-.75*pale)),
                          ('russet', rest*crown*.50), ('rust', rest*crown*.24), ('gold', rest*crown*.16), ('maroon', rest*crown*.10),

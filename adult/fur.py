@@ -65,7 +65,7 @@ SHADES = dict(
     smoke=[(20, 17, 16), (52, 46, 42), (98, 88, 79), (158, 144, 130), (216, 202, 187), (24, 20, 19), (66, 58, 52)],
     gold=[(40, 19, 9), (106, 54, 18), (186, 108, 46), (244, 176, 92), (252, 212, 140), (42, 23, 13), (82, 45, 22)],
     russet=[(26, 10, 6), (64, 19, 7), (100, 32, 9), (114, 40, 11), (120, 46, 15), (32, 20, 16), (52, 26, 17)],
-    strand=[(178, 156, 138), (244, 239, 233), (254, 252, 250), (254, 254, 253), (254, 254, 254), (158, 138, 122), (222, 212, 202)],
+    strand=[(243, 241, 240), (252, 251, 250), (254, 254, 254), (254, 254, 254), (254, 254, 254), (240, 238, 237), (250, 249, 248)],
     tear=[(24, 12, 10), (50, 19, 12), (78, 30, 17), (108, 46, 25), (124, 58, 33), (32, 22, 19), (44, 28, 22)])
 LONE = 0, .55, .72, .86, 1
 BELOW = .76  # brightness of the hair under the guard hairs, in red fur only: the gaps between wisps look dark
@@ -103,6 +103,7 @@ class Skin:
         self.v, self.q, self.n, self.area = vertices, quads, normals, area
         self.depth, self.length, self.colour, self.bare = coat.depth, coat.length, coat.colour, coat.bare.astype(float)
         self.beyond = coat.beyond
+        self.wider = np.ones(len(quads))                  # how many times as large each face grows when the lids shut: it needs as many more hairs
         self.calm, self.free, self.gather, self.fine = coat.calm, coat.free, coat.gather, coat.fine
         self.mixed, self.uneven, self.ragged = coat.mixed, coat.uneven, coat.ragged
         self.rings, self.along, self.banded = coat.rings.astype(float), coat.along, coat.banded
@@ -126,7 +127,7 @@ class Skin:
 
     def roots(self, density, rng, power, most, seen=None, more=1.):
         """Random points, denser where the coat is shorter: `size` to the `power`, at most `most` times as many, times `more`."""
-        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.area*density*(self.bare[self.q].mean(1) < .4)*(self.beyond[self.q].max(1) > 0)
+        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.area*self.wider*density*(self.bare[self.q].mean(1) < .4)*(self.beyond[self.q].max(1) > 0)
         if seen is not None:
             rate = rate*seen
         f = np.repeat(np.arange(len(self.q)), rng.poisson(rate))

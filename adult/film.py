@@ -33,6 +33,7 @@ class Actor:
         self.share = float(np.clip(px/animal.FULL, .16, 1))
         s = self.s
         self.rig = rig.Rig(self.skin, self.coat, s.v, s.q, s.n)
+        s.wider = self.rig.lids_wider()
         seen = np.where(s.v[s.q].mean(1)[:, 0] > 31, 1., .3)*(s.v[s.q].mean(1)[:, 2] > 7)*(s.v[s.q].mean(1)[:, 0] > 4) if near else None
         if isinstance(near, tuple):
             seen = seen*np.where(np.linalg.norm(self.rig.h[s.q[:, 0]]-near[0], axis=1) < near[1], 1., .15)

@@ -30,8 +30,8 @@ def eyeball(centre, look, size, rings=96, around=128):
     mix = lambda lo, hi: np.clip((a-lo)/(hi-lo), 0, 1)
     rays = 1+.14*np.sin(23*t+2*np.sin(5*t))*np.sin(41*t+1)+.07*np.sin(97*t)
     high = np.clip(a/.75, 0, 1)*np.sin(t)                              # -1 at the lower edge of the iris, 1 at its upper edge
-    iris = np.array([.036, .0165, .0098])*rays*np.clip(1.-.62*high, .25, 1.7)
-    return centre+p@frame(look, [0, 0, 1]), quads, .0012+(iris-.0012)*(.16+.84*mix(.24, .50))*(1-.72*mix(.72, .92))
+    iris = 1.15*np.array([.036, .0165, .0098])*rays*np.clip(1.-.62*high, .25, 1.7)
+    return centre+p@frame(look, [0, 0, 1]), quads, .0012+(iris-.0012)*(.16+.84*mix(.33, .56))*(1-.72*mix(.72, .92))
 
 
 def glints(right, up, to, axis):
@@ -41,7 +41,7 @@ def glints(right, up, to, axis):
     side = norm(np.cross([0, 0, 1.], axis))
     top = np.cross(axis, side)
     out = []
-    for n, wide, low, high in ((-.10*right+.42*up+.90*to, .42, -.1, .38), (.04*right+.42*up+.90*to, .34, 0., .40)):
+    for n, wide, low, high in ((-.12*right+.50*up+.90*to, .42, -.1, .44), (.04*right+.42*up+.90*to, .34, 0., .40)):
         n = norm(n)
         a, b = np.arctan2(n@side, max(n@axis, .05)), np.arctan2(n@top, max(n@axis, .05))
         a, b = wide*np.tanh(a/wide), np.clip(b, low, high)
@@ -64,7 +64,7 @@ class Studio:
         if shut != self.shut:
             self.shut = shut
             k = np.where(self.left, 1-np.clip(1.3*shut[0], 0, 1), 1-np.clip(1.3*shut[1], 0, 1))*self.wet
-            c = self.tone+(np.array([.15, .14, .165])-self.tone)*k[:, None]
+            c = self.tone+(np.array([.03, .027, .03])-self.tone)*k[:, None]
             self.skin.data.color_attributes['tint'].data.foreach_set('color', np.column_stack([c, np.ones(len(c))]).ravel())
 
     def move(self, vertices, hairs, solids, balls):
@@ -208,7 +208,7 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
         grain.inputs['Scale'].default_value = 5.
         l.new(seen.outputs['Reflection'], grain.inputs['Vector'])
         spots, sums = [], []
-        for much, steps in ((.03, ((.955, (0, 0, 0)), (.975, (.55, .57, .62)), (.986, (1.1, 1.1, 1.1)))),
+        for much, steps in ((.05, ((.948, (0, 0, 0)), (.974, (.55, .57, .62)), (.987, (1.15, 1.15, 1.18)))),
                             (.34, ((.45, (0, 0, 0)), (.74, (.018, .020, .026)), (.90, (.085, .093, .118)), (1.06, (.23, .245, .29))))):
             spot, add, ramp = n.new('ShaderNodeVectorMath'), n.new('ShaderNodeMath'), n.new('ShaderNodeValToRGB')
             spot.operation, add.operation = 'DOT_PRODUCT', 'MULTIPLY_ADD'

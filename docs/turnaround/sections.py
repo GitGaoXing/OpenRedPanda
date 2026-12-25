@@ -10,13 +10,13 @@ from sheet import BUILD, GUIDE, INK, SOFT, BONE, PALE, Sheet, each
 ACROSS = [('A', 14.6, '鼻头'), ('B', 13.2, '嘴套中段'), ('C', 12.35, '眼睛'), ('D', 10.5, '白脸颊中间'), ('E', 8.3, '耳根'), ('F', 5.5, '头最宽处')]
 LEVEL = [('1', -3.0, '白眉'), ('2', -4.55, '眼睛'), ('3', -7.2, '鼻头和嘴套')]
 LONG = [('M', 0.0, '正中'), ('P', 2.1, '瞳孔')]
-COLOURS = dict(brow='#d08a1d', eye='#c0392b', tear='#8a5a34', cheek='#3f8f4f', muzzle='#3d7fc0', nose='#6b4a9a')
+COLOURS = dict(browbone='#d08a1d', eye='#c0392b', tear='#8a5a34', cheek='#3f8f4f', muzzle='#3d7fc0', nose='#6b4a9a')
 
 
 def known():
     """Points that were read off a drawing or a picture. What lies further than 6 mm from all of them is filled in by the surface."""
     a = U.anchors()
-    q = [a[k] for k in ('brow', 'cheek', 'muzzle', 'tear', 'eye', 'middle', 'temple')]
+    q = [a[k] for k in ('browbone', 'cheek', 'muzzle', 'tear', 'eye', 'middle', 'temple')]
     V, J = U.tube(A.SKULL), U.jaw()
     v = V.reshape(-1, 3)
     for z in np.linspace(-8.4, A.SKULL[:, 1].max()-.2, 90):                    # outline from the front
@@ -136,7 +136,7 @@ def page(stem='4-head-sections'):
     for i, (dash, w, c, n) in enumerate((('', 3, INK, '实线：有依据，6 毫米以内有五官线、外轮廓或照片量到的点'), ('9 7', 2.3, INK, '虚线：推算，没有直接依据，由曲面平滑补上'), ('', 1.6, '#b79f86', '棕色细线：尺寸表直接连成的蛋形，没有五官起伏'))):
         s.raw(x, 258+i*46, x+70, 258+i*46, c, w, dash)
         s.text(x+90, 266+i*46, n, 24)
-    for i, (k, n) in enumerate((('brow', '白眉边线'), ('eye', '眼睛开口'), ('tear', '泪痕边线'), ('cheek', '白脸颊边线'), ('muzzle', '白嘴套边线'), ('nose', '鼻头边线'))):
+    for i, (k, n) in enumerate((('browbone', '眉骨'), ('eye', '眼睛开口'), ('tear', '泪痕边线'), ('cheek', '白脸颊边线'), ('muzzle', '白嘴套边线'), ('nose', '鼻头边线'))):
         a, b = x+(i % 3)*300, 420+(i//3)*46
         s.out.append(f'<circle cx="{a+12}" cy="{b-8}" r="7" fill="{COLOURS[k]}"/>')
         s.text(a+34, b, n, 24)

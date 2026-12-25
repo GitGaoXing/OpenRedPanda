@@ -32,8 +32,8 @@ def tube(table, step=.1):
 
 
 def marks():
-    """Points the surface has to pass, left side."""
-    L = {k: A.LINES[k]-A.HEAD for k in ('brow', 'cheek', 'muzzle', 'tear', 'eye')}
+    """Points the surface has to pass, left side. The brow bone is a line of its own: the white mark on it, `brow`, is only colour."""
+    L = {k: A.LINES[k]-A.HEAD for k in ('browbone', 'cheek', 'muzzle', 'tear', 'eye')}
     L['muzzle'] = L['muzzle'][(L['muzzle'][:, 1] > .8) & (L['muzzle'][:, 2] > -8.0)]
     return L
 
@@ -128,7 +128,7 @@ def skull():
 
 
 SMOOTH = .04
-LOOSE = dict(temple=1.5, back=.15, eye=1.2, eyeball=1.2, brow=.7, tear=.5, lip=.1, crown=.7, bridge=.1)            # these give way so that the surface stays fair
+LOOSE = dict(temple=1.5, back=.15, eye=1.2, eyeball=1.2, browbone=.7, tear=.5, lip=.1, crown=.7, bridge=.1)            # these give way so that the surface stays fair
 
 
 def jaw():

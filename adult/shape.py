@@ -141,7 +141,7 @@ def tail_tube():
 
 
 # The surface of the head passes the lines of the face within two millimetres instead of through each of them, or it would crease along them.
-U.LOOSE = {**U.LOOSE, 'eye': 25, 'eyeball': 25, 'tear': 25, 'brow': 12, 'cheek': 8, 'muzzle': 6, 'bridge': 1.5, 'lip': .6, 'crown': 1.5}
+U.LOOSE = {**U.LOOSE, 'eye': 25, 'eyeball': 25, 'tear': 25, 'browbone': 12, 'cheek': 8, 'muzzle': 6, 'bridge': 1.5, 'lip': .6, 'crown': 1.5}
 
 
 def skull():

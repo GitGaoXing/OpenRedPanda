@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 import resvg_py
 from scipy.interpolate import PchipInterpolator
-from shapely.geometry import LineString, MultiLineString, Polygon, box
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import unary_union, linemerge
 import panda as A
 
@@ -290,6 +290,22 @@ def top_mark(key, side):
     return affinity.translate(region(m, x0, y0, h), *A.HEAD[:2])
 
 
+@lru_cache(None)
+def mixed():
+    """Hairs of the pale patch over the outer half of the eye, left side: mostly brown at its inner end, white outside, all lying outwards."""
+    rng, L = np.random.default_rng(3), A.LINES['fawn']
+    form = lambda y, z: np.stack([y*0+1, y, z, y*y, y*z, z*z], -1)
+    c = np.linalg.lstsq(form(*L[:, 1:].T), L[:, 0], rcond=None)[0]
+    inside, out = Polygon(L[:, 1:]).buffer(-.03), []
+    while len(out) < 54:
+        q = rng.uniform(L[:, 1:].min(0), L[:, 1:].max(0))
+        if inside.contains(Point(q)):
+            p = q+np.linspace(0, 1, 5)[:, None]*[rng.uniform(.28, .46), rng.uniform(-.09, .02)]
+            white = rng.random() < np.interp(q[0], (1.9, 2.3, 2.75), (.15, .5, .85))
+            out.append((WHITE if white else '#a8744a', np.c_[form(*p.T)@c, p]))
+    return out
+
+
 def face(s, view, side, big=False):
     f = lambda k: Polygon(A.flat(A.LINES[k], view, side)).buffer(0)
     w = 1.7 if big else 1.1
@@ -309,7 +325,9 @@ def face(s, view, side, big=False):
             g = f(k).intersection(A.head(view).buffer(-.05)).difference(unary_union(muzzle_front())) if view == 'front' else f(k)
             s.fill(g, WHITE); s.line(g, SOFT, w)
     if view != 'bottom':
-        s.fill(f('fawn'), FAWN); s.line(f('fawn'), SOFT, w*.6)
+        s.fill(f('fawn'), FAWN, .8); s.line(f('fawn'), SOFT, w*.5)
+        for colour, q in mixed():
+            s.line(A.flat(q, view, side), colour, w*(1.2 if big else .8))
         s.fill(f('lid'), LID); s.line(f('lid'), SOFT, w*.8)
         s.line(curve(A.flat(A.LINES['crease'], view, side), 12), SOFT, w)
         eye(s, view, side)
@@ -1203,7 +1221,7 @@ def head_sheet(stem):
         s.text(300, y, n, 27); s.text(1180, y, v if isinstance(v, str) else f'{v:.1f}', 27, anchor='end', bold=True); s.raw(300, y+15, 1180, y+15, '#ddd5ca', 1, '')
     y = 2590
     s.text(300, y, '图上颜色对应的真实毛色', 27, bold=True)
-    for i, (c, n) in enumerate(((WHITE, '白：眉、脸颊、嘴套、下巴正面和两侧、耳边'), (PALE, '红棕：头顶和脸侧'), ('#d6a481', '深锈红：眼睛下面的泪痕'), (FAWN, '浅棕：眼睛上方的一小条眉毛'), (LID, '深棕：眼睛下面的卧蚕'), (BLACK, '近黑：喉咙、下颌底面正中、胸腹、腿、耳后（画浅了，好看清线条）'), ('#8a807a', '耳背：跟耳后黑毛连成一片；浅虚线是耳背的毛斜着落到头上的位置'), ('#ac8a6c', '锈棕：只有下颌底面黑白交界处的一条细边'))):
+    for i, (c, n) in enumerate(((WHITE, '白：眉、脸颊、嘴套、下巴正面和两侧、耳边'), (PALE, '红棕：头顶和脸侧'), ('#d6a481', '深锈红：眼睛下面的泪痕'), (FAWN, '白毛混在棕毛里：眼睛外半边上方平直的一片，靠外更白'), (LID, '深棕：眼睛下面的卧蚕'), (BLACK, '近黑：喉咙、下颌底面正中、胸腹、腿、耳后（画浅了，好看清线条）'), ('#8a807a', '耳背：跟耳后黑毛连成一片；浅虚线是耳背的毛斜着落到头上的位置'), ('#ac8a6c', '锈棕：只有下颌底面黑白交界处的一条细边'))):
         s.out.append(f'<rect x="300" y="{y+26+i*46}" width="44" height="28" fill="{c}" stroke="{SOFT}" stroke-width="1.2"/>')
         s.text(362, y+49+i*46, n, 24)
     from rear import picture                        # the head from behind, in the scale of the other views

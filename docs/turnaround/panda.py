@@ -18,7 +18,7 @@ HEAD = np.array([40.0, 0, 24.8])        # base of the skull, origin of the head 
 SIZE, PIVOT = 1.12, np.array([46.6, 0, 21.7])
 LINES = {k: np.array(v)+HEAD for k, v in json.loads(Path(__file__).with_name('lines.json').read_text())['lines'].items()}
 LINES['pupil'][0, 0] = HEAD[0]+12.45        # on the front of the eyeball, which stands a little out of the opening
-for _k, _s in dict(brow=(1.5, 1.2, 1.2), muzzle=(3, 1.2, 1.2)).items():      # takes out the noise of the tracing
+for _k, _s in dict(browbone=(1.5, 1.2, 1.2), muzzle=(3, 1.2, 1.2)).items():      # takes out the noise of the tracing
     LINES[_k] = np.column_stack([gaussian_filter1d(LINES[_k][:, i], s, mode='wrap') for i, s in enumerate(_s)])
 
 # x, top, bottom, half width, height of the widest place as a share

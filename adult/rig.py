@@ -413,6 +413,14 @@ class Rig:
         new[:, 0] = q[:, 0]+(front-q[:, 0])*w*k*step(np.abs(gone)/.12)
         return Y.c+new@Y.m
 
+    def lids_wider(self):
+        """How many times as large each face of the skin is with the lids shut, at least 1."""
+        def size(v):
+            a, b = v[self.q[:, 2]]-v[self.q[:, 0]], v[self.q[:, 3]]-v[self.q[:, 1]]
+            return np.linalg.norm(np.cross(a, b), axis=1)
+        b = P.standing()
+        return np.clip(size(self.place(b, Face(shut=(1, 1)))[0])/np.maximum(size(self.place(b, Face())[0]), 1e-9), 1, 5)
+
     def _eye_lines(self):
         Y = self.skin.eye
         line = Y.line+((Y.mid-Y.c)@Y.m.T)[1:]
