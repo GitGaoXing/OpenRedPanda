@@ -653,7 +653,7 @@ class Rig:
             det = np.linalg.det(U@V)
             U[..., -1] *= np.sign(det)[:, None]
             Q = U@V
-            p[ids] = back(new).astype('f')
+            p[ids] += (back(new)-v[ids]).astype('f')     # added to what the neck and the breath have moved already
             i = np.flatnonzero(self.around[ids])        # round an ear it also keeps its angle to the skin, or it would run into the head where the skin is pushed together
             if len(i):
                 n = mesh.normals(p, self.q)[0][ids[i]]

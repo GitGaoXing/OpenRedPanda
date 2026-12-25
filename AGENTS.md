@@ -1,7 +1,7 @@
 # Working on the red panda
 
-This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and five motions
-(standing, walking, yawning, standing up in threat, sitting and eating an apple slice). Goal: photorealistic and cute, with natural movement.
+This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and six motions
+(standing, walking, yawning, standing up in threat, sitting and eating an apple slice, sitting and eating bamboo leaves). Goal: photorealistic and cute, with natural movement.
 
 Data flows one way: size table and face lines (`docs/turnaround/`) -> drawings, and -> body -> coat -> fur and rig -> motion ->
 stills, Blender file, live web page (`adult/`).
@@ -29,13 +29,14 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the five motions, the Blender and glTF exports and the live page.
-The eating motion plays on the live page only: the exports and the stills do not draw the apple yet (item 7 of `adult/TODO.md`).
+Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the six motions, the Blender and glTF exports and the live page.
+The two eating motions play on the live page only: the exports and the stills do not draw the apple and the twig yet (item 7 of `adult/TODO.md`).
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
 lies over the outer half of the eye. The mouth is approved shut and open.
-The tail rings show from every side up to the edge of the fur; seen level from straight behind, along the tail, they are faint.
+The tail rings show up to the edge of the fur where the tail is seen from the side; looking along it, from straight behind or where it bends
+away behind the sitting animal, they are faint (item 8 of `adult/TODO.md`).
 The brown fur meets the white lock under the ear in one bow, without a corner. The colours of the live page are matched to
 high-quality stills from the same cameras, above all the width of the white marks: compare again after a change to `adult/web/live.js`.
 
@@ -43,7 +44,7 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. More motions: eat bamboo leaves with the same seat and arm, tilt the head, look back, lie down and sleep.
+1. More motions: tilt the head, look back, lie down and sleep.
 2. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
 3. Later: other ages, and a low-polygon version for games. Neither has been started here.
 
@@ -87,6 +88,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
   the front. The upper arm stays inside the skin of the trunk.
 - Sitting: the haunches are a round cushion pressed flat on the ground, wider than the waist, each thigh one large egg up to the knee; the tail leaves from under them
   in its full width (`Flesh.seated` in `adult/rig.py`). It eats from one hand while the other arm props the chest.
+  An apple slice goes to the mouth; with bamboo (`adult/bamboo.py`) the hand hardly moves and the head comes to the leaf, which then hangs out of the corner of the mouth.
 - Chin white in front; from below the white is a narrow band (about 1.1 cm) along the lower lip from corner to corner, with a near-black point
   behind its middle. The pattern is the same with the mouth shut and open; the white never runs back in separate points.
 - Open mouth: lower lip round from the front, no white behind the corner of the mouth, dark middle of the lower lip.
@@ -95,7 +97,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 
 - Judge likeness strictly and feature by feature, from the front, side, three-quarter, back and top.
 - A new pose or shape: go through the whole animal, not only the part you worked on. In six views (both sides, front, front left, rear, rear right),
-  bare skin first, then fur: head and neck, chest and shoulders, each foreleg, back line, belly, rump, root of the tail and tail, each hind leg,
+  bare skin first, with the mouth and the ears moving as in the clip, then fur: head and neck, chest and shoulders, each foreleg, back line, belly, rump, root of the tail and tail, each hind leg,
   contact with the ground and weight. For each region write what the real animal looks like in this pose, then what the picture shows, then
   "OK", "wrong" or "cannot tell". A region without a reference is "cannot tell", never "OK", and is named in the report.
 - Then have the pictures judged blind: a fresh agent or person gets only the pictures, this list of regions and the deliberate exaggerations above,

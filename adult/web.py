@@ -15,6 +15,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.cluster.vq import kmeans2
 from scipy.spatial import cKDTree
 import blend
+import bamboo
 import film
 import food
 import mesh
@@ -35,7 +36,7 @@ PATCHES = 420                                           # the coat is drawn by p
 DEEP = 3.                                               # centimetres: the deepest place in the coat that is told apart
 POINTS = 5                                              # points of a hair
 ANGLES = np.array([0, 1, 3, 6, 10, 15, 20, 26.])        # of the mouth, at which the length of the hairs around it is written down
-CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat')
+CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves')
 RINGS = 40, 56
 PLATES = 4                                              # slices of apple: the one in the hand and those on the ground
 CLOSE = .012                                            # centimetres a frame may differ from the film, for 999 of 1000 points
@@ -86,6 +87,7 @@ class Web:
         ball = RINGS[0]*RINGS[1]
         self.take('eyeL', ball); self.take('eyeR', ball)
         self.take('food', PLATES*len(food.points(0)))
+        self.take('twig', bamboo.TWIGS*bamboo.count())
 
     def stretched(self):
         """Where the skin grows wide when the mouth opens or the eyes shut, 0 to 1: hair must be dense there."""
@@ -126,7 +128,9 @@ class Web:
         self.axes = []
         for c, d, r in x.eyes(b, look, np.zeros(3)):
             out.append(eyeball(c, d, r, *RINGS)[0]); self.axes.append(d)
-        out += getattr(b, 'food', None) or [food.points(0)]*PLATES           # the page draws them only in the clip that has them
+        # Apple and bamboo are always there; the page draws each only in the clip that has it.
+        out += getattr(b, 'food', None) or [food.points(0)]*PLATES
+        out += getattr(b, 'twigs', None) or bamboo.ground()+bamboo.ground()[:1]
         return np.concatenate(out).astype('f')+shift.astype('f')
 
     # ------------------------------------------------------------ what does not move
@@ -169,6 +173,10 @@ class Web:
         t, r = food.tints()
         tone[a:a+m], rough[a:a+m] = np.tile(t, (PLATES, 1)), np.tile(r, PLATES)
         quads['food'] = np.concatenate([food.faces()+a+k*len(t) for k in range(PLATES)])
+        a, m = self.groups['twig']
+        t, r = bamboo.tints()
+        tone[a:a+m], rough[a:a+m] = np.tile(t, (bamboo.TWIGS, 1)), np.tile(r, bamboo.TWIGS)
+        quads['twig'] = np.concatenate([bamboo.faces()+a+k*len(t) for k in range(bamboo.TWIGS)])
         tri = lambda q: q if q.shape[1] == 3 else np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
         faces, draws, at = [], {}, 0
         every = []
@@ -350,7 +358,7 @@ class Web:
         on = (self.x.rig.h[:, 0] > 6)*np.bincount(self.x.s.q.ravel(), np.repeat(self.x.s.area, 4), len(self.x.s.v)); on /= on.sum()      # centre of the head: by area, not by count of points
         for i in range(n):
             b, look, shift = c.at(i/c.rate)
-            eats = hasattr(b, 'food')
+            eats = next((group for k, group in (('food', 'food'), ('twigs', 'twig')) if hasattr(b, k)), None)
             p = self.points(b, look, shift)
             X[i] = p.ravel()
             T = rig.matrices(b, self.x.rig.rest)[:len(ends)]

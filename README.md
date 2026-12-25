@@ -1,7 +1,7 @@
 # OpenRedPanda
 
 A furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built entirely from code.
-One size table defines the animal; the drawings, the body, the coat, the rig and five motions are all computed from it.
+One size table defines the animal; the drawings, the body, the coat, the rig and six motions are all computed from it.
 
 ![Five views of the adult red panda](docs/turnaround/1-body.png)
 
@@ -43,7 +43,7 @@ Rendering takes 10-20 GB of memory: run one at a time.
 ### Live page
 
 The page draws the animal with fur in WebGL 2: turn it, zoom, switch motions, scrub.
-The fifth motion, sitting and eating an apple slice, plays only here.
+Two motions, sitting and eating an apple slice or bamboo leaves, play only here.
 It loads the exported data from a folder `model` beside it.
 
 ```sh

@@ -510,7 +510,7 @@ export class Live {
       gl.bindVertexArray(this.body);
       if (kinds) this.set({kind: 0}); elements('skin'); elements('claws');
       if (kinds) { this.set({kind: 2}); elements('eyeL'); elements('eyeR'); this.set({kind: 0}); } else if (open) elements('mouth');
-      if (act.food) elements('food');
+      if (act.food) elements(act.food);
     };
     // The open mouth is a window: a strip from lip to lip spans it. A line of sight that enters by it and does not
     // leave by it again (an odd number of crossings: the second bit of the stencil) ends in the mouth, never on the skin or the coat of the far side.
