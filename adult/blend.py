@@ -11,6 +11,7 @@ import numpy as np
 import film
 import mesh
 import motion
+import paint
 import rig
 import poses as P
 import face as F
@@ -80,7 +81,7 @@ def settled(r, clips):
     """What bones and helper bones leave over of the skin in the clips of LAID, as the few shapes that hold most of it: shapes (k, points, 3), and for each clip the shares of them in every frame."""
     import hashlib
     from scipy.interpolate import CubicSpline
-    text = repr((LAID, EVERY, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py'))+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
+    text = repr((LAID, EVERY, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'unwrap.py'))+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
     path = mesh.KEPT/f'laid_{len(r.v)}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if path.exists():
         d = np.load(path)
@@ -249,26 +250,20 @@ def grow(bpy, st, x, skin, bind, W):
         o.modifiers.new('fur on skin', 'NODES').node_group = tree
 
 
-def furred(x):
-    """Colour of the skin with the fur gone: that of the hairs around each point, and its own where none grow."""
-    from scipy.spatial import cKDTree
-    from fur import linear
-    from studio import SHADES_SKIN
-    c = x.coat
-    base = c.colour@linear(np.array(SHADES_SKIN))
-    base = base+(np.array([.006, .005, .005])-base)*c.dark[:, None]
-    roots, tint = (np.concatenate([f(x.hairs[k]) for k in ('guard', 'middle')]) for f in (lambda h: h[0][:, 0], lambda h: h[2].mean(1)))
-    gap, i = cKDTree(roots).query(x.s.v, k=8, workers=8)
-    much = np.clip((.45-gap[:, 5])/.25, 0, 1)*np.clip((c.pad-.03)/.05, 0, 1)*(1-c.wet)
-    return base+(tint[i].mean(1)-base)*much[:, None]
+def patterned(bpy, skin, q):
+    """Lays the pattern with its painted layer on the skin as a texture, through the map 'pattern'. Returns the picture."""
+    skin.data.uv_layers.new(name='pattern').data.foreach_set('uv', paint.unwrap.places(q).astype('f').ravel())
+    im = bpy.data.images.load(str(paint.write()))
+    im.name = 'pattern'; im.pack()
+    n = skin.data.materials[0].node_tree.nodes.new('ShaderNodeTexImage')               # to be joined to the base colour by whoever wants to see it on the bare skin: under the fur the skin is darker
+    n.name = n.label = 'pattern'; n.image = im
+    return im
 
 
-def export(bpy, out, objects, rigged, tone):
+def export(bpy, out, objects, rigged, pattern):
     """Writes the objects as glTF. It knows no hair, no nodes and only metres."""
     from mathutils import Matrix
     unit = .01
-    me = objects[0].data
-    me.color_attributes['tint'].data.foreach_set('color', np.c_[tone, np.ones(len(tone))].astype('f').ravel())
     for o in objects:
         for name in ('nose', 'rough'):
             if name in o.data.attributes:
@@ -277,10 +272,14 @@ def export(bpy, out, objects, rigged, tone):
         rough = o.data.materials[0].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value
         mat = bpy.data.materials.new(o.name); mat.use_nodes = True
         n = mat.node_tree.nodes; b = n['Principled BSDF']; b.inputs['Roughness'].default_value = .8 if o.name == 'skin' else rough
-        a = n.new('ShaderNodeVertexColor'); a.layer_name = 'tint'
+        if o.name == 'skin':
+            a = n.new('ShaderNodeTexImage'); a.image = pattern
+            o.data.color_attributes.remove(o.data.color_attributes['tint'])
+        else:
+            a = n.new('ShaderNodeVertexColor'); a.layer_name = 'tint'
+            o.data.color_attributes.active_color_index = o.data.color_attributes.render_color_index = list(o.data.color_attributes.keys()).index('tint')
         mat.node_tree.links.new(a.outputs[0], b.inputs['Base Color'])
         o.data.materials.clear(); o.data.materials.append(mat)
-        o.data.color_attributes.active_color_index = o.data.color_attributes.render_color_index = list(o.data.color_attributes.keys()).index('tint')
         keys = o.data.shape_keys
         for data in [o.data.vertices]+([k.data for k in keys.key_blocks] if keys else []):
             v = np.empty(3*len(data), 'f'); data.foreach_get('co', v); data.foreach_set('co', v*unit)
@@ -330,7 +329,6 @@ def main(out, px=9.):
     x = film.Actor(px, mesh.PLAIN if plain else mesh.MIDDLE)
     r, s = x.rig, x.s
     if plain:
-        tone = furred(x)
         x.hairs = {}
     for name, n in dict(guard=2, middle=4, under=6).items() if not plain else ():                  # fewer and thicker hairs, so that the file opens and plays
         p, w, *more = x.hairs[name]
@@ -383,6 +381,8 @@ def main(out, px=9.):
     W[:, 7] = np.maximum(W[:, 7], 0)
     skin = st.skin
     skin.name = 'skin'
+    pattern = patterned(bpy, skin, s.q)
+    say('pattern')
 
     def bind(o, W):
         for j, (name, *_) in enumerate(bones):
@@ -498,7 +498,7 @@ def main(out, px=9.):
     st.scene.frame_start, st.scene.frame_end = 1, frames-1
     if plain:
         say('clips')
-        export(bpy, out, [skin, *st.solid.values(), *st.balls], rigged, tone)
+        export(bpy, out, [skin, *st.solid.values(), *st.balls], rigged, pattern)
         return say('saved')
     # A camera to begin with, and quick settings.
     cam = motion.CLIPS['threat'].camera(0.)

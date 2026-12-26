@@ -19,15 +19,15 @@ import bamboo
 import film
 import food
 import mesh
-import fur
 import motion
+import paint
 import poses as P
 import rig
 from lips import seam
 from rig import Face
 from coat import shadowed
 from shape import back, own
-from studio import SHADES_SKIN, eyeball
+from studio import eyeball
 
 HAIRS = 60.                                             # pixels per centimetre for which the coat is dense enough
 KEEP = dict(guard=(.55, 1), lone=(.7, 1), middle=(.28, .75), under=(.07, .38))       # share of the hairs of each layer that stay, on the body and on the head
@@ -140,8 +140,7 @@ class Web:
         tone, extra, more = np.zeros((n, 3)), np.zeros((n, 4)), np.zeros((n, 4), 'f')
         rough = np.full(n, .5)
         # Skin: bare it has its own colour; under the fur it takes that of the undercoat, or it would shine through between the hairs.
-        base = c.colour@fur.linear(np.array(SHADES_SKIN))
-        base = base+(np.array([.006, .005, .005])-base)*c.dark[:, None]
+        base = paint.ground(s, c)
         roots = np.concatenate([x.hairs[k][0][:, 0] for k in ('guard', 'middle', 'under')])
         tint = np.concatenate([x.hairs[k][2].mean(1) for k in ('guard', 'middle', 'under')])
         gap, i = cKDTree(roots).query(s.v, k=8, workers=8)

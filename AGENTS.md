@@ -30,7 +30,7 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the nine motions, the Blender and glTF exports and the live page.
+Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the nine motions, the painted layer, the Blender and glTF exports and the live page.
 Stills, exports and the live page have all nine motions, with the apple and the bamboo. In the exports the skin of the sitting, the lying and the back-looking animal is kept as shape keys (`laid...`, see `settled` in `adult/blend.py`).
 The owner has not yet judged the sleeping motion as final.
 
@@ -46,9 +46,9 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. More motions: tilt the head, look back.
-2. Unwrapped textures: item 1 of `adult/TODO.md`, on which several others there depend.
-3. Later: other ages, and a low-polygon version for games. Neither has been started here.
+1. Controls for animators in the Blender file: items 4 and 7 of `adult/TODO.md`.
+2. A low-polygon version for games: items 3 and 6 there.
+3. Later: other ages. None of these has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 
@@ -81,6 +81,10 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - One skin, one pattern. The skin is cut once along the line of the lips (`adult/lips.py`); opening the mouth only parts the cut. A pose
   never hides, swaps or recolours faces. The white under the chin is drawn on the shut mouth (`UNDERCHIN` in `docs/turnaround/sheet.py`)
   and is carried along by the skin; `UNDERCHIN_OPEN` is used by the drawings only. After a change compare both states enlarged, at one scale.
+- Painted colours (`adult/paint.py`): the transparent picture `adult/pattern/layer.png` lies over the colours that the program works out. Painted places take the paint;
+  where nothing is painted, not one hair may change. The owner chose this over a single picture that decides everything. The map (`adult/pattern/map.npz`, made by `adult/unwrap.py`) is made once:
+  made anew, it no longer fits pictures already painted. After a change here check three things: a build without paint is byte for byte the same; `base.png` painted back over the
+  whole animal looks like the original; paint that crosses the cuts (soles, belly, underside of the tail, neck, rims of the ears) shows no seam.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. Seen from the front it is a butterfly with a smooth waist; its hairs run across
   the lock, outwards and slightly down. The hairs in the hollow run nearly level, few and thin, over dark grey.

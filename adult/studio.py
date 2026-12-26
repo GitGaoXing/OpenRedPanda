@@ -1,8 +1,7 @@
 """Studio: camera, sky, materials and the picture. Hair, skin and eyes are shaded for Cycles on the graphics chip."""
 import os
 import numpy as np
-import fur
-from coat import SHADES_SKIN
+import paint
 from shape import unit as norm
 
 # Shine of the hair, and strength of the light.
@@ -174,8 +173,7 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
         s.collection.objects.link(o)
         return o
     # Skin under the hair, bare nose and lids.
-    base = coat.colour@fur.linear(np.array(SHADES_SKIN))
-    base = base+(np.array([.006, .005, .005])-base)*coat.dark[:, None]
+    base = paint.ground(skin_, coat)
     self.shut, self.wet, self.left = None, coat.wet, skin_.v[:, 1] > 0
     mat, b = material('skin', 'tint', .5)
     b.inputs['Specular IOR Level'].default_value = .06

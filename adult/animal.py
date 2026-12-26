@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 import fur
 from lips import taper
 import mesh
+import paint
 import sheet as D
 from coat import Map, far, outline, shadowed
 from shape import A, H, M, SIZE, Skin, back, own, unit
@@ -240,6 +241,7 @@ def dress(level=mesh.FINE):
 
 def hair(skin, coat, s, share, seen=None, seed=1):
     out = fur.grow(s, seed=seed, share=share, seen=seen)
+    paint.over(s, out)
     # No hair of the lids or the brow lies across the eye.
     for k in list(out):
         p = out[k][0]
