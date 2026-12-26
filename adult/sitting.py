@@ -46,13 +46,14 @@ def grip(g, much):
     return g
 
 
-def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, sway=0., down=0.):
+def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, sway=0., down=0., rolls=None, yaws=None):
     """`head`, `look`, `tilt` turn the head up, to its left, and its left side up. `chest` tips the chest further up. `hold` is the hand that holds: place of the wrist, turn of the hand, how far it is
-    closed and the pole of the elbow, all for the animal's left; `prop` is 1 if the left hand holds, -1 if the right one does. `down` is how far that hand stands on the ground."""
+    closed and the pole of the elbow, all for the animal's left; `prop` is 1 if the left hand holds, -1 if the right one does. `down` is how far that hand stands on the ground.
+    `rolls` and `yaws` turn every bone of the back sideways, as in poses.spine; without them `lean` tips chest and neck."""
     c = CHEST+chest
     b1 = np.array([.12, .28, .36, .24])*(c-PELVIS)
     neck = np.array([8., 14.])
-    b = P.Body((0, 0, HIPS), pelvis=PELVIS, bends=(*b1, *neck), head=head, look=look, neck=(.2, .2), rolls=[0, 0, lean*.3, lean*.6, lean, lean, lean],
+    b = P.Body((0, 0, HIPS), pelvis=PELVIS, bends=(*b1, *neck), head=head, look=look, neck=(.2, .2), rolls=[0, 0, lean*.3, lean*.6, lean, lean, lean] if rolls is None else rolls, yaws=yaws,
                course=((0, 184), (6, 181), (40, 180)), sway=((0, 0), *((s, prop*(a+sway)) for s, a in BEND)))
     b.head.R = b.head.R@P.turn(tilt, 'x')
     b.seat = np.array(SEAT[0]), np.array(SEAT[1]), *SEAT[2:]

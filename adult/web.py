@@ -36,7 +36,7 @@ PATCHES = 420                                           # the coat is drawn by p
 DEEP = 3.                                               # centimetres: the deepest place in the coat that is told apart
 POINTS = 5                                              # points of a hair
 ANGLES = np.array([0, 1, 3, 6, 10, 15, 20, 26.])        # of the mouth, at which the length of the hairs around it is written down
-CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves', sleep='sleep')
+CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves', sleep='sleep', tilt='tilt', glance='glance')
 RINGS = 40, 56
 PLATES = 4                                              # slices of apple: the one in the hand and those on the ground
 CLOSE = .012                                            # centimetres a frame may differ from the film, for 999 of 1000 points
@@ -393,7 +393,7 @@ class Web:
         f.add('pattern', np.concatenate([q, np.zeros_like(q[..., :1])], 2))
         f.add('weight', (U[:, :k]*size/32767).astype('f'))
         f.add('look', np.array(info, 'f')); f.add('eyes', np.array(eyes, 'f')); f.add('bones', np.array(bones, 'f'))
-        calm = lambda p: gaussian_filter1d(np.array(p), 14, axis=0, mode='wrap').astype('f') if name == 'threat' else np.tile(np.mean(p, 0), (n, 1)).astype('f')
+        calm = lambda p: gaussian_filter1d(np.array(p), 14, axis=0, mode='wrap').astype('f') if name in ('threat', 'glance') else np.tile(np.mean(p, 0), (n, 1)).astype('f')
         f.add('middle', calm(middle)); f.add('head', calm(head))
         parts = f.save()
         print(f'{name}: {n} frames, {k} patterns, 999 of 1000 points within {worst*10:.2f} mm, farthest {off.max()*10:.1f} mm, ground {speed:.1f} cm/s, {path.stat().st_size/1e6:.1f} MB', flush=True)

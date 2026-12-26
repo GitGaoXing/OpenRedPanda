@@ -17,7 +17,7 @@ import face as F
 from rig import Face
 from shape import back, own
 
-PLAY = """# Choose a clip: walk, idle, yawn, threat, eat, leaves or sleep. Then press the play button of this text editor.
+PLAY = """# Choose a clip: walk, idle, yawn, threat, eat, leaves, sleep, tilt or glance. Then press the play button of this text editor.
 NAME = 'threat'
 
 import bpy
@@ -72,7 +72,7 @@ def raising(b):
     return np.array(out)
 
 
-LAID = 'eat', 'leaves', 'sleep'                           # clips in which the skin of the whole body is laid anew in every pose: the rump and the thighs of a sitting animal, the curled trunk
+LAID = 'eat', 'leaves', 'sleep', 'tilt', 'glance'         # clips in which the skin of the whole body is laid anew in every pose: the rump and the thighs of a sitting animal, the curled trunk, the neck of one that looks back
 EVERY, SHAPES, NEAR = 3, 32, .1                           # of these every third frame is worked out; what the bones leave over is kept as shape keys, at most so many, as few as bring 999 of 1000 points this near, in cm
 
 
@@ -80,7 +80,7 @@ def settled(r, clips):
     """What bones and helper bones leave over of the skin in the clips of LAID, as the few shapes that hold most of it: shapes (k, points, 3), and for each clip the shares of them in every frame."""
     import hashlib
     from scipy.interpolate import CubicSpline
-    text = repr((EVERY, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py'))+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
+    text = repr((LAID, EVERY, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py'))+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
     path = mesh.KEPT/f'laid_{len(r.v)}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if path.exists():
         d = np.load(path)

@@ -12,6 +12,7 @@ import poses as P
 import bamboo
 import sitting
 import sleeping
+import glancing
 import animal
 from rig import Face
 
@@ -270,5 +271,7 @@ CLIPS = dict(
     eat=Clip(sitting.LONG, sitting.eating, lambda t: camera(60, 8, (10, 0, 17), 50, 44), loops=True),
     leaves=Clip(bamboo.LONG, bamboo.browsing, lambda t: camera(60, 8, (10, 0, 17), 50, 44), loops=True),
     sleep=Clip(sleeping.LONG, sleeping.napping, lambda t: camera(48, 8, (8, 4, 17), 54, 44), loops=True),
+    tilt=Clip(glancing.TILT, glancing.tilting, lambda t: camera(80, 5, (12, 0, 20), 48, 43), loops=True),
+    glance=Clip(glancing.BACK, glancing.glancing, lambda t: camera(-34, 9, (22, 2, 14.5), 82, 46.1), loops=True),
     threat=Clip(LONG, threatening, lambda t: camera(62, 6, (13, 0, 33.5), 84, 84), loops=True),
 )
