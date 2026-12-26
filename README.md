@@ -10,7 +10,7 @@ One size table defines the animal; the drawings, the body, the coat, the rig and
 | Folder | What it holds |
 |---|---|
 | `docs/turnaround/` | The drawings and the code that makes them. `panda.py` is the size table, `lines.json` the lines of the face. The model imports this code. |
-| `adult/` | The 3D model: body, coat, rig, motion, rendering, Blender export and the live web page. `pattern/` holds the unwrapped map and the painted layer, `clips/` the motions made in Blender. |
+| `adult/` | The 3D model: body, coat, rig, motion, rendering, Blender export, game version and the live web page. `pattern/` holds the unwrapped map and the painted layer, `clips/` the motions made in Blender. |
 
 The working documents [adult/README.md](adult/README.md) (what each file does, known approximations) and
 [docs/turnaround/README.md](docs/turnaround/README.md) (where every measurement comes from) are in Chinese.
@@ -51,6 +51,27 @@ mkdir -p out/live/model && cp web/* out/live/ && cp out/web/* out/live/model/
 ```
 
 Then open <http://localhost:8792/>.
+
+### Game version
+
+`game.py` writes the animal for game engines: four levels of detail and the food as `.glb` files in metres, each with skeleton, skin, fur, face sliders and all ten motions.
+The fur is made of cards (small transparent pictures of a tuft) and, close up, single hairs.
+
+| File | For | Triangles |
+|---|---|---|
+| `red-panda-lod0.glb` | filling the screen | 548,000 |
+| `red-panda-lod1.glb` | the usual distance | 50,000 |
+| `red-panda-lod2.glb` | far away | 18,000 |
+| `red-panda-lod3.glb` | very far, or many at once | 6,400 |
+
+```sh
+(cd .. && npm install)                                                      # once: three.js, for the page only
+.venv/bin/python -W ignore game.py                                          # all files and the page, about 2 minutes once the caches exist
+.venv/bin/python -m http.server 8793 --bind 127.0.0.1 --directory out/game
+```
+
+Then open <http://localhost:8793/game.html>. The files show the right colours with a standard glTF material. The full look needs the hair lighting in `adult/web/pelt.js`,
+which has to be carried over into the material of the engine; `adult/README.md` describes the data it reads. The files have not been tried in a game engine or on a phone yet.
 
 ### Animate in Blender
 

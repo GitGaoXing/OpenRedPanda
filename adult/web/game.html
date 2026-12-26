@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小熊猫 · 游戏版</title>
+<style>
+html,body{margin:0;height:100%;background:#adaca5;font:15px/1.5 -apple-system,"PingFang SC",sans-serif;color:#2b2523;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:rgba(245,243,238,.9)}
+#bar button{font:inherit;padding:5px 12px;border:1px solid #b9b2a8;border-radius:6px;background:#fff;color:inherit;cursor:pointer}
+#bar button:focus-visible{outline:2px solid #b4491c;outline-offset:2px}
+#bar button[aria-pressed=true]{background:#b4491c;border-color:#b4491c;color:#fff}
+#bar span{margin-left:10px;color:#6a615b}
+#note{position:fixed;left:16px;top:12px;background:rgba(245,243,238,.9);padding:6px 12px;border-radius:6px;font-variant-numeric:tabular-nums}
+</style></head><body>
+<canvas id="c"></canvas><div id="note">正在载入……</div>
+<div id="bar"><div id="clips" style="display:contents"></div><span>精细度</span><div id="levels" style="display:contents"></div><span>看</span><button id="fur" aria-pressed="true">毛</button><button id="back" aria-pressed="false">逆光</button><button id="turn" aria-pressed="false">自动转</button></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module">import {start} from './game.js'; start(document.getElementById('c'), './');</script>
+</body></html>

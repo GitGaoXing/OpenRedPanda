@@ -31,11 +31,13 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the ten motions, the painted layer, the animator controls, the Blender and glTF exports and the live page.
+Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the ten motions, the painted layer, the animator controls, the Blender and glTF exports, the game version and the live page.
 Stills, exports and the live page have all ten motions, with the apple and the bamboo. In the `.glb` the skin of the sitting, the lying and the back-looking animal is kept as shape keys (`laid...`, see `settled` in `adult/blend.py`).
 In the Blender file the controls (`adult/controls.py`) carry all motions, and the shape keys of the skin follow the pose by themselves (`adult/correct.py`).
 The wave (`adult/clips/wave.npz`) was made with these controls only. The side panel (`adult/panel.py`) has been run by script, not yet clicked in a Blender window.
 The owner has not yet judged the sleeping motion as final.
+The game version (`adult/game.py`, `adult/cards.py`, `adult/web/pelt.js`) has four levels. The one of 50,000 triangles matters most to the owner, who approved its look.
+It has not been opened in a game engine or on a phone. The 548,000-triangle level still has visible clumps on the back from behind, and its hair tips flicker a little while the camera turns.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
@@ -49,7 +51,7 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. A low-polygon version for games: items 2, 3, 6 and 8 of `adult/TODO.md`.
+1. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
 2. Later: other ages. None of these has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
