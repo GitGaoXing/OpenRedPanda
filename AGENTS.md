@@ -1,11 +1,12 @@
 # Working on the red panda
 
-This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and nine motions
+This repository builds a 3D model of an adult Chinese red panda (*Ailurus styani*) from code: body, fur, rig and ten motions
 (standing, walking, yawning, standing up in threat, sitting and eating an apple slice, sitting and eating bamboo leaves, sleeping curled round its tail,
-tilting its head, looking back over its shoulder). Goal: photorealistic and cute, with natural movement.
+tilting its head, looking back over its shoulder, sitting and waving). Goal: photorealistic and cute, with natural movement.
 
 Data flows one way: size table and face lines (`docs/turnaround/`) -> drawings, and -> body -> coat -> fur and rig -> motion ->
-stills, Blender file, live web page (`adult/`).
+stills, Blender file, live web page (`adult/`). One way back exists: a motion made in the Blender file is read into `adult/clips/`
+by `adult/take.py` and is then a motion like the others.
 
 ## Set up a new machine
 
@@ -30,8 +31,10 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 
 ## Where the work stands
 
-Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the nine motions, the painted layer, the Blender and glTF exports and the live page.
-Stills, exports and the live page have all nine motions, with the apple and the bamboo. In the exports the skin of the sitting, the lying and the back-looking animal is kept as shape keys (`laid...`, see `settled` in `adult/blend.py`).
+Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the ten motions, the painted layer, the animator controls, the Blender and glTF exports and the live page.
+Stills, exports and the live page have all ten motions, with the apple and the bamboo. In the `.glb` the skin of the sitting, the lying and the back-looking animal is kept as shape keys (`laid...`, see `settled` in `adult/blend.py`).
+In the Blender file the controls (`adult/controls.py`) carry all motions, and the shape keys of the skin follow the pose by themselves (`adult/correct.py`).
+The wave (`adult/clips/wave.npz`) was made with these controls only. The side panel (`adult/panel.py`) has been run by script, not yet clicked in a Blender window.
 The owner has not yet judged the sleeping motion as final.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
@@ -46,9 +49,8 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. Controls for animators in the Blender file: items 4 and 7 of `adult/TODO.md`.
-2. A low-polygon version for games: items 3 and 6 there.
-3. Later: other ages. None of these has been started here.
+1. A low-polygon version for games: items 2, 3, 6 and 8 of `adult/TODO.md`.
+2. Later: other ages. None of these has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 
@@ -85,6 +87,9 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
   where nothing is painted, not one hair may change. The owner chose this over a single picture that decides everything. The map (`adult/pattern/map.npz`, made by `adult/unwrap.py`) is made once:
   made anew, it no longer fits pictures already painted. After a change here check three things: a build without paint is byte for byte the same; `base.png` painted back over the
   whole animal looks like the original; paint that crosses the cuts (soles, belly, underside of the tail, neck, rims of the ears) shows no seam.
+- Controls (`adult/controls.py`): one control stands for one number of the pose program (`docs/turnaround/poses.py`), and the legs bend by the same rule, so motions can go both ways.
+  Drivers use plain Blender expressions only (`pow`, not `**`): Blender does not run Python from files it does not trust. The `.glb` has no controls.
+  The nine motions written in code stay the source; one of them changed in Blender is read back under a new name. `blend.py` writes the Blender file anew: work on a copy.
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. Seen from the front it is a butterfly with a smooth waist; its hairs run across
   the lock, outwards and slightly down. The hairs in the hollow run nearly level, few and thin, over dark grey.

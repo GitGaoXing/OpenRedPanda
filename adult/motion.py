@@ -13,6 +13,7 @@ import bamboo
 import sitting
 import sleeping
 import glancing
+import made
 import animal
 from rig import Face
 
@@ -275,3 +276,5 @@ CLIPS = dict(
     glance=Clip(glancing.BACK, glancing.glancing, lambda t: camera(-34, 9, (22, 2, 14.5), 82, 46.1), loops=True),
     threat=Clip(LONG, threatening, lambda t: camera(62, 6, (13, 0, 33.5), 84, 84), loops=True),
 )
+OWN = tuple(CLIPS)                                      # those that this program works out itself
+CLIPS.update(made.clips())

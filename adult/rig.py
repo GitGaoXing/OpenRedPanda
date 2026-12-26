@@ -10,6 +10,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 import shape as S
+import digits
 import mesh
 import poses as P
 import face as F
@@ -33,12 +34,15 @@ class Face:
     shut: tuple = (0., 0.)                              # lids, left and right, 0 to 1
     ears: tuple = ((0., 0., 0.), (0., 0., 0.))          # each ear: turned outwards, degrees; 1 raised, 0 at rest, -1 hanging outwards; tip forwards, degrees
     breath: float = 0.                                  # centimetres the ribs move out
-    gaze: tuple = (0., 0.)                              # eyes to the animal's left and up, degrees
+    gaze: tuple = (0., 0.)                              # eyes to the animal's left and up, degrees; or two such pairs, for the left and the right eye
     nose: float = 0.                                    # tip of the nose lifted, 0 to 1
     brow: float = 0.                                    # brows raised, up to 1, or drawn down, to -1
     puff: float = 0.                                    # whisker pads pushed up and out, 0 to 1
     fan: float = 0.                                     # whiskers swung forwards, degrees
     lick: float = 0.                                    # tip of the tongue from the lips, 0, up over the nose, 1
+
+    def gazes(self):
+        return self.gaze if np.ndim(self.gaze) == 2 else (self.gaze, self.gaze)
 
 
 def tail_frames(b):
@@ -69,6 +73,8 @@ def matrices(b, rest):
             rise = (g.joints[1]-b.chest(sho))@b.chest.R
             first = P.Frame(sho, b.chest(sho)+b.chest.R@(rise*[1, 1, .3 if rise[2] > 0 else 1]), b.chest.R@P.turn(blade/2))
         out += [np.c_[f.R, f.new-f.R@f.old] for f in (first, *g.frames[1:], g.toes)]
+    if hasattr(b, 'tailbones_'):                         # read from a file: posed.py
+        return np.concatenate([out, b.tailbones_])
     _, p0, R0 = tail_frames(rest)
     _, p1, R1 = tail_frames(b)
     for a, b_, U, V in zip(p0, p1, R0, R1):
@@ -134,9 +140,9 @@ def helpers(T):
     return np.array(out)
 
 
-def blend(w, T):
-    """What every point does: bones and helper bones by their shares."""
-    T = np.concatenate([T, helpers(T)])
+def blend(w, T, more=None):
+    """What every point does: bones and helper bones by their shares, and with `more` those of the digits."""
+    T = np.concatenate([T, helpers(T)]+([] if more is None else [more.astype('f')]))
     return (w@T.reshape(len(T), -1).astype('f')).reshape(-1, 3, 4)
 
 
@@ -271,14 +277,14 @@ class Flesh:
             push[i] = np.maximum(-m, 0)[:, None]*go*step(share[i]/.5)[:, None]
             new = new+self.smooth(push, 3+int(9*up[j]) if j < 2 else 3)            # a raised arm: wider, so that the flesh of the elbow swells and does not fold
         new = self.lay(new, self.straight(b, KINDS[0]), self.straight(b, KINDS[1]), self.heel)
-        if getattr(b, 'seat', None) is not None:
-            new = self.seated(new, b, T)
-        else:
+        sits = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.       # between the two while an animal sits down
+        down = self.seated(new, b, T) if sits else new
+        if sits < 1:
             bent = np.degrees(np.arccos(np.clip((np.trace(T[0, :, :3].T@T[28, :, :3])-1)/2, -1, 1)))
             much = float(step(np.clip((bent-BENT[0])/(BENT[1]-BENT[0]), 0, 1)))
             if much:
                 new = new+much*(self.drooping(new, b, T)-new)
-        return new, U@V
+        return new+sits*(down-new), U@V
 
     def rooted(self, new, b, T):
         """The root of the tail goes with the tail whole. On four feet its skin goes half with the pelvis, half with the tail; where the tail is bent sharply that squeezes it flat."""
@@ -428,7 +434,9 @@ class Rig:
                 old.unlink()
             np.save(path, self.w)
         self.flesh = Flesh(self)
-        self.led = helped(self.w)                       # the shares of bones and helper bones
+        w = helped(self.w)
+        own_, more = digits.shares(v, w[:, :46], averages(q, len(v)))
+        self.led = np.c_[own_, w[:, 46:], more]          # the shares of bones, helper bones and digits
         self.h = own(v)
         self.lips = Lips(skin)
         self.up = coat.up                               # height above the line of the mouth, 9 away from it
@@ -642,7 +650,7 @@ class Rig:
     def place(self, b, look=Face()):
         """Vertices of the skin in a pose, and for every vertex the map (3, 4) that carries the hair rooted there."""
         T = matrices(b, self.rest).astype('f')
-        G = blend(self.led, T)
+        G = blend(self.led, T, digits.bones(b))
         v = self.v.astype('f')
         J = None
         p = v*1.
@@ -686,7 +694,7 @@ class Rig:
 
     def unposed(self, b):
         """Where the vertices would have to stand in the standing pose for bones and helper bones alone to bring them to where `place` puts them: for programs that only have bones and shape keys."""
-        G = blend(self.led, matrices(b, self.rest).astype('f')).astype(float)
+        G = blend(self.led, matrices(b, self.rest).astype('f'), digits.bones(b)).astype(float)
         A = G[:, :, :3]
         way = self.place(b, Face(ears=UP))[0]-np.einsum('ijk,ik->ij', A, self.v)-G[:, :, 3]
         # Damped: in the bend of the elbow the mean of two bones nearly flattens the skin, and an exact answer there would shoot out in any other pose.

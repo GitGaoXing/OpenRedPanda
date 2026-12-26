@@ -64,8 +64,9 @@ function play(on) { live.playing = on; $('play').textContent = on ? '暂停' : '
 
 try {
   live = window.live = new Live(canvas, ask.get('from') || 'model');
-  const first = CLIPS[ask.get('clip')] ? ask.get('clip') : 'idle';
+  const first = ask.get('clip') || 'idle';
   await live.open(first, progress);
+  for (const [k, c] of Object.entries(live.model.clips)) if (!CLIPS[k]) CLIPS[k] = c.title || k;       // made in Blender
   for (const [k, text] of Object.entries(CLIPS)) if (live.model.clips[k]) button($('clips'), k, text, () => clip(k));
   for (const [k, [text]] of Object.entries(VIEWS)) button($('views'), k, text, () => view(k));
   for (const s of [.25, .5, 1]) button($('speeds'), String(s), s === 1 ? '原速' : `${s} 倍`, () => { live.speed = s; press($('speeds'), String(s)); });

@@ -366,8 +366,8 @@ class Actor:
     def eyes(self, b, look, shift):
         head = self.rig.head(b)
         out = []
-        for (c, d, r), s in zip(animal.eyes(self.skin), (1, -1)):
-            a, e = np.radians(look.gaze)
+        for (c, d, r), gaze in zip(animal.eyes(self.skin), look.gazes()):
+            a, e = np.radians(gaze)
             z = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
             y = np.array([[np.cos(e), 0, -np.sin(e)], [0, 1, 0], [np.sin(e), 0, np.cos(e)]])
             out.append((head(c)+shift, b.head.R@z@y@d, r))

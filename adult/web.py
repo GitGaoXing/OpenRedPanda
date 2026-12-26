@@ -36,7 +36,7 @@ PATCHES = 420                                           # the coat is drawn by p
 DEEP = 3.                                               # centimetres: the deepest place in the coat that is told apart
 POINTS = 5                                              # points of a hair
 ANGLES = np.array([0, 1, 3, 6, 10, 15, 20, 26.])        # of the mouth, at which the length of the hairs around it is written down
-CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves', sleep='sleep', tilt='tilt', glance='glance')
+CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='eat', leaves='leaves', sleep='sleep', tilt='tilt', glance='glance', **{k: k for k in motion.CLIPS if k not in motion.OWN})
 RINGS = 40, 56
 PLATES = 4                                              # slices of apple: the one in the hand and those on the ground
 CLOSE = .012                                            # centimetres a frame may differ from the film, for 999 of 1000 points
@@ -396,7 +396,7 @@ class Web:
         f.add('middle', calm(middle)); f.add('head', calm(head))
         parts = f.save()
         print(f'{name}: {n} frames, {k} patterns, 999 of 1000 points within {worst*10:.2f} mm, farthest {off.max()*10:.1f} mm, ground {speed:.1f} cm/s, {path.stat().st_size/1e6:.1f} MB', flush=True)
-        return dict(frames=n, rate=c.rate, patterns=k, speed=speed, food=eats, parts=parts)
+        return dict(frames=n, rate=c.rate, patterns=k, speed=speed, food=eats, title=getattr(c, 'title', None), parts=parts)
 
 
 def main(out, *names):
