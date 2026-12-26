@@ -36,8 +36,8 @@ Stills, exports and the live page have all ten motions, with the apple and the b
 In the Blender file the controls (`adult/controls.py`) carry all motions, and the shape keys of the skin follow the pose by themselves (`adult/correct.py`).
 The wave (`adult/clips/wave.npz`) was made with these controls only. The side panel (`adult/panel.py`) has been run by script, not yet clicked in a Blender window.
 The owner has not yet judged the sleeping motion as final.
-The game version (`adult/game.py`, `adult/cards.py`, `adult/web/pelt.js`) has four levels. The one of 50,000 triangles matters most to the owner, who approved its look.
-It has not been opened in a game engine or on a phone. The 548,000-triangle level still has visible clumps on the back from behind, and its hair tips flicker a little while the camera turns.
+The game version (`adult/game.py`, `adult/cards.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of 50,000 triangles matters most to the owner, who approved its look. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
+It has not been opened in a game engine or on a phone. The 548,000-triangle level still has visible clumps on the back from behind.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur

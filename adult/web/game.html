@@ -13,6 +13,6 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 </style></head><body>
 <canvas id="c"></canvas><div id="note">正在载入……</div>
 <div id="bar"><div id="clips" style="display:contents"></div><span>精细度</span><div id="levels" style="display:contents"></div><span>看</span><button id="fur" aria-pressed="true">毛</button><button id="back" aria-pressed="false">逆光</button><button id="turn" aria-pressed="false">自动转</button></div>
-<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three.webgpu.js","three/webgpu":"./lib/three.webgpu.js","three/tsl":"./lib/three.tsl.js"}}</script>
 <script type="module">import {start} from './game.js'; start(document.getElementById('c'), './');</script>
 </body></html>

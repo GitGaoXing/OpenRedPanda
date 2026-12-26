@@ -34,6 +34,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 ```
 
 ```sh
+npm install                                                                  # 只要一次：three.js，只有游戏版的网页用它
 .venv/bin/python -W ignore game.py 0 1 2 3 food                              # 游戏版四档和食物，写到 out/game，约三分钟；只写 `game.py 1` 就只做那一档
 ```
 
@@ -52,6 +53,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 - 四档用同一副骨架和同名的十段动作，每个点最多跟 4 根骨头。皮的变形全部由骨头带动，任意两段动作可以直接混合；只有表情（张嘴、闭眼、舔鼻子）用滑块。
 - 网格 `skin` 是皮，`fur` `fur_face` 是毛片，`hair` `hair_face` 是单根细毛，`hard` 是爪和嘴里，`eyes` 是眼球。
 - **两种用法。** 直接用文件自带的标准材质就能看，颜色和花纹都对，光影简单。要跟网页里一样，得把 `web/pelt.js` 的毛发光照搬进引擎的材质（约 60 行着色器代码；虚幻里用 Hair 着色模型是最接近的起点）。网页地址后面加 `?material=plain` 能看只用标准材质的样子。
+- **细毛要靠时间抗锯齿才不碎、不闪**：每帧把整张画面挪不到一个像素，再跟前几帧对齐后叠起来。网页用 `web/steady.js` 做，虚幻自带（TSR），Unity 用 TAA。只有每像素 4 个样时，镜头慢转时毛尖会闪。
 - 毛发光照做三件事：毛沿自己的方向有一道高光；光穿过毛，背光时边缘发亮；周围的毛越厚，照进来的光越少、颜色越深。为此每个点多带三组数，`game.py` 已经写进文件：
   - `_HAIR`：前三个数是毛的朝向（长度表示有多少毛，0 是光皮）；第四个是顶点颜色里乘过的明暗，除以 2.6 存放，用毛发光照时要除掉。第四个是 0 的点，颜色直接从皮的贴图取。
   - `_SH`：周围有多少毛、哪一侧更厚（四个数，除以 8 存放）。
@@ -61,7 +63,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 - 只用标准材质时，毛的颜色在顶点颜色里，要乘到贴图上。Unity 自带的 URP Lit 材质不读顶点颜色，用 glTFast 自带的材质。
 - 毛片用“镂空”（虚幻的 Masked 加 Dither Temporal AA；Unity 的 Alpha Clip 加 Alpha To Coverage 和 4 倍 MSAA），不要用半透明，否则前后顺序会错。
 - 走路是原地循环。场景的 `extras` 里有 `walk_metres_per_second`（地面该走多快）和 `loops`（哪些动作首尾相接）。
-- 还没有在真的引擎里打开过；读过它的是 three.js r180 和 Blender 自己的导入器。
+- 还没有在真的引擎里打开过；读过它的是 three.js r188 和 Blender 自己的导入器。
 
 ### 在 Blender 里做动作
 
@@ -139,8 +141,9 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 | `game.py` `glb.py` | 导出游戏版：四档网格、贴图、骨骼动画和食物；写 `.glb` 的部分单独一个文件 |
 | `cards.py` | 游戏版的毛：毛簇的贴图、皮的颜色图（花纹加上毛纹）、每处周围有多少毛（`Depth`：把高清版的毛填进 3 毫米的格子，再从每个点往 48 个方向量），以及每一档的毛片和单根细毛（`LEVELS`）。毛向、长度、颜色都取自高清版，改了 `coat.py` 会跟着变。毛片在毛根和毛尖之间取色（`FOLLOW`），所以花纹的边界是毛茸茸的；跨过贴图接缝的毛片只取毛根的颜色。尾巴的颜色按沿尾巴的位置取，不按毛取，否则环纹会糊；色相按明暗给，深环锈红、浅环草金，跟高清静帧量出来的一致。头上的棕毛朝向侧面和下面的压暗一层，补上毛和毛之间互相遮住的光（`shaded`）。耳朵下方的白毛只用细毛，每一根在 `animal.py` 的两根之间再插三根，越往下越细，长短错开。画在皮上的毛纹一小块一小块地偏开方向（`grain`），全部平行会连成指纹一样的圈 |
 | `joints.py` | 游戏版多出来的 24 根辅助骨头：从十段动作的皮反推出来，代替按动作写死的滑块 |
-| `web/game.js` `web/game.html` | 游戏版的网页，用 three.js；按远近自动换档 |
-| `web/pelt.js` | 游戏版的毛发光照，加在 three.js 的标准材质上；毛片、单根细毛和皮共用 |
+| `web/game.js` `web/game.html` | 游戏版的网页，用 three.js r188 的 WebGPU；浏览器没有 WebGPU 时自动改用 WebGL 2（地址后面加 `?webgl` 可以强制）。按远近自动换档 |
+| `web/pelt.js` | 游戏版的毛发光照，加在 three.js 的标准材质上；毛片、单根细毛和皮共用。影子边缘的噪点每帧换一次（`soft`），固定的噪点会在白毛上现出点纹 |
+| `web/steady.js` | 游戏版网页的时间抗锯齿：每像素 4 个样，再跟前几帧叠起来。静止处新画面占 5%，动的地方占 20%，不拖影；地面自己不动，但上面的影子会动，所以没有毛停留的空地按眼前的画面校正；走路和快转时画面略软。没用 three.js 自带的 `TRAANode`：它不能跟多重采样一起用，还会把只有几帧才露出来的细毛尖擦掉 |
 | `web/live.js` `web/index.html` | 在网页里画它（WebGL 2，不用别的库）和页面上的按钮 |
 
 ## 哪些是近似的

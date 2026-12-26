@@ -65,12 +65,15 @@ The fur is made of cards (small transparent pictures of a tuft) and, close up, s
 | `red-panda-lod3.glb` | very far, or many at once | 6,400 |
 
 ```sh
-(cd .. && npm install)                                                      # once: three.js, for the page only
+npm install                                                                 # once: three.js, for the page only
 .venv/bin/python -W ignore game.py                                          # all files and the page, about 2 minutes once the caches exist
 .venv/bin/python -m http.server 8793 --bind 127.0.0.1 --directory out/game
 ```
 
-Then open <http://localhost:8793/game.html>. The files show the right colours with a standard glTF material. The full look needs the hair lighting in `adult/web/pelt.js`,
+Then open <http://localhost:8793/game.html>. The page draws with WebGPU, and with WebGL 2 where a browser has none (`?webgl` asks for that).
+It adds up the last pictures (`adult/web/steady.js`), so that thin hairs neither break up nor flicker; in an engine, turn on its temporal antialiasing (TSR, TAA).
+
+The files show the right colours with a standard glTF material. The full look needs the hair lighting in `adult/web/pelt.js`,
 which has to be carried over into the material of the engine; `adult/README.md` describes the data it reads. The files have not been tried in a game engine or on a phone yet.
 
 ### Animate in Blender

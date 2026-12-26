@@ -451,13 +451,13 @@ def mesh_normals(p, t):
 
 def page():
     """The page that plays the files (web/game.html) with the parts of three.js it needs, beside them."""
-    three = HERE.parent/'node_modules'/'three'
+    three = HERE/'node_modules'/'three'
     if not three.exists():
-        return print('no page: three.js is missing, run `npm install` in the folder above')
-    for f in ('game.html', 'game.js', 'pelt.js'):
+        return print('no page: three.js is missing, run `npm install` in this folder')
+    for f in ('game.html', 'game.js', 'pelt.js', 'steady.js'):
         (OUT/f).write_bytes((HERE/'web'/f).read_bytes())
     (OUT/'lib').mkdir(exist_ok=True)
-    for f in ('build/three.module.min.js', 'build/three.core.min.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/utils/BufferGeometryUtils.js'):
+    for f in ('build/three.webgpu.js', 'build/three.tsl.js', 'build/three.nodes.js', 'build/three.core.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/utils/BufferGeometryUtils.js', 'examples/jsm/utils/SkeletonUtils.js'):
         (OUT/'lib'/Path(f).name).write_text((three/f).read_text().replace("'../utils/", "'./"))
 
 
