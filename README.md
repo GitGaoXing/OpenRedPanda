@@ -55,18 +55,18 @@ Then open <http://localhost:8792/>.
 ### Game version
 
 `game.py` writes the animal for game engines: four levels of detail and the food as `.glb` files in metres, each with skeleton, skin, fur, face sliders and all ten motions.
-The fur is made of cards (small transparent pictures of a tuft) and, close up, single hairs.
+The fur is baked from the hairs of the high-quality coat into pictures and shown by thin layers of skin with gaps between the hairs, by cards (small transparent pictures of a tuft) and by single hairs.
 
 | File | For | Triangles |
 |---|---|---|
-| `red-panda-lod0.glb` | filling the screen | 545,000 |
-| `red-panda-lod1.glb` | the usual distance | 50,000 |
-| `red-panda-lod2.glb` | far away | 18,000 |
+| `red-panda-lod0.glb` | filling the screen | 561,000 |
+| `red-panda-lod1.glb` | the usual distance | 49,000 |
+| `red-panda-lod2.glb` | far away | 20,000 |
 | `red-panda-lod3.glb` | very far, or many at once | 6,400 |
 
 ```sh
 npm install                                                                 # once: three.js, for the page only
-.venv/bin/python -W ignore game.py                                          # all files and the page, about 2 minutes once the caches exist
+.venv/bin/python -W ignore game.py                                          # all files and the page, about 3 minutes; the first time about 3 more to bake the fur, with 12 GB of memory
 .venv/bin/python -m http.server 8793 --bind 127.0.0.1 --directory out/game
 ```
 

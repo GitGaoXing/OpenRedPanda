@@ -539,7 +539,7 @@ class Map:
         light = rest*fawn; rest = rest-light
         # The mask, by the colours measured on photograph bg31: golden brown on forehead and temples, dark on the crown and at the sides of the cheeks.
         back_ = rest*self.nape; rest = rest-back_                        # towards the back the colours of the trunk
-        crown = soft(z-1.5, .9)
+        crown = soft(z-2.3+.55*np.sin(1.15*y+.7)+.45*np.sin(2.3*x+1.7*y), 1.9)          # so wide and uneven that no line shows across the head
         side = np.maximum(soft(y-5.5, .6)*soft(-.6-z, .8), soft(6.6-x, .9)*soft(1.-z, 1.))*(1-crown)
         nose = np.exp(-(y/.9)**2)*soft(-1.6-z, .7)
         gold = np.clip((1-crown)*(1-side), 0, 1)

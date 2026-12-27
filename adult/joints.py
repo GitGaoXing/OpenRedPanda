@@ -23,7 +23,7 @@ CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='e
 HELPERS, ROUNDS, WORKERS, MOMENTS = 24, 15, 6, 210      # new joints; rounds of the fit; processes; poses the fit looks at
 EVERY = dict(walk=1)                                    # every how many frames of a clip are worked out, otherwise 3
 MOST = 4
-SKIP = {'blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'take.py', 'panel.py', 'handles.py', 'correct.py', 'controls.py', 'cards.py', 'game.py', 'glb.py'}      # these do not move the skin
+SKIP = {'blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'take.py', 'panel.py', 'handles.py', 'correct.py', 'controls.py', 'cards.py', 'baked.py', 'match.py', 'game.py', 'glb.py'}      # these do not move the skin
 
 
 def frames(name):

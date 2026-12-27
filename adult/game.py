@@ -14,9 +14,11 @@ from PIL import Image
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 import animal
+import baked
 import blend
 import cards
 import film
+import fur
 import joints
 import mesh
 import motion
@@ -36,10 +38,20 @@ CM = .01
 FACE = dict(**{blend.mouth_name(a): dict(mouth=a) for a in blend.MOUTH}, **{'blink.L': dict(shut=(1, 0)), 'blink.R': dict(shut=(0, 1))}, nose=dict(nose=1.), brow=dict(brow=1.), puff=dict(puff=1.), breath=dict(breath=.3))
 MOUTH = [dict(lining=1100, ridge=600, gums=500, teeth=2200, tongue=800), dict(lining=240, ridge=0, gums=60, teeth=620, tongue=150), dict(lining=220, ridge=0, gums=60, teeth=220, tongue=110), dict(lining=160, ridge=0, gums=0, teeth=0, tongue=60)]      # triangles
 CLAW = [([0, 1, 4, 8, 12, 16, 18], 3), ([0, 6, 18], 6), ([0, 6, 18], 6), None]                 # which rings of a claw stay, and every how many points round it
+SIZE = 4096, 2048, 1024, 1024                           # pixels of the picture of the coat
 EYE = [(20, 28), (12, 16), (8, 10), (6, 8)]             # rings and points round each
+CUT = .3                                                # a layer of Game.shells is there where alpha times that of COLOR_0 is more than this
 IRIS = 1.35                                             # radians from the middle of the eye to the edge of its picture
 SHEEN = dict(KHR_materials_sheen=dict(sheenColorFactor=[.032, .018, .012], sheenRoughnessFactor=.45))      # light that shines through the tips along the outline
 CLOSE = .02, .0003                                      # what thinning the keys of a clip may change: centimetres, and parts of a turn (as a quaternion)
+
+
+def shrunk(a, size, light=False):
+    """A picture of bytes made smaller, as a file: .jpg, or .png where it has alpha. Colours are added up as light; `light`: the numbers are no colours."""
+    n = len(a)//size; mean = lambda v: v.reshape(size, n, size, n, -1).mean((1, 3)); c = a[..., :3]
+    c = np.dstack([mean(c) if light else paint.srgb(mean(fur.linear(c).astype('f'))), *([mean(a[..., 3])] if a.shape[2] > 3 else [])])
+    b = io.BytesIO(); how = dict(format='PNG', compress_level=9) if a.shape[2] > 3 else dict(format='JPEG', quality=92, subsampling=0)
+    Image.fromarray(c.round().clip(0, 255).astype('u1')).save(b, **how); return b.getvalue()
 
 
 def yup(p):
@@ -157,20 +169,25 @@ class Game:
         self.W = np.einsum('ij,ijk->ik', w/w.sum(1)[:, None], W[i]).astype('f'); self.W[self.used] = W
         self.d, self.uv = d, None
         self.stand = P.standing()
-        *self.tuft, self.spot = cards.tufts()
+        self.tufts, self.spot = cards.tufts()
         self.poses = {k: x.rig.place(self.stand, Face(ears=rig.UP, **f)) for k, f in FACE.items()}
         self.normals = {k: mesh.normals(v, s.q)[0] for k, (v, _) in self.poses.items()}
         lips = s.v[(s.bare > .3) & (s.v[:, 0] > 47) & (s.v[:, 2] < 17.5)]
         self.free = np.clip((cKDTree(lips).query(s.v)[0]-.25)/.8, 0, 1)        # the skin is not lifted at the lips: it would close over their dark edge
+        self.sole = np.clip((-s.n[:, 2]-.1)/.4, 0, 1)*np.clip((4.5-s.v[:, 2])/1.5, 0, 1)
         self.lid = np.clip(np.linalg.norm(x.rig.place(self.stand, Face(ears=rig.UP, shut=(1, 1)))[0]-s.v, axis=1)/.3, 0, 1)*(s.v[:, 0] > 47)        # a shut lid is stretched skin: dark, or the few places it is painted from show as streaks
         self.lip = (np.linalg.norm(x.rig.place(self.stand, Face(ears=rig.UP, mouth=max(blend.MOUTH)))[0]-s.v, axis=1) > .5) & (self.white > .15) & (x.coat.length < .8)       # the white of the lower lip: when the mouth opens cards would sink into it
-        self.place, self.depth, self.coat, self.eye = paint.Place(s.v, s.q), cards.Depth(s, x.hairs), cards.coat_picture(), eye_pictures()
+        self.place, self.depth, self.pelt, self.lit, self.eye = paint.Place(s.v, s.q), cards.Depth(s, x.hairs), *baked.pictures(), eye_pictures()
+        self.coat = fur.linear(self.pelt[..., :3]).astype('f')
 
     # ------------------------------------------------------------ parts: points, normals, triangles, joints, colour or place on the picture, shapes
     def deep(self, level):
         """So far the skin is lifted into the fur, in centimetres. At level 0 it lies higher under the rings: seen from behind, hairs would otherwise stand over the skin of the next ring and break the rings up."""
-        coat = self.x.coat
-        return cards.LEVELS[level]['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1-[-.75, .4, .3, 0][level]*coat.rings)*self.free
+        s, coat, L = self.x.s, self.x.coat, cards.LEVELS[level]
+        deep = L['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1-[-.75, 0, .3, 0][level]*coat.rings)*self.free*(1-.85*self.sole)
+        if 'rise' in L:                                 # not where the lock comes out below the ear, and less at the end of the tail, where the coarse net would be a flat face
+            deep = deep*(1-(coat.ear > .02)*np.clip((25.2-s.v[:, 2])/.8, 0, 1))*(1-.75*np.clip((s.v[:, 0].min()+4.5-s.v[:, 0])/4.5, 0, 1)**1.5)
+        return deep
 
     def net(self, level):
         """The skin of a level: points of the finest net, their places on the picture, triangles. The net of level 1, or the cage; at level 1 the cage with the faces of the face and the ears cut in four."""
@@ -221,13 +238,30 @@ class Game:
         much = 1-(1-much)*np.clip(np.linalg.norm(way[k], axis=1)/.55, 0, 1)
         return dict(p=v[k], n=n[k], t=t, W=self.W[k], uv=np.c_[uv[:, 0], 1-uv[:, 1]], tint=(1-self.lid[k, None]*[.62, .72, .74])*much[:, None], way=np.c_[way[k], much/cards.TONE.max()], sh=sh, shapes=shapes)
 
+    def shells(self, level):
+        """Thin layers one above the other over the skin, each cut out where no hair reaches so high: between the skin and the cards the fur has depth."""
+        x = self.x; s, coat = x.s, x.coat; q = unwrap.coarser(s.q); at = unwrap.coarser(unwrap.places(q)); q = unwrap.coarser(q); out = []; base = 0; layers = cards.LEVELS[level].get('shells', {})
+        high = baked.REACH*coat.depth*self.furred*self.free*(1-.7*self.lid); way = unit(s.way)*(self.furred*np.interp(coat.length, (0, .35, 1.6), (0, .55, 1)))[:, None]; head = s.v[q].mean(1)[:, 0] > cards.HEAD
+        for part, on in (('head', head), ('body', ~head)):
+            on = on & (self.sole[q].max(1) < .2) & (high[q].max(1) > .04) & (self.furred[q].min(1) > .1)
+            for j, f in enumerate(layers.get(part, ())):
+                points, places = q[on].ravel(), at[on].reshape(-1, 2); i = np.arange(len(points)).reshape(-1, 4); t = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
+                _, first, i = np.unique(np.c_[points, np.round(places*1e5)], axis=0, return_index=True, return_inverse=True); k, uv, t = points[first], places[first], i.ravel()[t]
+                d = (f*high)[:, None]; v = s.v+s.n*d; n = mesh.normals(v, s.q)[0]
+                comes = np.clip((s.v[k, 0]-cards.HEAD)/5, 0, 1) if part == 'head' and j < len(layers['head'])-len(layers['body']) else np.ones(len(k))            # a layer that only the head has comes in gently
+                out.append(dict(p=v[k], n=n[k], t=t+base, W=self.W[k], uv=np.c_[uv[:, 0], 1-uv[:, 1]], tint=np.c_[np.ones((len(k), 3)), CUT/f*comes], way=np.c_[way[k], np.full(len(k), 1/cards.TONE.max())], sh=self.depth(v[k]+n[k]*.12),
+                                shapes={name: ((p+self.normals[name]*d-v)[k], None) for name, (p, _) in self.poses.items()})); base += len(k)
+        if not out:
+            return {}
+        return dict(shell={**{a: np.concatenate([o[a] for o in out]) for a in ('p', 'n', 't', 'W', 'uv', 'tint', 'way', 'sh')}, 'shapes': {n: (np.concatenate([o['shapes'][n][0] for o in out]), None) for n in self.poses}})
+
     def fur(self, level):
         """The cards, and the single hairs, as two meshes each: those near the face, which follow its sliders, and the others."""
         x = self.x
         c = cards.Cards(x.s, x.coat, x.hairs, x.share, self.spot, self.white, level, self.deep(level), self.lip)
         if not c.strips:
             return {}, c.count
-        c.light(self.place, self.coat, self.depth)
+        c.light(self.place, self.coat, self.depth); self.tuft = cards.files(self.tufts, c.pictures)
         # In every look of the face the cards go where the films would put hairs in their place: they turn with the skin, grow short at the lips and keep out of the mouth.
         all_ = {**c.strips, **{f'single {k}': a for k, a in c.strands.items()}}; kept = x.hairs
         x.hairs = {f'{k} {e}': (a.p[:, :, e].astype('f'), None, None, a.corner, a.share) for k, a in all_.items() for e in (0, 1)}
@@ -356,14 +390,17 @@ class Game:
     # ------------------------------------------------------------ the file
     def write(self, level, extras):
         g = Glb('red panda, game.py')
-        parts = dict(skin=self.skin(level)); fur, count = self.fur(level); parts.update(fur); parts.update(hard=self.hard(level), eyes=self.balls(level))
+        parts = dict(skin=self.skin(level)); fur, count = self.fur(level); parts.update(fur); parts.update(self.shells(level)); parts.update(hard=self.hard(level), eyes=self.balls(level))
         dull = lambda f: dict(KHR_materials_specular=dict(specularFactor=f)); g.j['extensionsUsed'] = ['KHR_materials_specular', 'KHR_materials_sheen']
         picture = lambda b, kind, name: dict(index=g.image(b, kind, name))
-        size = 2048 if level < 2 else 1024
+        size = SIZE[level]; lit = picture(shrunk(self.lit, size//2, light=True), 'image/jpeg', 'light on the hairs'); shell = 'shell' in parts
+        coat = picture(shrunk(self.pelt if shell else self.pelt[..., :3], size), 'image/png' if shell else 'image/jpeg', 'coat')
         wet = g.image(self.gloss(), 'image/png', 'gloss')
-        looks = dict(skin=g.put('materials', name='skin', pbrMetallicRoughness=dict(baseColorTexture=picture(cards.jpeg(self.coat, size), 'image/jpeg', 'coat'), metallicRoughnessTexture=dict(index=wet), metallicFactor=0, roughnessFactor=1), extensions=dict(KHR_materials_specular=dict(specularFactor=1, specularTexture=dict(index=wet)))),
+        looks = dict(skin=g.put('materials', name='skin', pbrMetallicRoughness=dict(baseColorTexture=coat, metallicRoughnessTexture=dict(index=wet), metallicFactor=0, roughnessFactor=1), occlusionTexture=lit, extensions=dict(KHR_materials_specular=dict(specularFactor=1, specularTexture=dict(index=wet)))),
                      hard=g.put('materials', name='hard', pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.3), doubleSided=True),
                      eyes=g.put('materials', name='eyes', pbrMetallicRoughness=dict(baseColorTexture=picture(self.eye[0], 'image/png', 'eye'), metallicFactor=0, roughnessFactor=.08), emissiveTexture=picture(self.eye[1], 'image/png', 'light in the eye'), emissiveFactor=[1, 1, 1], extensions=dull(.07)))
+        if shell:
+            looks['shell'] = g.put('materials', name='shell', pbrMetallicRoughness=dict(baseColorTexture=coat, metallicFactor=0, roughnessFactor=.6), occlusionTexture=lit, alphaMode='MASK', alphaCutoff=CUT, extensions=dull(.22))
         if fur:
             looks['fur'] = looks['fur_face'] = g.put('materials', name='fur', pbrMetallicRoughness=dict(baseColorTexture=picture(self.tuft[0], 'image/png', 'tufts'), metallicFactor=0, roughnessFactor=.62), occlusionTexture=picture(self.tuft[1], 'image/png', 'light in the tufts'), alphaMode='MASK', alphaCutoff=.4, doubleSided=True, extensions={**dull(.22), **SHEEN})
         if 'hair' in fur:
@@ -388,7 +425,7 @@ class Game:
             if 'coat' in m:
                 a['_COAT'] = g.add(np.round(65535*m['coat'].clip(0, 1)).astype('u2'), norm=True)
             if 'tint' in m:
-                a['COLOR_0'] = g.add(np.round(65535*np.clip(np.c_[m['tint'], np.ones(len(m['tint']))], 0, 1)).astype('u2'), norm=True)
+                a['COLOR_0'] = g.add(np.round(65535*np.clip(np.c_[m['tint'], np.ones((len(m['tint']), 4-m['tint'].shape[1]))], 0, 1)).astype('u2'), norm=True)
             t = m['t'].astype('u2' if len(m['p']) < 65535 else 'u4')
             prim = dict(attributes=a, indices=g.add(t.ravel(), index=True), material=looks[name]); more = {}
             if m['shapes']:

@@ -42,7 +42,7 @@ export class Game {
       const g = await new GLTFLoader().loadAsync(`${this.folder}red-panda-lod${level}.glb`), mixer = new T.AnimationMixer(g.scene), actions = {}; let triangles = 0;
       const parts = []; g.scene.traverse(o => { if (o.isMesh) parts.push(o); }); const coat = parts.find(o => o.material.name === 'skin').material.map;
       for (const o of parts) {
-        const kind = {fur: 'card', hair: 'hair', skin: 'skin'}[o.material.name]; o.frustumCulled = false; o.receiveShadow = true; triangles += o.geometry.index.count/3; if (o.material.map) o.material.map.anisotropy = 8;
+        const kind = {fur: 'card', hair: 'hair', skin: 'skin', shell: 'shell'}[o.material.name]; o.frustumCulled = false; o.receiveShadow = true; triangles += o.geometry.index.count/3; if (o.material.map) o.material.map.anisotropy = 8;
         o.castShadow = kind === undefined || kind === 'skin';          // light goes through hair: what other hairs take away is in the attribute _SH, not in the shadow
         if (kind && !this.plain) o.material = pelt(o.material, kind, coat, o); else if (kind && kind !== 'skin') evenly(o.material);
       }
@@ -69,7 +69,7 @@ export class Game {
       a.setEffectiveWeight(now ? k : was ? 1-k : 0); if (now) a.time = this.time % a.getClip().duration; else if (was) a.time = this.before.time % a.getClip().duration;
     }
     m.mixer.update(0);
-    for (const o of m.root.children) if (/^(fur|hair)/.test(o.name)) o.visible = this.fur;
+    for (const o of m.root.children) if (/^(fur|hair|shell)/.test(o.name)) o.visible = this.fur;
   }
 
   async set(level) {

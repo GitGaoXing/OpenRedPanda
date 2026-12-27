@@ -38,8 +38,8 @@ The wave (`adult/clips/wave.npz`) was made with these controls only. The side pa
 The owner has not yet judged the sleeping motion as final.
 The bare skin has been gone over in all motions against anatomy and hairless cats: muscles (`adult/muscles.py`) swell and shorten under it as the joints bend.
 The faults that remain are listed in `adult/README.md`; the deepest is the right knee in the belly as the sleeper sits up.
-The game version (`adult/game.py`, `adult/cards.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of 50,000 triangles matters most to the owner, who approved its look. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
-It has not been opened in a game engine or on a phone. The 545,000-triangle level still has visible clumps on the back from behind, and the owner wants better fur at 50,000 triangles.
+The game version (`adult/game.py`, `adult/cards.py`, `adult/baked.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of 49,000 triangles matters most to the owner. Its fur is baked from the hairs of the high-quality coat; the owner chose this from samples. After a change to the lighting in `adult/web/pelt.js`, make the colour correction anew with `adult/match.py`. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
+It has not been opened in a game engine or on a phone, and its motions have been checked from pictures and numbers, not watched. Still behind the high-quality stills: the outer rim of the ear is smooth, a faint seam runs between rim and white lock, and the black chest and legs show hardly any hair.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
@@ -53,7 +53,7 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. Better fur for the 50,000-triangle level, for example shells or fur baked from the high-quality coat.
+1. The game version close up: fuzz on the rim of the ear, the white lock growing out of the rim without a seam, hair on the black chest and legs (item 12 of `adult/TODO.md`).
 2. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
 3. Later: other ages. None of these has been started here.
 
