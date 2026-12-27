@@ -134,15 +134,21 @@ def tufts(skin, coat, v, n, share, rng):
         line[:, 2] -= .034*back_[:, 0]**2*(.4+.8*down)
         k = tree.query(line)[1]
         high = np.einsum('ij,ij->i', line-skin_[k], normal[k]*[1, 1, 1])
-        inside = np.flatnonzero(high < .05)
+        foot = (skin_[k][:, 1] > 5.2)*(skin_[k][:, 2] > -1.5)*(line[:, 2] < .2)            # over the foot of the ear, which stands out a little, the hair is not cut off but lifted on to it
+        inside = np.flatnonzero(high < np.where(foot, -.75, .05))
         first = inside[-1] if len(inside) else np.abs(high).argmin()
         # It comes to light at the border with the brown fur, a millimetre or two further out or in; what lies beyond is hidden and left out.
-        edge_ = np.interp(line[:, 2], inner[:, 2], inner[:, 1])+.12-rng.gamma(2., .06)
-        front = np.interp(line[:, 2], inner[:, 2], inner[:, 0])+.12+rng.gamma(2., .06)
+        # Over the foot of the ear its roots reach farther in, under the brown fur: they cover the flank of the foot, which comes to light when the ear turns.
+        under = .75*np.clip((line[:, 2]+1.45)/.4, 0, 1)*np.clip((.25-line[:, 2])/.3, 0, 1)*rng.uniform(.4, 1)
+        edge_ = np.interp(line[:, 2], inner[:, 2], inner[:, 1])+.12-rng.gamma(2., .06)-under
+        front = np.interp(line[:, 2], inner[:, 2], inner[:, 0])+.12+rng.gamma(2., .06)+.4*under
         out_ = np.flatnonzero((line[:, 1] < edge_) | (line[:, 2] > .30+np.clip(end[2]+.3, 0, 1)) | (line[:, 0] > front))
         first = min(max(first, out_[-1] if len(out_) else 0), 52)
         c = line[first:]
         c = np.stack([np.interp(t*(len(c)-1), np.arange(len(c)), c[:, k]) for k in range(3)], 1)
+        k = tree.query(c)[1]
+        up = np.maximum(.10+.10*t-np.einsum('ij,ij->i', c-skin_[k], normal[k]), 0)*(skin_[k][:, 1] > 5.2)*(skin_[k][:, 2] > -1.5)
+        c = c+gaussian_filter(up[:, None]*normal[k], (1.5, 0))
         c = c+np.outer(np.sin(np.pi*t*rng.uniform(.7, 1.3))*t, rng.normal(0, .10, 3)*[1, .5, 1])+np.outer(t**3, [0, 0, .10+rng.normal(0, .10)])
         long = np.linalg.norm(np.diff(c, axis=0), axis=1).sum()
         # A lock is a pointed brush: loose at the root, drawn together at the tip; a few hairs go their own way.
@@ -160,7 +166,7 @@ def tufts(skin, coat, v, n, share, rng):
         k = np.clip((t*long-.15)/.55, 0, 1)[None, :, None]             # brown where it comes out of the brown fur
         tint = (fur.linear([214, 176, 134])*(1-tan[:, None])+fur.linear([160, 96, 56])*tan[:, None])[:, None]*(1-k)+(fur.linear([252, 247, 235])*(1-.45*tan[:, None])+fur.linear([206, 160, 116])*.45*tan[:, None])[:, None]*k
         # High on its inner side the lock is still in the dark of the ear, with a few pale hairs across it.
-        dark = np.clip(1.6*shadowed(p[:, K//4])-rng.uniform(0, .6, many), 0, 1)[:, None, None]
+        dark = np.clip(1.6*shadowed(p[:, K//4])-rng.uniform(0, .6, many), 0, 1)[:, None, None]*(1-np.clip((p[..., 1]-6.15)/.5, 0, 1))[..., None]          # pale again where it crosses the rim
         tint = tint*(1-dark)+dark*(fur.linear([36, 31, 29])*(1-k)+fur.linear([98, 89, 81])*k)
         out['line'].append(p); out['tint'].append(np.clip(tint*tone[:, None, None], 0, .98))
         out['radius'].append(.0044*share**-.5*np.exp(.18*rng.normal(size=many))[:, None]*np.interp(t, (0, .55, 1), (.9, 1, .18))[None])

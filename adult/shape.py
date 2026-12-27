@@ -3,11 +3,12 @@
 Every part of the table becomes a closed mesh, every mesh a signed distance (negative inside), and the parts are joined with fillets.
 Axes as in panda.py: +x nose, +y the animal's left, +z up, centimetres, ground at z = 0. The animal is symmetric, so points are folded to y >= 0.
 """
+import hashlib
 import sys
 from pathlib import Path
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, spline_filter
 from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
@@ -82,6 +83,14 @@ def join(a, na, b, nb, k):
     return np.minimum(a, b)-h**3*k/6, unit(na*(1-t)+nb*t)
 
 
+def blend(a, na, b, nb, k):
+    """Union whose fillet is about equally long, `k`*1.4 to each side, whatever the angle between the two surfaces: a shallow valley becomes a wide sweep and not a crease."""
+    k = np.maximum(np.asarray(k)*np.linalg.norm(na-nb, axis=1)/np.sqrt(2), 1e-6)
+    h = np.maximum(k-np.abs(a-b), 0)/k
+    t = np.clip(.5+(a-b)/(2*k), 0, 1)[:, None]
+    return np.minimum(a, b)-h**3*k/6, unit(na*(1-t)+nb*t)
+
+
 def loop(q, n):
     """`n` even points of a closed outline."""
     q = np.r_[q, q[:1]]
@@ -134,6 +143,9 @@ def tail_tube():
     e = np.linspace(0, 1, 200)**.6*(s+r).max()                 # the tail is the sweep of a ball, so its end is round
     r = np.sqrt(np.maximum(np.nanmax(np.where(abs(e[:, None]-s) < r, r**2-(e[:, None]-s)**2, 0), axis=1), 1e-3))
     line = np.stack([np.interp(e, s, p[:, i]) for i in range(3)], 1)+np.maximum(e-s[-1], 0)[:, None]*unit(p[-1]-p[-2])
+    k = np.linspace(1, 0, 40, endpoint=False)[:, None]            # its root runs on into the trunk, deeper and thinner, so that no edge comes near the skin
+    line = np.vstack([line[0]-9*k*unit(line[1]-line[0])-[0, 0, 5]*k**2, line])
+    r = np.r_[r[0]*(1-k[:, 0]**2*.9), r]
     d = unit(np.gradient(line, axis=0))
     t = np.linspace(0, 2*np.pi, 72, endpoint=False)
     w = np.cross(d, [0, 1., 0])
@@ -186,6 +198,8 @@ class Coat:
 
 # ---------------------------------------------------------------- the skin that the hair grows from
 import mouth as M                                     # noqa: E402
+import muscles                                        # noqa: E402
+import poses as P                                     # noqa: E402
 from sheet import SPLAY, paw                          # noqa: E402
 
 step = lambda t: np.clip(t, 0, 1)**2*(3-2*np.clip(t, 0, 1))
@@ -210,6 +224,36 @@ def cut(a, na, b, nb, k):
 def smin(a, b, k):
     h = np.maximum(k-np.abs(a-b), 0)/k
     return np.minimum(a, b)-h**3*k/6
+
+
+def smax(a, b, k):
+    return -smin(-a, -b, k)
+
+
+class Smooth:
+    """A distance function on a grid, evened out over `wide` centimetres. Sharp valleys come from joining parts and from going far inwards from the edge of the coat; skin has none."""
+    def __init__(self, f, lo, step, d=None, hi=None, wide=0., part=200000, more=None, after=None):
+        self.lo, self.step, self.d = np.asarray(lo, float), float(step), d
+        if d is not None:
+            return
+        n = np.ceil((np.asarray(hi)-self.lo)/step).astype(int)+1
+        g = np.stack(np.meshgrid(*[self.lo[k]+step*np.arange(n[k]) for k in range(3)], indexing='ij'), -1).reshape(-1, 3)
+        d = np.concatenate([f(g[k:k+part]) for k in range(0, len(g), part)]).reshape(n)
+        even = lambda w: gaussian_filter(np.clip(d, -4, 4), w/step, mode='nearest', truncate=3.5)
+        out = even(wide)
+        if more is not None:                             # (width, share at a point): places that are evened out further
+            out = out+(even(more[0])-out)*more[1](g).reshape(n)
+        if after is not None:                            # forms that evening out must not take away again
+            to = after(g, out.ravel()).reshape(n)
+            for width in (.75, .6):                     # fascia and fat even them out in their turn; what that takes from a narrow knee is put back once
+                out = out+gaussian_filter(np.minimum(smin(out, to, 1.6)-out, 0), width/step, mode='nearest')
+            at = np.linalg.norm((g*[1, 0, 1]+np.abs(g)*[0, 1, 0]-[15.8, 5., 13.3])/[1, 1.6, 1], axis=1).reshape(n)
+            at = np.clip((4.4-at)/2.8, 0, 1)
+            out = out+(gaussian_filter(np.clip(out, -4, 4), 1.1/step, mode='nearest')-.12-out)*.75*at*at*(3-2*at)          # above the knee thigh and flank run into each other
+        self.d = spline_filter(out, 3, mode='nearest')
+
+    def __call__(self, p):
+        return map_coordinates(self.d, ((p-self.lo)/self.step).T, order=3, mode='nearest', prefilter=False)
 
 
 class Eye:
@@ -289,6 +333,8 @@ class Ear:
         w = np.exp(-((np.arange(len(p))-k)/(len(p)/14))**2)[:, None]
         p = gaussian_filter1d(p+w*(tip-p[k]-[0, 0, .1])*.8, len(p)/28, axis=0, mode='nearest')
         root = root[root[:, 2] > -.45]
+        drawn, k = root, np.linspace(0, 1, len(root))[:, None]
+        root = drawn+k**1.5*(np.array([5.75, 4.75, -2.6])-drawn[-1])         # it is drawn on the surface of the fur; the ear grows from the skin, more than two centimetres below that at the side of the head
         self.p, self.root = p, root
         u = np.linspace(0, 1, 40)[:, None]
         some = lambda q: np.stack([np.interp(u[:, 0], np.linspace(0, 1, len(q)), q[:, i]) for i in range(3)], 1)
@@ -297,7 +343,7 @@ class Ear:
         hull, some = ConvexHull(V), []
         area = np.linalg.norm(np.cross(V[hull.simplices[:, 1]]-V[hull.simplices[:, 0]], V[hull.simplices[:, 2]]-V[hull.simplices[:, 0]]), axis=1)
         for n in hull.equations[np.argsort(-area), :3]:           # facets that nearly lie in one plane count once
-            if not some or max(np.array(some)@n) < .97:
+            if not some or max(np.array(some)@n) < .93:
                 some.append(n)
         self.planes = np.c_[some, -(V@np.array(some).T).max(0)]
         ring = np.vstack([p, p[-1]+(p[0]-p[-1])*np.linspace(.05, .95, 14)[:, None]])
@@ -307,7 +353,7 @@ class Ear:
         self.rear = self.planes[self.planes[:, :3]@n < .6]          # without the opening
         self.out = unit(np.array([0, 1., 0])-n[1]*n)
         self.m = np.array([n, self.out, np.cross(n, self.out)])
-        w = (root.mean(0)-c)@self.m.T
+        w = (drawn.mean(0)-c)@self.m.T
         self.lean = w[1:]/-w[0]                          # the hollow leans towards the root
         q = (ring-c)@self.m.T
         a = np.arctan2(q[:, 2], q[:, 1])
@@ -324,11 +370,14 @@ class Ear:
         self.gap = t, np.where(lies < 1, np.minimum(np.clip(lies/.18, 0, 1), np.clip((1-lies)/.18, 0, 1)), 0)
         wide = np.interp(np.linspace(0, 1, len(p)), *A.BAND.T)-self.RIM
         self.rim = Solid(chain(p, np.maximum(wide, .16)), .08)
+        # Its long arm does not end in the air: it runs on into the side of the head.
+        k = np.linspace(0, 1, 12)[:, None]; on = unit(p[-1]-p[-6]); q = p[-1]*(1-k)**2+2*k*(1-k)*(p[-1]+.9*on)+k**2*np.array([6.7, 5.0, -2.7])
+        self.arm = Solid(chain(q, np.interp(k[:, 0], (0, 1), (max(wide[-1], .16), .34))), .08)
 
     def cup(self, h):
         """Convex body between the line of the rim and the place where the back meets the head, with rounded edges."""
         d = h@self.planes[:, :3].T+self.planes[:, 3]
-        k = .07
+        k = .10
         top = d.max(1)
         w = np.exp((d-top[:, None])/k)
         n = unit(w@self.planes[:, :3])
@@ -381,14 +430,23 @@ class Paw:
     def __call__(self, p):
         out, n = np.full(len(p), 9.), np.zeros_like(p)
         for a, b, r in zip(self.a, self.b, self.r):
-            d = b-a
-            t = np.clip((p-a)@d/(d@d), 0, 1)[:, None]
-            q = p-a-t*d
-            q = q*[1, 1, 1.05]
-            g = np.linalg.norm(q, axis=1)
-            e, m = g-r*(1.08-.08*t[:, 0]), q/(g+1e-9)[:, None]
-            out, n = join(out, n, e, m, .32)
+            go = unit((b-a)*[1, 1, 0])
+            root = b-go*3.6*r+[0, 0, 1.25*r]             # a finger lies in the foot like a ridge: from the ball at its tip it rises over a low knuckle into the back of the foot
+            bow = (b+root)/2+[0, 0, .34*r]
+            line = np.array([b*(1-t)**2+2*t*(1-t)*bow+t*t*root for t in np.linspace(0, 1, 7)])
+            wide = r*np.interp(np.linspace(0, 1, 7), (0, .25, .5, 1), (1., .96, .92, .80))
+            for u, v, k, l in zip(line, line[1:], wide, wide[1:]):
+                d = v-u
+                t = np.clip((p-u)@d/(d@d), 0, 1)[:, None]
+                q = p-u-t*d
+                g = np.linalg.norm(q, axis=1)
+                e = g-k*(1-t[:, 0])-l*t[:, 0]
+                near = e < out
+                out, n = np.where(near, e, out), np.where(near[:, None], q/(g+1e-9)[:, None], n)
         return out, n
+
+
+GRIDS = '_body', '_ears', '_fore', '_hind', '_muzzle'
 
 
 class Skin:
@@ -400,13 +458,39 @@ class Skin:
         self.eye, self.nose, self.ear = Eye(), Nose(), Ear()
         self.paws = dict(fore=Paw('fore'), hind=Paw('hind'))
         self.nostril = A.NOSTRIL
+        b = P.standing()
+        self.flesh = {k: muscles.lines(b, k, muscles.DEEP) for k in ('foreL', 'hindL')}
+        text = b''.join(f.read_bytes() for f in (Path(__file__), HERE/'muscles.py', *(DRAWINGS/k for k in ('panda.py', 'surface.py', 'mouth.py', 'sheet.py', 'lines.json'))))
+        path = HERE/'out'/f'field_{hashlib.sha1(text).hexdigest()[:8]}.npz'
+        if path.exists():
+            k = np.load(path)
+            self.even, self.ears, self.fore, self.hind, self.muzzle = (Smooth(None, k['lo'+n], k['step'+n], k['d'+n]) for n in GRIDS)
+        else:
+            self.grids()
+            path.parent.mkdir(exist_ok=True)
+            for old in path.parent.glob('field_????????.npz'):
+                old.unlink()
+            np.savez(path, **{k+n: getattr(g, k) for n, g in zip(GRIDS, (self.even, self.ears, self.fore, self.hind, self.muzzle)) for k in ('lo', 'step', 'd')})
+
+    def grids(self):
+        self.fore, self.hind = self.foot('fore'), self.foot('hind')
+        plain = lambda p: self.plain(np.abs(p*[0, 1, 0])+p*[1, 0, 1])[0]
+        soft = Smooth(plain, back([5.6, -1.2, -10.6]), .08, hi=back([15.4, 4.6, -1.5]), wide=.17)          # behind the corners of the mouth jaw and cheek flow into each other; the lips in front keep their line
+        def muzzle(p):
+            w = step((np.hypot(own(p)[:, 0], .8*own(p)[:, 1])-10.7)/1.)
+            return plain(p)*w+soft(p)*(1-w)
+        self.muzzle = Smooth(muzzle, soft.lo, .08, hi=back([15.4, 4.6, -1.5]), wide=.05)
+        self.even = Smooth(plain, (-38, -2.8, -1.2), .4, hi=(60, 11.6, 31), wide=.55,
+                           more=(1.5, lambda p: step((9.-np.abs(p[:, 0]-8.))/5)*step((p[:, 1]-3.)/2)*step((p[:, 2]-6.5)/3)*step((22-p[:, 2])/4)), after=self.fleshed)          # the thigh is one round form
+        c = back(self.ear.c)
+        self.ears = Smooth(lambda p: self.eared(own(p), self(p, False)/SIZE)*SIZE, c-[4.4, 4.6, 6.8], .1, hi=c+[4.4, 4.0, 4.6], wide=.15)
 
     def head_fur(self, h):
         """Thickness of the coat on the head, centimetres, at a point in the measure of the head."""
         x, y, z = h[:, 0], np.abs(h[:, 1]), h[:, 2]
         t = self.CROWN+(self.CHEEK-self.CROWN)*step((y-3.2)/2.4)*step((2.-z)/4)
-        t = np.maximum(t, 1.5*step((3.2-x)/3))
-        t = np.maximum(t, (1.1+.4*step((y-2)/2))*step((-6.5-z)/1.5)*step((10.-x)/4.5))
+        t = t+(1.5-t)*step((5.5-x)/6)                   # thicker towards the neck and below the cheek, in one sweep
+        t = t+np.maximum(1.1+.4*step((y-2)/2)-t, 0)*step((-5.5-z)/3)*step((10.-x)/4.5)
         gap = np.linalg.norm(np.c_[x, y, z]-self.eye.mid, axis=1)
         t = smin(t, .10+.30*np.maximum(gap-.75, 0), .3)
         t = smin(t, .38+.13*np.maximum(z+4.8, 0)+.22*np.maximum(y-1.2, 0)+.5*np.maximum(11.5-x, 0), .3)
@@ -417,7 +501,7 @@ class Skin:
         return t
 
     def leg_fur(self, z, kind):
-        return np.interp(z, (0, 2.5, 5, 8, 12, 16), (.40, .5, .75, 1.0, 1.35, self.LEG) if kind == 'fore' else (.40, .5, .7, 1.0, 1.45, self.LEG))
+        return PchipInterpolator((0, 2.5, 5, 8, 12, 17, 22), (.40, .5, .75, 1.0, 1.4, self.LEG, self.LEG) if kind == 'fore' else (.40, .5, .7, 1.0, 1.42, self.LEG, self.LEG))(np.clip(z, 0, 22))
 
     def body(self, p):
         """Without the features of the head. Points with y >= 0."""
@@ -425,45 +509,102 @@ class Skin:
         q = C.parts(p, 3.)
         less = lambda k, t: (q[k][0]+t, q[k][1])
         x, z = p[:, 0], p[:, 2]
-        body = join(*less('trunk', np.interp(x, (-1, 8, 34, 44), (self.TAIL, self.TRUNK, self.TRUNK, 1.7))+1.6*step((-3.5-x)/4.5)), *less('tail', self.TAIL+3.4*step((x+1.)/5.5)), 5*step((x+8.)/4)*(1-step((x-.5)/4)))
+        body, n = blend(*less('trunk', .8*step((-1.-x)/7)), *less('tail', 5*step((x+1.)/6)), 4.)          # one coat over rump and tail, and one depth of hair below it
+        body = body+self.TAIL+(self.TRUNK-self.TAIL)*step((x+3)/14)-.3*step((x-33)/12)-.5*np.exp(-((x+.5)/4)**2), n
         for kind in ('hind', 'fore'):
-            a, n = less(kind, self.leg_fur(z, kind))
+            a, m = less(kind, self.leg_fur(z, kind))
             foot = less(kind+'foot', self.FOOT+.30*step((x-(41.0 if kind == 'fore' else 11.8))/1.2))
             foot = -smin(-foot[0]-.5*step(((34.2 if kind == 'fore' else 3.7)+1.6-x)/1.6), z-.20, .8), foot[1]                  # the wool of the sole
             if kind == 'hind':
                 foot = np.maximum(foot[0], heel(p)+.35), foot[1]
-            leg = join(np.maximum(a, 1.-z), n, *foot, 1.6)
-            leg = join(*leg, *self.paws[kind](p), .35)
-            body = join(*body, *leg, 3.4)
+            body = blend(*body, *join(np.maximum(a, 1.-z), m, *foot, 1.6), 3.4)
         return body
+
+    def fleshed(self, p, d):
+        """The skin lies over bones and muscles: where these come near the edge of the coat the hair is shorter, in front of knee and shin down to 2 mm, as radiographs show."""
+        x, z = p[:, 0], p[:, 2]
+        knee, ankle = P.HIND[1], P.HIND[2]
+        front = (x-knee[0]-(z-knee[2])*np.where(z < knee[2], (knee[0]-ankle[0])/(knee[2]-ankle[2]), -.6))
+        room = .6-.38*step((front+.2)/1.2)*step((z-4.5)/2)*step((15-z)/3)*(x < 22)
+        to = np.full(len(d), 9.)
+        for legs, k in (((x > 22), 'foreL'), ((x <= 22), 'hindL')):
+            i = np.flatnonzero(legs & (z < 24) & (z > 1) & (p[:, 1] > -1) & (d < 2.8) & (d > -.8))
+            if len(i):
+                q = self.coat.parts(p[i]*[1, 0, 1]+np.abs(p[i])*[0, 1, 0], 3.)
+                out = np.minimum.reduce([q[j][0] for j in ('trunk', 'tail', 'fore', 'hind', 'forefoot', 'hindfoot')])
+                to[i] = np.maximum(muscles.gap(p[i], self.flesh[k], 1.)[0]-.5, out+room[i]-.15)
+        return to
+
+    def foot(self, kind):
+        """The end of a leg on its grid: round heel, a sole that is flat only in the middle, and the toes as ridges on it."""
+        lo, hi = ((32.4, .3, -.6), (43.8, 8.6, 5.2)) if kind == 'fore' else ((1.8, .3, -.6), (14.8, 8.6, 5.2))
+        x0 = 34.2 if kind == 'fore' else 3.7            # the heel
+        table = A.FOREFOOT if kind == 'fore' else A.HINDFOOT
+
+        def f(p):
+            d = self.body(p)[0]
+            y = (p[:, 1]-table[1, 2])/2.0
+            back_ = x0+(.42 if kind == 'fore' else .16)-.25*step((p[:, 2]-2)/3)+(1.05*y*y+.35*step((1.6-p[:, 2])/1.6))*(1-step((p[:, 2]-1.5)/3))-p[:, 0]                # seen from above the heel is a bow
+            d = smax(d, back_, 1.4)
+            long = (p[:, 0]-x0-2.9)/3.1
+            return smax(d, .16+.34*np.minimum(.8*y*y+long*long*(long < 0), 1.4)-p[:, 2], .9)          # the sole is a cushion, not a plate
+        sole = Smooth(f, lo, .13, hi=hi, wide=.30)
+        paw = self.paws[kind]
+        return Smooth(lambda p: smax(smin(sole(p), paw(p)[0], .42), .17-p[:, 2], .3), lo, .13, hi=hi, wide=.11)
+
+    def plain(self, p):
+        """Body and head without their features, and the way outwards. Points with y >= 0."""
+        d, n = self.body(p)
+        k = np.flatnonzero((p[:, 0] > 33) & (p[:, 2] > 11))
+        if len(k):
+            h = own(p[k])
+            skull_, jaw_ = self.coat.skull(p[k], 3.), self.coat.jaw(p[k], 3.)
+            t = self.head_fur(h)
+            head = join(skull_[0]+t, skull_[1], jaw_[0]+np.minimum(t, .24+.17*np.maximum(10-h[:, 0], 0)), jaw_[1], 1.2)
+            d[k], n[k] = blend(d[k], n[k], *head, np.interp(p[k, 2], (15, 21), (4.5, 7.)))
+        return d, n
 
     def __call__(self, p, features=True):
         p = np.array(p, float)
         p[:, 1] = np.abs(p[:, 1])
-        d, n = self.body(p)
+        h = own(p)
+        d = self.even(p)
+        g = self.muzzle
+        k = np.flatnonzero((h[:, 0] > 6.6) & (np.abs(p-g.lo-g.step*(np.array(g.d.shape)-1)/2) < g.step*(np.array(g.d.shape)-1)/2).all(1))          # the muzzle keeps its finer form
+        w = step((h[k, 0]-6.6)/3)*step((h[k, 2]+10.6)/.5)*step((-1.5-h[k, 2])/1.5)*step((4.6-h[k, 1])/1.)
+        d[k] = d[k]*(1-w)+g(p[k])*w
+        for g in (self.fore, self.hind):
+            hi = g.lo+g.step*(np.array(g.d.shape)-1)
+            k = np.flatnonzero(((p > g.lo) & (p < hi)).all(1))
+            if len(k):
+                u = step((hi[2]-p[k, 2])/2.2)*step(np.minimum(p[k, :2]-g.lo[:2], hi[:2]-p[k, :2]).min(1)/.25)
+                d[k] = d[k]*(1-u)+g(p[k])*u
         k = np.flatnonzero((p[:, 0] > 33) & (p[:, 2] > 11))
-        if not len(k):
-            return d
-        h = own(p[k])
-        skull_, jaw_ = self.coat.skull(p[k], 3.), self.coat.jaw(p[k], 3.)
-        t = self.head_fur(h)
-        head = join(skull_[0]+t, skull_[1], jaw_[0]+np.minimum(t, .24+.17*np.maximum(10-h[:, 0], 0)), jaw_[1], 1.2)
-        e, m = join(d[k], n[k], *head, np.interp(p[k, 2], (15, 21), (4.5, 3.6)))
-        if features:
-            e = self.features(h, e/SIZE, m)*SIZE
-        d[k] = e
+        if features and len(k):
+            d[k] = self.features(h[k], d[k]/SIZE)*SIZE
         return d
 
-    def features(self, h, d, n):
-        # Ears.
+    def eared(self, h, d):
         E = self.ear
-        i = np.flatnonzero(np.linalg.norm(h-E.c, axis=1) < 5.5)
+        d = d.copy()
+        i = np.flatnonzero(np.linalg.norm(h-E.c, axis=1) < 7.)
         if len(i):
-            head = cut(d[i], n[i], *E.hollow(h[i]), .45)
+            n = unit(np.stack([self.even(back(h[i]+e))-self.even(back(h[i]-e)) for e in .05*np.eye(3)], 1))
+            head = cut(d[i], n, *E.hollow(h[i]), .45)
             cup = cut(*E.cup(h[i]), *E.hollow(h[i], True), .30)
             low = E.p[0][2]+(E.p[-1][2]-E.p[0][2])*np.clip((h[i, 1]-E.p[0][1])/(E.p[-1][1]-E.p[0][1]), 0, 1)
             a, m = join(*head, *cup, .9+1.9*step((low+.6-h[i, 2])/1.2))                  # below, the ear grows out of the head in a wide sweep
-            d[i], n[i] = join(a, m, *E.rim(h[i], 1.5), .22)
+            a, m = join(a, m, *E.arm(h[i], 1.5), 1.2)
+            d[i] = join(a, m, *E.rim(h[i], 1.5), .22)[0]
+        return d
+
+    def features(self, h, d):
+        p = back(h)
+        lo = self.ears.lo; hi = lo+self.ears.step*(np.array(self.ears.d.shape)-1)
+        i = np.flatnonzero(((p > lo) & (p < hi)).all(1))
+        if len(i):
+            w = step(np.minimum(p[i]-lo, hi-p[i]).min(1)/.6)
+            d[i] = d[i]*(1-w)+self.ears(p[i])/SIZE*w
         # Eyes: a shallow socket, the lids over the ball, the gap between them.
         Y = self.eye
         i = np.flatnonzero(np.linalg.norm(h-Y.mid, axis=1) < 2.4)

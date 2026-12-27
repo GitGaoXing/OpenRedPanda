@@ -59,7 +59,7 @@ The fur is made of cards (small transparent pictures of a tuft) and, close up, s
 
 | File | For | Triangles |
 |---|---|---|
-| `red-panda-lod0.glb` | filling the screen | 548,000 |
+| `red-panda-lod0.glb` | filling the screen | 545,000 |
 | `red-panda-lod1.glb` | the usual distance | 50,000 |
 | `red-panda-lod2.glb` | far away | 18,000 |
 | `red-panda-lod3.glb` | very far, or many at once | 6,400 |

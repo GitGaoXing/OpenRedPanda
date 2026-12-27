@@ -66,8 +66,8 @@ def raising(b):
     return np.array(out)
 
 
-LAID = 'eat', 'leaves', 'sleep', 'tilt', 'glance', *(k for k in motion.CLIPS if k not in motion.OWN)         # clips in which the skin of the whole body is laid anew in every pose: the rump and the thighs of a sitting animal, the curled trunk, the neck of one that looks back; and all clips made in Blender
-SHAPES, NEAR = 32, .1                                     # of these every third frame is worked out; what the bones leave over is kept as shape keys, at most so many, as few as bring 999 of 1000 points this near, in cm
+LAID = 'walk', 'eat', 'leaves', 'sleep', 'tilt', 'glance', *(k for k in motion.CLIPS if k not in motion.OWN)         # clips in which the skin of the whole body is laid anew in every pose: the rump and the thighs of a sitting animal, the curled trunk, the neck of one that looks back, the elbows of a walking one; and all clips made in Blender
+SHAPES, NEAR = 40, .1                                     # of these every third frame is worked out; what the bones leave over is kept as shape keys, at most so many, as few as bring 999 of 1000 points this near, in cm
 
 
 def settled(r, clips):
@@ -79,7 +79,7 @@ def settled(r, clips):
     if path.exists():
         d = np.load(path)
         return upwards(d['shapes'], {k: d[k] for k in LAID})
-    X, at = correct.along(LAID), [correct.thirds(clips[k]) for k in LAID]
+    X, at = correct.along(['walk_side' if k == 'walk' else k for k in LAID]), [correct.thirds(clips[k]) for k in LAID]
     X = X.reshape(len(X), -1)
     e, U = np.linalg.eigh((X@X.T).astype(float)); U = U[:, ::-1][:, :SHAPES]
     B = U.T.astype('f')@X

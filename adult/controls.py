@@ -94,7 +94,7 @@ class Skeleton:
         self.cons.append((bone, kind, target, driven, more))
 
     def drive(self, bone, path, i, expression, **variables):
-        """`variables`: name = (bone, property) or (bone, 'LOC_X') and the like for its movement against its parent."""
+        """`variables`: name = (bone, property) or (bone, 'LOC_X') and the like for its movement against its parent, or (bone, 'FROM other bone') for the angle between the two."""
         self.drivers.append((bone, path, i, expression, variables))
 
     def prop(self, bone, name, value, low, high, about):
@@ -336,19 +336,23 @@ def fore(s, carry, k, n):
         s.bone(f'mch_{name}.{n}', p, a)
         s.con(f'mch_{name}.{n}', 'COPY_ROTATION', f'mch_{name}_full.{n}', influence=.5)
         carry[f'{name}.{n}'] = f'mch_{name}.{n}'
-    # Digits: digits.py in bones.
+    # Digits: digits.py in bones. A front of the foot that bends far turns the roots of the digits too: `first` is their share of the turn.
+    bent = dict(a=(f'mch_fingers.{n}', f'FROM mch_hand.{n}'))
+    first = f'{digits.FIRST}*max(a-{np.radians(digits.CLOSED):.4f},0)/(a+.00001)'
     for i in range(5):
         go = side(digits.GO[i], k)
         root, mid = side(digits.ROOT[i], k), side(digits.MIDDLE[i], k)
         c, lo, fr, hi = f'ctl_digit{i+1}.{n}', f'mch_digit{i+1}.{n}', f'mch_digit{i+1}_front.{n}', f'mch_digit{i+1}_tip.{n}'
         s.bone(c, root, f'mch_hand.{n}', to=root+go*2.4)
-        s.bone(lo, root, f'mch_hand.{n}', to=root+go)
+        s.bone(f'mch_digit{i+1}_root.{n}', root, f'mch_hand.{n}')
+        s.con(f'mch_digit{i+1}_root.{n}', 'COPY_ROTATION', f'mch_fingers.{n}', driven=(first, bent), local=True)
+        s.bone(lo, root, f'mch_digit{i+1}_root.{n}', to=root+go)
         turn = f'{{}}*clamp(a+{np.radians(FIST):.4f}*f,-1,1.6)'                      # a digit bends towards the palm
         var = dict(a=(c, 'rawRX'), f=(ctl, 'fist'))
         s.drive(lo, 'rotation_euler', 0, turn.format(f'{1-digits.UPPER:.2f}'), **var)
         s.drive(lo, 'rotation_euler', 2, 'clamp(a,-.4,.4)', a=(c, 'rawRZ'))
-        s.bone(fr, at, lo)
-        s.con(fr, 'COPY_ROTATION', f'mch_fingers.{n}', local=True)
+        s.bone(fr, mid if i in digits.SHORT else at, lo)
+        s.con(fr, 'COPY_ROTATION', f'mch_fingers.{n}', driven=(f'1-{first}', bent), local=True)
         s.bone(hi, mid, fr, to=mid+go)
         s.drive(hi, 'rotation_euler', 0, turn.format(f'{digits.UPPER:.2f}'), **var)
         carry[f'digit{i+1}.{n}'], carry[f'digit{i+1}_tip.{n}'] = lo, hi
@@ -600,6 +604,11 @@ def drive(d, rigged, expression, variables):
             t.transform_type = what if what[:3] == 'LOC' else 'ROT_'+what[-1]
             if what[:3] != 'LOC':
                 t.rotation_mode = 'SWING_TWIST_'+what[-1]
+            continue
+        if what[:5] == 'FROM ':
+            v.type = 'ROTATION_DIFF'
+            for t, b in zip(v.targets, (bone, what[5:])):
+                t.id, t.bone_target = rigged, b
             continue
         v.type = 'SINGLE_PROP'
         v.targets[0].id = rigged

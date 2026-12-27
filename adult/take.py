@@ -48,7 +48,8 @@ class Reader:
         bends = np.zeros((2, 6, 2))
         for j, (k, s) in enumerate(C.SIDES):
             hand = T[f'hand.{s}'][:, :3]
-            within = lambda name: digits.mirrored(np.c_[hand.T@M[self.index[f'{name}.{s}']][:, :3], np.zeros(3)], k)[:, :3]
+            root = digits.closing(T[f'hand.{s}'], T[f'fingers.{s}'])[0]      # what a closing hand does to the roots of its digits is no bend of their own
+            within = lambda name: digits.mirrored(np.c_[root.T@hand.T@M[self.index[f'{name}.{s}']][:, :3], np.zeros(3)], k)[:, :3]
             for i, go in enumerate(digits.GO):
                 v = within(f'digit{i+1}')@go
                 bends[j, i] = -np.degrees(np.arcsin(np.clip(v[2], -1, 1)))/(1-digits.UPPER), np.degrees(np.arctan2(v[1], v[0])-np.arctan2(go[1], go[0]))

@@ -108,6 +108,15 @@ class Map:
         # Directions.
         way = w['trunk'][:, None]*self._trunk(p, m)+w['tail'][:, None]*self._tail(p)+(w['fore']+w['hind'])[:, None]*self._limb(p)+w['head'][:, None]*self._head(h, gap)
         way += ear[:, None]*self._ear(h, m)
+        # Where the ear widens into the head below the hollow its foot stands out as far as the fur beside it, so that no depth is left there: the root of the white lock has short hair of its own, which runs out under the lock.
+        lock = H['ear_lock'][:7][::-1]
+        self.heel = np.interp(z, lock[:, 2], lock[:, 0])-.26-x            # how far a point lies behind the rear edge of the white lock
+        round_ = np.exp(-(gap/1.05)**4)*soft(y-5.3, .3)*soft(z+1.7, .3)*soft(.4-z, .3)
+        self.foot = foot = round_*soft(-self.heel, .12)
+        edge_ = np.interp(z, *H['ear_lock'][[9, 10, 11, 12]][:, [2, 1]].T)
+        self.sill = sill = np.exp(-(gap/1.5)**4)*soft(y-edge_+.18*soft(-.55-z, .2), .12)*soft(z+1.75, .3)*soft(.45-z, .3)*soft(.40*soft(6.2-y, .15)-self.heel, .07)*(1-self.rimmed)
+        k = np.maximum(foot*(1-ear), sill)[:, None]
+        way = way*(1-k)+k*tangent(np.array([[-.05, .80, -.55]]), m)
         # Heights and lengths.
         depth = full.copy()
         length = np.minimum(.5+1.13*depth, .34+3.1*depth)
@@ -121,6 +130,7 @@ class Map:
         # The hair of the head is short where it meets the front of an ear, so that the rim stands free.
         trim = w['head']*np.exp(-(np.clip(gap, 0, 9)/.8)**2)*soft(x-7.6, .25)
         depth, length = depth*(1-.72*trim), length*(1-.62*trim)
+        depth, length = np.maximum(depth, .34*round_), np.maximum(np.maximum(length, .95*round_), (.85+.45*soft(-self.heel-.45, .2))*sill)
         # Short velvet round the eyes, behind the nose and at the lips.
         lid = np.full(len(p), 9.)
         k = np.flatnonzero(np.linalg.norm(h-Y.mid, axis=1) < 2.)
@@ -311,7 +321,7 @@ class Map:
         q = (h-E.c)@E.m.T
         low = E.p[0][2]+(E.p[-1][2]-E.p[0][2])*np.clip((h[:, 1]-E.p[0][1])/(E.p[-1][1]-E.p[0][1]), 0, 1)     # height of the lower lip of the ear
         under = soft(low+.25-h[:, 2], .08)*soft(q[:, 0]+1.5, .15)
-        notch = under*(1-f)*soft(6.35-h[:, 1], .25)                        # at the inner corner the fur is brown
+        notch = under*(1-f)*soft(6.35-h[:, 1], .25)*soft(q[:, 0]+.45, .15)       # at the inner corner the fur is brown, in front only: behind, the ear is black
         # The hollow is darkest low on its inner side and turns by way of grey brown and beige into the rim.
         u = q[:, 1:]/(np.linalg.norm(q[:, 1:], axis=1)[:, None]+1e-9)*np.clip(r, 0, 1.2)[:, None]
         d = np.hypot(u[:, 0]+.26, (u[:, 1]-.06)*np.where(u[:, 1] > .06, 1, .42))/1.02
@@ -344,7 +354,12 @@ class Map:
         for name, share in (*hollow.items(), ('black', black), ('cream', .24*pale+.18*lee), ('grey', .30*lee), ('smoke', .08*lee), ('white', .76*pale-.56*lee)):
             c[name] += k*share
         out = np.maximum(np.stack([c[k] for k in COLOURS], 1), 0)
-        return out/np.maximum(out.sum(1), 1e-9)[:, None]
+        out = out/np.maximum(out.sum(1), 1e-9)[:, None]
+        dark = np.clip(np.maximum(1.25*shadowed(self.h), step((self.heel+.35)/.5)), 0, 1)*step((self.h[:, 2]+1.45)/.75); mid = 4*dark*(1-dark)            # the same dark as in the lock, next to the brown fur
+        own_ = np.zeros_like(out)
+        for k, share in (('smoke', dark*(1-.5*mid)), ('grey', .5*mid*dark+.35*mid*(1-dark)), ('white', (1-dark)*(1-.35*mid)*.75), ('cream', (1-dark)*(1-.35*mid)*.25)):
+            own_[:, COLOURS.index(k)] += share
+        return out*(1-self.sill[:, None])+own_*self.sill[:, None]
 
     @staticmethod
     def border(p):
@@ -486,6 +501,9 @@ class Map:
         off = (r-E.c)@E.front
         within = np.interp(z, *H['ear_lock'][[9, 10, 11, 12]][:, [2, 1]].T)            # the border of the lock with the brown fur: nothing black on the side of the face
         ear = np.maximum(ear, soft(y-np.maximum(within, 5.3)-.12, .10)*soft(z+1.5, .35)*soft(.7-z, .3)*soft(-.12-off, .14)*soft(off+1.3, .3))         # and behind the front edge of the white lock: a narrow strip of it shows from the side once the ear turns outwards
+        heel = self.heel                                                 # that edge is where the black begins, no brown between them
+        ear = np.maximum(ear, soft(heel, .06)*soft(z+1.35, .2)*soft(.7-z, .3)*soft(y-np.maximum(within, 5.3)+.10, .10)*soft(off+1.3, .3))
+        ear = np.maximum(ear, step(self.ear/.3)*(1-self.front)*soft(-.15-off, .12)*soft(y-5.7, .25))           # where the ear passes into the head behind the rim: black on both sides of the seam, or it shows brown there
         self.behind = ear
         ends = 1-soft(9.35-r[:, 0], .10)*soft(-7.6-r[:, 2], .10)            # behind the corner of the mouth the white of the muzzle ends: no patch of it on the black of the throat
         white = np.maximum.reduce([muzzle*ends, chin*ends, brow, cheek])*(1-socket)
@@ -499,6 +517,7 @@ class Map:
         white = white*(1-.9*lip)
         # Under the ear the head itself is white too, so that ear and lock are one strip.
         strip = zone('ear_lock', .10, -.30)*soft(x-7.05, .15)*soft(z+1.7, .25)
+        strip = np.maximum(strip, self.foot*soft(self.h[:, 1]-np.interp(self.h[:, 2], *H['ear_lock'][[9, 10, 11, 12]][:, [2, 1]].T)-.42+.62*soft(-.25-self.h[:, 2], .2), .08)*soft(self.h[:, 2]+1.35, .1))*soft(-heel, .06)          # no farther back than the rim above it: the sheet of the front alone would paint the rear of the foot of the ear as well
         strip = step((strip-.2)/.6)                                     # no faint fringe: a lock takes one colour, and would stand white in the black
         white = np.maximum(white, .95*strip*(1-shadowed(np.c_[r[:, 0], y, z])))
         above_nose = .50*np.exp(-(self.pad/.24)**2)*soft(r[:, 2]+6.3, .12)*np.exp(-(r[:, 1]/.75)**4)       # short dark hair runs up from the nose into the white

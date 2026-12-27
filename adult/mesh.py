@@ -40,7 +40,7 @@ def kept(name, files, make):
 
 
 def build(level=FINE):
-    return kept(f'skin_{level}', ('shape.py', 'topo.py', 'lips.py'), lambda: {f'skin_{n}': net for n, net in enumerate(topo.build(S.Skin(), level)) if n > 1})
+    return kept(f'skin_{level}', ('shape.py', 'muscles.py', 'topo.py', 'lips.py'), lambda: {f'skin_{n}': net for n, net in enumerate(topo.build(S.Skin(), level)) if n > 1})
 
 
 def even(step, face):

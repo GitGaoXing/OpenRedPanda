@@ -145,12 +145,14 @@ def ear_rings(f, plain, ten=10):
     turn = .30+.75*soft(on[:, None]*1.)[:, 0]           # so far on it runs round the rim to the back
     inner = np.array([get(cut*k/N) for k in range(N+1)]+[get(cut+turn/.03*k/M) for k in range(1, M+1)])
     # Its foot on the head as it would be without ears, and a skirt round that.
+    t = soft(on[:, None]*1.)                             # over the threshold every line goes on the way it comes out of the hollow
+    foot = foot*t+(inner[-1]+.35*unit(inner[-1]-inner[-8]))*(1-t)
     foot = lay(plain, foot, 12, .4)
     def outwards(x):
         n = gradient(plain, x, .05)
         go = np.cross(np.roll(x, -1, 0)-np.roll(x, 1, 0), n)
         return unit(soft(unit(go)*np.sign((go*(x-x.mean(0))).sum())))
-    foot = lay(plain, foot+outwards(foot)*np.where(on, .10, .45)[:, None], 12)
+    foot = lay(plain, foot+outwards(foot)*.10, 12)
     rest = [foot]
     for _ in range(24):
         rest.append(soft(lay(plain, rest[-1]+outwards(rest[-1])*.05, 3)))

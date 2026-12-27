@@ -36,8 +36,10 @@ Stills, exports and the live page have all ten motions, with the apple and the b
 In the Blender file the controls (`adult/controls.py`) carry all motions, and the shape keys of the skin follow the pose by themselves (`adult/correct.py`).
 The wave (`adult/clips/wave.npz`) was made with these controls only. The side panel (`adult/panel.py`) has been run by script, not yet clicked in a Blender window.
 The owner has not yet judged the sleeping motion as final.
+The bare skin has been gone over in all motions against anatomy and hairless cats: muscles (`adult/muscles.py`) swell and shorten under it as the joints bend.
+The faults that remain are listed in `adult/README.md`; the deepest is the right knee in the belly as the sleeper sits up.
 The game version (`adult/game.py`, `adult/cards.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of 50,000 triangles matters most to the owner, who approved its look. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
-It has not been opened in a game engine or on a phone. The 548,000-triangle level still has visible clumps on the back from behind.
+It has not been opened in a game engine or on a phone. The 545,000-triangle level still has visible clumps on the back from behind, and the owner wants better fur at 50,000 triangles.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
@@ -51,15 +53,16 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
-2. Later: other ages. None of these has been started here.
+1. Better fur for the 50,000-triangle level, for example shells or fur baked from the high-quality coat.
+2. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
+3. Later: other ages. None of these has been started here.
 
 Keep this section true: update it in the same commit as the work it describes.
 
 ## How to make a change
 
 1. Find where the cause lives. Shape and proportions: `docs/turnaround/panda.py` or `lines.json`. Hair length, direction and
-   colour: `adult/coat.py`. Movement: `adult/motion.py` and `adult/rig.py`. Never patch the mesh or a single view.
+   colour: `adult/coat.py`. Movement: `adult/motion.py`, `adult/rig.py` and `adult/muscles.py`. Never patch the mesh or a single view.
 2. For a change of appearance, first write down what the reference shows, feature by feature and from several views.
 3. Get the bare body right first, then fur and colour.
 4. Check a small still, then the live page; then judge the result as described under "Checking a change".
@@ -95,6 +98,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - Eye opening 12.4 x 11.5 mm on the animal. Do not shrink it to match a photo.
 - Ear and the white lock below it are one rigid piece. Seen from the front it is a butterfly with a smooth waist; its hairs run across
   the lock, outwards and slightly down. The hairs in the hollow run nearly level, few and thin, over dark grey.
+- The foot of the ear, the skin below the hollow that carries the lock, moves with the ear (`_pinna` in `adult/rig.py`). Held back, it stands out through the lock when the ear turns.
 - An ear moves three ways (`docs/turnaround/earmove.py`): turned outwards up to 55 degrees, raised or lowered, tip forwards. It is not laid
   back: no clear footage. `lines.json` holds the raised ear and the skin is built from it; the place at rest is the mean of 21 ears of Beiguo.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
@@ -123,6 +127,8 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - Then have the pictures judged blind: a fresh agent or person gets only the pictures, this list of regions and the deliberate exaggerations above,
   not what was changed or what you suspect, and always the bare skin too: fur hides faults of form. It sees faults that the maker looks past, and it also reports false ones: check each against
   footage before changing anything.
+- When fur looks wrong in one pose only, look at the bare skin in that pose first: the cause is often the skin, and hair or colour can only hide it.
+- After a change of form look at the colours and the length of the hair too. Many rules in `adult/coat.py` are projected from one drawing and land elsewhere on a new form, and skin that comes near the outline of the fur goes bald. Turned ears and a tilted head show it.
 - When a fault has a cause in the code, look for the same cause in all other poses.
 - After a change of the head, run `agree_head.py` in `docs/turnaround/`: surface and drawings agree within about 2 mm.
 - Look at motion on the live page. Render stills only once the look is settled; do not render long clips.
