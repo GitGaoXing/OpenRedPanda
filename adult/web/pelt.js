@@ -38,7 +38,8 @@ class Light extends PhysicalLightingModel {
   start(b) {
     const {hair, around, tone, inside, slant, kind} = this.own, c = diffuseColor.rgb, w = length(hair.xyz).toVar();
     this.fur = min(1, w.div(.55)).toVar(); const way = select(w.greaterThan(1e-3), hair.xyz.div(max(w, 1e-3)), vec3(0, 1, 0)).toVar();
-    const within = kind === 'skin' ? mix(1, pow(inside.mul(1.22), mix(3.2, 1.2, smoothstep(.016, .05, c.r))), smoothstep(.2, .8, w)) : inside;
+    const within = kind === 'skin' ? mix(1, pow(inside.mul(1.22), mix(3.2, 1.2, smoothstep(.016, .05, c.r))).mul(mix(.62, 1, smoothstep(.016, .05, c.r))), smoothstep(.2, .8, w)) : mix(pow(inside, 2).mul(.67).add(.18), inside, smoothstep(.016, .05, c.r));
+    // In black fur the roots are dark and the gloss is faint, but not more than this, or single hairs that lie higher shine alone as grey flecks.
     this.shade = mix(1, within, float(1).sub(smoothstep(.2, .5, c.g).mul(.7))).toVar();
     this.way = kind !== 'hair' ? normalize(way.mul(sqrt(max(0, float(1).sub(slant.mul(slant))))).add(normalize(cross(way, positionViewDirection)).mul(slant).mul(.8))).toVar() : way;
     this.around = around.toVar(); this.much = takes(c).toVar(); this.inner = pow(max(c, 1e-4), vec3(.75)).toVar(); this.brown = smoothstep(.01, .08, c.r).toVar();
@@ -56,7 +57,7 @@ class Light extends PhysicalLightingModel {
     const tl = dot(way, l).toVar(), tv = dot(way, v).toVar(), sl = sqrt(max(0, float(1).sub(tl.mul(tl)))).toVar(), sv = sqrt(max(.0025, float(1).sub(tv.mul(tv)))), deep = max(0, around.x.add(dot(around.yzw, l))).mul(THICK).toVar();
     const left = exp(much.mul(deep).mul(-1.5)).toVar(), a = asin(clamp(tl, -1, 1)).add(asin(clamp(tv, -1, 1))).toVar(), past = max(0, dot(l, v).sub(tl.mul(tv)).negate().div(max(sl.mul(sv), .05))).toVar(), nl = dot(n, l).toVar();
     o.directDiffuse.addAssign(day.mul(c).mul(left).mul(mix(sl.mul(.9), max(0, nl.add(.35).div(1.35)), .6)));
-    o.directSpecular.addAssign(day.mul(sl).mul(vec3(mix(.045, .075, brown).mul(lobe(a, .10, mix(.34, .18, brown))).mul(left.g).mul(smoothstep(-.35, .3, nl))).add(inner.mul(lobe(a, -.16, .30)).mul(left).mul(.16))));
+    o.directSpecular.addAssign(day.mul(sl).mul(vec3(mix(.038, .075, brown).mul(lobe(a, .10, mix(.34, .18, brown))).mul(left.g).mul(smoothstep(-.35, .3, nl))).add(inner.mul(lobe(a, -.16, .30)).mul(left).mul(.16))));
     o.directSpecular.addAssign(day.mul(sl).mul(inner).mul(past.mul(past)).mul(2.2).mul(exp(much.mul(deep).mul(-1.1))).mul(lobe(a, 0, .5)));
   }
   indirect(b) {
@@ -109,7 +110,7 @@ export function pelt(old, kind, coat, mesh) {
   }
   m.colorNode = Fn(() => {
     const own = card ? texture(coat, varying(attribute('_coat', 'vec2'))).bias(2).rgb : first.mul(painted), base = first.mul(vec3(old.color.r, old.color.g, old.color.b));
-    const c = select(hair.w.greaterThan(.01), base.mul(painted).div(max(hair.w, .01).mul(2.6)), own).toVar(), y = grey(c).toVar();
+    const c = select(hair.w.greaterThan(.01), base.mul(painted).div(max(hair.w, .01).mul(2.6)), own).toVar(), y = grey(c).toVar(); tone = mix(pow(tone, 2.2), tone, smoothstep(.012, .04, y)).toVar();      // in black fur only the brightness tells one hair from the next
     c.assign(pow(max(c, 1e-5), vec3(float(1).sub(clamp(tone.sub(1), -1, 1).mul(1.6*.16))))); c.assign(min(c.mul(y).mul(tone).div(max(grey(c), 1e-5)), vec3(.92)));
     if (kind !== 'hair') c.mulAssign(float(1).sub(smoothstep(.25, .6, c.b).mul(.27)));
     return vec4(max(mix(vec3(grey(c)), c, .97), 0), 1);

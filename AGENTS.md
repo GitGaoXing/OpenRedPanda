@@ -38,8 +38,8 @@ The wave (`adult/clips/wave.npz`) was made with these controls only. The side pa
 The owner has not yet judged the sleeping motion as final.
 The bare skin has been gone over in all motions against anatomy and hairless cats: muscles (`adult/muscles.py`) swell and shorten under it as the joints bend.
 The faults that remain are listed in `adult/README.md`; the deepest is the right knee in the belly as the sleeper sits up.
-The game version (`adult/game.py`, `adult/cards.py`, `adult/baked.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of 49,000 triangles matters most to the owner. Its fur is baked from the hairs of the high-quality coat; the owner chose this from samples. After a change to the lighting in `adult/web/pelt.js`, make the colour correction anew with `adult/match.py`. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
-It has not been opened in a game engine or on a phone, and its motions have been checked from pictures and numbers, not watched. Still behind the high-quality stills: the outer rim of the ear is smooth, a faint seam runs between rim and white lock, and the black chest and legs show hardly any hair.
+The game version (`adult/game.py`, `adult/cards.py`, `adult/baked.py`, `adult/web/pelt.js`, `adult/web/steady.js`) has four levels. The one of just under 50,000 triangles matters most to the owner. Its fur is baked from the hairs of the high-quality coat; the owner chose this from samples. After a change to the lighting in `adult/web/pelt.js`, make the colour correction anew with `adult/match.py`. The page draws with the WebGPU renderer of three.js and adds up its last pictures: thin hairs hold still, fast motion is slightly soft.
+It has not been opened in a game engine or on a phone, and its motions have been checked from pictures and numbers, not watched. Still behind the high-quality stills: the black chest and legs are flat inside, with tufts mostly at their edge; the inner band of the ear's rim is smooth from the side; from behind, the fuzz of the rim looks like a layer of its own and ends in a small step above the white lock.
 
 The drawings and the model agree, including the white band under the chin with the mouth shut and open, and the thickness of the tail.
 The owner chose the resting face out of several: the white brow slants outwards, and a straight patch of mixed white and brown fur
@@ -53,7 +53,7 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. The game version close up: fuzz on the rim of the ear, the white lock growing out of the rim without a seam, hair on the black chest and legs (item 12 of `adult/TODO.md`).
+1. The game version close up: hair inside the black chest and legs and a softer edge between the forelegs, then the inner band of the ear's rim (item 12 of `adult/TODO.md`).
 2. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
 3. Later: other ages. None of these has been started here.
 

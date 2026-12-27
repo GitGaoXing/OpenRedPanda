@@ -243,7 +243,7 @@ class Game:
         x = self.x; s, coat = x.s, x.coat; q = unwrap.coarser(s.q); at = unwrap.coarser(unwrap.places(q)); q = unwrap.coarser(q); out = []; base = 0; layers = cards.LEVELS[level].get('shells', {})
         high = baked.REACH*coat.depth*self.furred*self.free*(1-.7*self.lid); way = unit(s.way)*(self.furred*np.interp(coat.length, (0, .35, 1.6), (0, .55, 1)))[:, None]; head = s.v[q].mean(1)[:, 0] > cards.HEAD
         for part, on in (('head', head), ('body', ~head)):
-            on = on & (self.sole[q].max(1) < .2) & (high[q].max(1) > .04) & (self.furred[q].min(1) > .1)
+            on = on & (self.sole[q].max(1) < .2) & (high[q].max(1) > .04) & (self.furred[q].min(1) > .1) & (coat.ear[q].max(1) < .3)         # the ear has its fringe
             for j, f in enumerate(layers.get(part, ())):
                 points, places = q[on].ravel(), at[on].reshape(-1, 2); i = np.arange(len(points)).reshape(-1, 4); t = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
                 _, first, i = np.unique(np.c_[points, np.round(places*1e5)], axis=0, return_index=True, return_inverse=True); k, uv, t = points[first], places[first], i.ravel()[t]
