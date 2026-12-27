@@ -210,7 +210,7 @@ def claws(skin, around=18):
             long = r*(1.75 if d == 0 else 1.5 if d == 4 else 1.3)*(1.12 if kind == 'fore' else 1.)          # those of the outer toes reach out of the fur as far as the others
             root = root-go*.30
             line = (1-t)**2*root+2*t*(1-t)*(root+go*(.95*long+.12)+up*.22)+t*t*(root+go*(long+.24)-up*(root[2]-.10))
-            deep = .215*r*(1-t[:, 0]**2.0)+.006
+            deep = (.215*r*(1-t[:, 0]**2.0)+.006)*np.sqrt(np.clip(1-(1-t[:, 0]/.2)**2*(t[:, 0] < .2), .01, 1))        # round at the root, should a clenched toe let it show
             along = unit(np.gradient(line, axis=0))
             side = unit(np.cross(up, go))
             a = np.linspace(0, 2*np.pi, around, endpoint=False)

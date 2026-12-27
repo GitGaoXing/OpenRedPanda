@@ -325,11 +325,13 @@ STRIDE, TIME, DUTY, PHASE = .71*(A.NOSE-A.RUMP), 1.1, .665, .211
 LANDS = dict(hindL=0., foreL=PHASE, hindR=.5, foreR=.5+PHASE)
 ease = lambda t: (lambda k: k*k*(3-2*k))(np.clip(t, 0, 1))
 # How the foot turns over a stride: share of the ground time or of the swing, degrees (toes down is negative). Read off the side view frames.
-# The roll of the hind foot starts from the frames of a walking animal and is moved by up to 16 degrees towards that of a walking dog (motion capture of Zhang et al. 2018),
-# which halves the swing of the thigh.
-GROUND = dict(hind=[(0, -7), (.12, -12), (.24, -16), (.36, -21), (.48, -30), (.6, -41), (.72, -53), (.84, -61), (1, -74)], fore=[(0, 0), (.35, 0), (.6, -10), (.82, -30), (1, -70)])
-SWING = dict(hind=[(0, -74), (.16, -81), (.4, -57), (.64, -27), (.88, -8), (1, -7)], fore=[(0, -70), (.25, -90), (.6, -42), (.85, 4), (1, 0)])
+# The hind foot of a red panda is planted flat, unlike that of a dog or a cat: the whole sole bears on the ground for the first half of the ground time, then the heel comes up, and at four fifths some 6 cm of
+# the sole still touch (BV1RkzTB5EQZ, 38.8 to 39.6 s, seen from the side on bare earth; BV1Ki42197qX, 0.1 to 1.0 s, on rock).
+GROUND = dict(hind=[(0, 0), (.45, 0), (.55, -3), (.65, -9), (.75, -19), (.85, -35), (1, -70)], fore=[(0, 0), (.35, 0), (.6, -10), (.82, -30), (1, -70)])
+SWING = dict(hind=[(0, -70), (.16, -79), (.4, -55), (.64, -23), (.86, -1), (1, 0)], fore=[(0, -70), (.25, -90), (.6, -42), (.85, 4), (1, 0)])
 LIFT = dict(hind=4.3, fore=4.4)
+CLAWS = dict(hind=np.array([[11.5, 1.2, .1], [13.7, 2.4, .1], [14.6, 3.6, .1], [14.6, 4.9, .1], [13.5, 6.2, .1]]),       # ends of the claws of the standing left feet
+             fore=np.array([[41.0, .8, .1], [42.9, 2.2, .1], [43.8, 3.5, .1], [43.8, 4.9, .1], [42.4, 6.5, .1]]))
 SHIFT = dict(hind=-3.4, fore=-3.0)           # middle of the ground time against the standing pose; both fit the outlines of Beiguo
 
 
@@ -397,7 +399,9 @@ def walk(t, much=1.):
             make = lambda q: fore(b.chest, k, q, turn(foot), blade=BLADE[1]+(BLADE[0]-BLADE[1])*u, toes=toes, glide=GLIDE[1]+(GLIDE[0]-GLIDE[1])*u, yaw=YAW['fore'])
         g = make(q)
         low = g.solid[1][..., 2].min()
-        if low < 0:                                 # a foot that tips over its toes as it leaves the ground does not dip into it
+        if not b.down[name]:
+            low = min(low, g.toes(CLAWS[name[:4]]*[1, k, 1])[:, 2].min())
+        if low < 0:                                 # a foot that tips over its toes as it leaves the ground does not dip into it, nor do its claws
             g = make(q-[0, 0, low])
         b.legs[name] = g
     return b

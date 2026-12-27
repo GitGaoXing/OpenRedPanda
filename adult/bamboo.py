@@ -6,16 +6,21 @@ of the mouth, goes in bit by bit, one closing of the jaws every 0.35 s.
 """
 import numpy as np
 from functools import lru_cache
+from scipy.spatial.transform import Rotation
 import shape                                           # noqa: F401  (finds the drawings)
 import poses as P
 from sitting import CHEW, TEETH, basis, seated, slerp, soft, unit
 
+LOW = .22                                               # middle of a stem that lies on the ground, cm
 SIDES, ROWS = 8, 18                                     # points round the stem and along it
 COLUMNS = -1, -.13, 0, .13, 1                           # places of the points across a leaf: the rib is narrow
 ALONG, ACROSS = 16, len(COLUMNS)                                   # points of a leaf along and across
-HOLD = np.array([40.3, 5.0, -.75])                      # where the stem crosses the palm, in the places of the standing left forefoot
+# The grip, as in those frames: the stem lies in the hollow of the closed hand, against the balls of the four fingers and in front of the furry heel of the hand; the claws hang down before it, and the first
+# digit lies behind it. Place and slant were searched for in sections through the closed skin: nowhere does the stem enter it, and to the claws it keeps .4 cm.
+HOLD = np.array([37.56, 4.3, .10])                      # where the stem crosses the palm, in the places of the standing left forefoot
 BUTT, TOP, THICK = -4.2, 15.6, .17                      # the stem runs from behind the hand past the mouth: ends, counted from the hand, and radius
-WAY = unit([.10, -1., 0])                               # towards the thumb
+WAY = unit([-.06, -1., -.24])                           # towards the thumb
+FINGERS = np.array([[30., 0], [35., 0], [35., 0], [35., 0], [5., 0], [0, 0]])       # what each digit bends beyond the front of the hand, digits.py
 # Leaves: place on the stem, length, width, the side they start to, how far they droop.
 LEAVES = ((6.6, 8.2, .95, 1, .72), (8.8, 11.8, 1.25, -1, .86), (11.0, 10.4, 1.35, 1, .66), (13.4, 12.2, 1.15, -1, .80), (15.2, 9.0, 1.05, 1, .42))
 RISE = .05, .45, -.25, .40, .10                         # how steeply each leaf starts upwards
@@ -25,9 +30,11 @@ GREEN, RIB, STEM = (.062, .135, .022), (.17, .25, .065), (.20, .23, .060)      #
 TWIGS = 4                                               # one in the hand and three on the ground, where it puts the empty one down between the full ones
 
 # The hand, for the left one: place of the point that holds the twig, turn, how far closed, pole of the elbow.
-REST = (29.6, 11.2, 21.2), basis((.16, -.10, 1.), (-1., -.10, .12)), 125., (-.2, .55, -1.)
-BITE = basis((.10, -.16, 1.), (-1., -.06, .10))
+ACROSS_HAND = Rotation.align_vectors([[.10, -1., 0]], [WAY])[0].as_matrix()        # the hand is turned so that the stem leaves it at right angles to the fingers, whichever way it lies in the palm
+REST = (29.6, 11.2, 21.2), basis((.16, -.10, 1.), (-1., -.10, .12))@ACROSS_HAND, 145., (-.2, .55, -1.)
+BITE = basis((.10, -.16, 1.), (-1., -.06, .10))@ACROSS_HAND
 GRAB = (19.4, 10.2, 3.6), P.turn(38, 'z'), 10., (-1., .4, -.1)
+CURL = 2.2                                              # the hand on the ground rises by so much while it closes, because claws and fingers turn under it
 LONG = 16.
 BITES = (1.35, (1,)), (5.05, (2,)), (8.75, (3, 4))        # when the teeth meet, and the leaves they take
 ACROSS_MOUTH = .12, 1., .10                             # the way of the stem behind the teeth, seen from the head
@@ -76,6 +83,9 @@ def twig(to, pull=None, taken=(), mouth=None, down=(0, 0, -1.), flat=None, bend=
         if bend is not None:
             x = np.maximum(s-bend[0], 0)
             p = p+np.asarray(bend[1])*(x*x/(x+.8))[:, None]
+        if flat is None:                                # it bends where it comes to lie on the ground
+            soft_ = .02+.5*np.clip((s-3)/3, 0, 1)
+            p = np.c_[p[:, :2], LOW+soft_*np.logaddexp(0, (p[:, 2]-LOW)/soft_)]
         return p
     mid = stem(s)
     d = np.gradient(mid, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]
@@ -149,7 +159,7 @@ def ground():
     out = []
     # The first is a finished one and lies where the hand lets go of the twig; the others are full.
     for n, (x, y, a, high, taken) in enumerate(((22.0, -12.4, 130, .22, {j: (1., 0.) for _, n in BITES for j in n}), (25.2, -14.2, 108, .30, {}), (21.2, -8.6, 158, .45, {}))):
-        R = P.turn(a, 'z')
+        R = P.turn(a, 'z')@ACROSS_HAND                      # level
         out.append(twig(lambda p: (np.atleast_2d(p)-HOLD)@R.T+[x, y, high], flat=n+3, taken=taken, mouth=(np.zeros(3), np.array([1., 0, 0]), np.array([0, 0, 1.]))))
     return out
 
@@ -200,10 +210,15 @@ def browsing(t):
     chew = max(float(soft((t-a)/.25)*soft((b-t)/.35)) for a, b in CHEWS)
     grind = .5-.5*np.cos(2*np.pi*t/CHEW)                # 0 closed, 1 open
 
+    closed = lambda t: float(np.clip((at['fist'](t)-GRAB[2])/(REST[2]-GRAB[2]), 0, 1))
+
     def body(t, hold=None, down=0.):
         s = .4*wave(t, LONG/5)
-        return seated(head=at['head'](t)+chew*.9*(grind-.5)+s, look=at['look'](t), tilt=at['tilt'](t)+chew*1.*np.sin(np.pi*t/CHEW), lean=at['lean'](t),
-                      chest=at['chest'](t)+.35*wave(t, LONG/5, .4), sway=5*wave(t, LONG/2), hold=hold, down=down)
+        b = seated(head=at['head'](t)+chew*.9*(grind-.5)+s, look=at['look'](t), tilt=at['tilt'](t)+chew*1.*np.sin(np.pi*t/CHEW), lean=at['lean'](t),
+                   chest=at['chest'](t)+.35*wave(t, LONG/5, .4), sway=5*wave(t, LONG/2), hold=hold, down=down)
+        if hold is not None:
+            b.holds.digits = FINGERS*closed(t)
+        return b
 
     def hand(t, b):
         """Place of the wrist and turn of the hand: it lets the twig cross the mouth when the head comes."""
@@ -215,7 +230,7 @@ def browsing(t):
         there = m+[0, 0, .0055*s**2]-R@(s*WAY)
         p = held_*(1-near)+there*near
         wrist = p-R@(HOLD-P.FORE[3])
-        return wrist*(1-down)+np.asarray(GRAB[0])*down+np.array([2.5, 1.5, 0])*np.sin(np.pi*down), R, near, down
+        return wrist*(1-down)+(np.asarray(GRAB[0])+[0, 0, CURL*closed(t)**.6])*down+np.array([2.5, 1.5, 0])*np.sin(np.pi*down), R, near, down
 
     b0 = body(t)
     now, last = None, None

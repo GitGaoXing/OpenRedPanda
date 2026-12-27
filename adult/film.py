@@ -53,7 +53,7 @@ class Actor:
             self.hairs[name] = (*h[:3], i, w.astype('f'))
         self.claws = animal.claws(self.skin)
         tree = cKDTree(s.v)                             # a claw goes with the skin around its root
-        self.beds = {k: tree.query(v[len(v)//4:len(v)//2].mean(0), k=16)[1] for k, (v, *_) in self.claws.items()}
+        self.beds = {k: tree.query(v[:len(v)//5].mean(0), k=16)[1] for k, (v, *_) in self.claws.items()}
         self.lips = self.rig.lips
         # How much of its length the hair at each point keeps with the mouth open: the lips are bare up to their edge, and the fur on the taut lower lip lies close, so
         # that less of it is seen. Here it does not lie down but grows shorter, for the live model knows only the length.
