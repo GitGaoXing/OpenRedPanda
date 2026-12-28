@@ -1,9 +1,24 @@
 # OpenRedPanda
 
-A furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built entirely from code.
-One size table defines the animal; the drawings, the body, the coat, the rig and its motions are all computed from it.
+**How far is AI from making a film as good as Avatar or Zootopia? This project finds out in public, starting with one animal.**
 
-![Five views of the adult red panda](docs/turnaround/1-body.png)
+<img src="docs/red-panda.png" width="560" alt="A furred red panda holding a yellow battery. A window in the battery shows the same red panda holding a smaller battery, and so on.">
+
+*Rendered in Blender from this model, without an image generator. The battery scene itself is not in this repository yet.*
+
+OpenRedPanda is a furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built from code.
+One size table defines the animal; the drawings, the body, the coat and the rig are computed from it.
+A person sets the direction and judges the result, and AI writes the code.
+
+## Where it stands
+
+- **Done:** body, fur, rig, ten motions, a live web page, Blender and glTF exports, and a game version with four levels of detail.
+- **Not good enough yet:** as the sleeping animal sits up, its right knee sinks up to 3.4 cm into its belly. The fur hides it; the bare skin does not.
+- **Not tried yet:** a game engine, a phone, or any computer other than an Apple silicon Mac.
+
+Progress is posted on X: [@RedPandaXing](https://x.com/RedPandaXing). The full list of known faults is in [adult/README.md](adult/README.md) (Chinese).
+
+![Five views of the adult red panda, with its measurements in centimetres](docs/turnaround/1-body.png)
 
 ## Layout
 
