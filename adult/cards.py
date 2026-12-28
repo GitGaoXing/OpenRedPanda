@@ -339,13 +339,14 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 # above it, not from the roots of the hair. `sheets`: the lock below the ear as its hairs in two pictures on bent sheets.
 RIM = (-125, -90, -58, -28, 0, 28, 58, 90, 125)         # degrees round the rim of the ear at which the ribbons of its fuzz stand
 LEVELS = [
-    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], fringe=RIM, lift=.30, few=.20, strands=dict(guard=(112000, 3), middle=(9000, 3), tufts=(14088, 4), fans=(144, 5))),
+    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], fringe=RIM, lift=.30, few=.20, strands=dict(guard=(224000, 3), middle=(18000, 3), tufts=(14088, 4), fans=(144, 5))),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
     dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.50, few=.6, strands=dict(tufts=(2400, 2))),
     dict(layers=[], lift=.80, few=9, strands={})]
 
 
+RED = (1., .88, .62), (.68, .65, .49)      # single hairs among red fur on the head and on the body, against the colours of animal.py
 THICK = 4.         # hairs of the lock below the ear for each one of animal.py
 
 
@@ -486,7 +487,7 @@ class Cards:
         if own:                                         # white hairs in the open: light passes through them from hair to hair
             if name == 'tufts':
                 y = self.under(line, tint@[.21, .72, .07])
-                tint = (1. if self.level else .88)*white_lock(y)*np.interp(np.linspace(0, 1, points), (0, .35, 1), (.66, .90, 1.06))[None, :, None]*np.exp(.13*r.normal(size=(n, 1, 1)))
+                tint = (1. if self.level else .74)*white_lock(y)*np.interp(np.linspace(0, 1, points), (0, .35, 1), (.66, .90, 1.06))[None, :, None]*np.exp(.13*r.normal(size=(n, 1, 1)))
             else:
                 tint = .5*tint
         else:
@@ -495,11 +496,11 @@ class Cards:
             white = np.clip((tint@[.21, .72, .07]-.25)/.2, 0, 1).mean(1)[:, None, None]; tint = tint*(1-.12*white*(1-tail[:, None, None]))
             y = np.clip((tint@[.21, .72, .07])[..., None], .004, 1); among = np.clip(self.red[beside[i]].mean(1)*2-.6, 0, 1)[:, None, None]*(1-tail[:, None, None])
             tint = tint*(1+among*(np.clip((.10/y)**.55, 1, 3)-1))           # light shines through the dark hairs of red fur; here they would be black strokes
-            tint = tint*(1+red*(np.array([.88, .84, .66])-1))
+            tint = tint*(1+red*(np.array(RED[1])+(np.array(RED[0])-RED[1])*headed(root.p[:, 0])[:, None, None]-1))*(1+.5*np.clip(1.5-y/.03, 0, 1)*(1-among))      # and black fur is charcoal, not a hole
             calm = np.maximum(white, .75*tail[:, None, None]); tint = tint*(calm+(1-calm)*np.linspace(.86, 1.12, points)[:, None])       # white fur and the rings show few single hairs
             tint = tint*np.exp((.14-.06*white-.10*tail[:, None, None]+.04*red*face[:, None, None])*r.normal(size=(n, 1, 1)))
             tint = shaded(tint, root.at(coat.length), headed(root.p[:, 0])*(root.at(coat.ear) < .02), root.n[:, 2])
-            lit = red*np.where(face, 1.1*(r.random(n) < .6), 1.2*r.random(n)**.7)[:, None, None]*np.linspace(0, 1, points)[None, :, None]**1.5
+            lit = red*np.where(face, 1.1*(r.random(n) < .6), 1.2*r.random(n)**.7)[:, None, None]*np.linspace(0, 1, points)[None, :, None]**1.5*.35
             tint = tint*(1+lit*np.where(face[:, None, None], [.70, 1.05, 1.25], [.60, 1.10, 1.45]))         # pale tips: straw on the head, peach on the back
         face = unit(np.c_[np.full(n, .85), .40*np.sign(line[:, 0, 1]), np.full(n, .38)]) if name == 'tufts' else root.n          # the lock hangs free of the skin it grows on
         normal = unit(.8*face[:, None]+(.10 if name == 'tufts' else .35)*np.cross(along, side)*np.sign((np.cross(along, side)*face[:, None]).sum(-1, keepdims=True))+(.04 if name == 'tufts' else .12)*r.normal(size=(n, 1, 3)))

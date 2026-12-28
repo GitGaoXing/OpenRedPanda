@@ -17,7 +17,7 @@ export const soft = Fn(({depthTexture, shadowCoord, shadow}) => {
 });
 const THICK = .5, PI1 = 1/Math.PI;
 const lobe = (x, at, wide) => { const q = float(x).sub(at).div(wide); return exp(q.mul(q).mul(-.5)).div(float(wide).mul(2.5066)); };
-const FUZZ = 1.2;      // light through the tips of the hairs at the outline
+const FUZZ = .72;      // light through the tips of the hairs at the outline
 const grey = c => dot(c, vec3(.21, .72, .07)), bright = c => dot(c, vec3(.3, .6, .1));
 const takes = c => { const y = clamp(bright(c), 0, 1), k = float(.84).add(smoothstep(.2, .5, y).mul(.10)); return mix(vec3(float(1).sub(k.mul(sqrt(y)))), vec3(1).sub(sqrt(clamp(c, 0, 1)).mul(k)), .45); };
 
@@ -57,7 +57,7 @@ class Light extends PhysicalLightingModel {
     const tl = dot(way, l).toVar(), tv = dot(way, v).toVar(), sl = sqrt(max(0, float(1).sub(tl.mul(tl)))).toVar(), sv = sqrt(max(.0025, float(1).sub(tv.mul(tv)))), deep = max(0, around.x.add(dot(around.yzw, l))).mul(THICK).toVar();
     const left = exp(much.mul(deep).mul(-1.5)).toVar(), a = asin(clamp(tl, -1, 1)).add(asin(clamp(tv, -1, 1))).toVar(), past = max(0, dot(l, v).sub(tl.mul(tv)).negate().div(max(sl.mul(sv), .05))).toVar(), nl = dot(n, l).toVar();
     o.directDiffuse.addAssign(day.mul(c).mul(left).mul(mix(sl.mul(.9), max(0, nl.add(.35).div(1.35)), .6)));
-    o.directSpecular.addAssign(day.mul(sl).mul(vec3(mix(.038, .075, brown).mul(lobe(a, .10, mix(.34, .18, brown))).mul(left.g).mul(smoothstep(-.35, .3, nl))).add(inner.mul(lobe(a, -.16, .30)).mul(left).mul(.16))));
+    o.directSpecular.addAssign(day.mul(sl).mul(vec3(mix(.057, .1125, brown).mul(lobe(a, .10, mix(.34, .18, brown))).mul(left.g).mul(smoothstep(-.35, .3, nl))).add(inner.mul(lobe(a, -.16, .30)).mul(left).mul(.16))));
     o.directSpecular.addAssign(day.mul(sl).mul(inner).mul(past.mul(past)).mul(2.2).mul(exp(much.mul(deep).mul(-1.1))).mul(lobe(a, 0, .5)));
   }
   indirect(b) {
@@ -69,8 +69,8 @@ class Light extends PhysicalLightingModel {
     for (let i = 0; i < 4; i++) { const q = 1-.5*i, w = 1+.6*q; open = open.add(exp(much.mul(max(0, around.x.sub(side.mul(Math.min(.85, Math.max(-.75, q))))).mul(-THICK))).mul(w)); all += w; }
     open = open.div(all).toVar(); const rim = pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 3);
     const fuzz = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 1.6), pale = smoothstep(.12, .35, min(c.r, min(c.g, c.b)));      // seen along the skin the tips of the hairs stand against the light: it comes through them
-    o.indirectDiffuse.addAssign(c.mul(2).mul(irradiance).mul(PI1).mul(shade).mul(open).mul(float(1).add(fuzz.mul(float(1).sub(pale)).mul(FUZZ))).add(pow(max(c, 1e-4), vec3(.75)).mul(irradiance).mul(PI1).mul(fuzz).mul(float(1).sub(pale)).mul(FUZZ*.12)));
-    o.indirectSpecular.addAssign(radiance.mul(open).mul(rim.mul(pow(max(c, 1e-4), vec3(.6))).mul(.05).add(.018)).mul(shade).add(radiance.mul(.0105).mul(open.mul(.45).add(.55)).mul(clamp(dot(c, vec3(.33)).div(.009), .35, 1.6))));
+    o.indirectDiffuse.addAssign(c.mul(2).mul(irradiance).mul(PI1).mul(shade).mul(open).mul(float(1).add(fuzz.mul(float(1).sub(pale)).mul(FUZZ))).add(pow(max(c, 1e-4), vec3(.75)).mul(irradiance).mul(PI1).mul(fuzz).mul(float(1).sub(pale)).mul(.144)));
+    o.indirectSpecular.addAssign(radiance.mul(open).mul(rim.mul(pow(max(c, 1e-4), vec3(.6))).mul(.05).add(.0081)).mul(shade).add(radiance.mul(.0047).mul(open.mul(.45).add(.55)).mul(clamp(dot(c, vec3(.33)).div(.009), .35, 1.6))));
   }
 }
 
@@ -112,7 +112,7 @@ export function pelt(old, kind, coat, mesh) {
     const own = card ? texture(coat, varying(attribute('_coat', 'vec2'))).bias(2).rgb : first.mul(painted), base = first.mul(vec3(old.color.r, old.color.g, old.color.b));
     const c = select(hair.w.greaterThan(.01), base.mul(painted).div(max(hair.w, .01).mul(2.6)), own).toVar(), y = grey(c).toVar(); tone = mix(pow(tone, 2.2), tone, smoothstep(.012, .04, y)).toVar();      // in black fur only the brightness tells one hair from the next
     c.assign(pow(max(c, 1e-5), vec3(float(1).sub(clamp(tone.sub(1), -1, 1).mul(1.6*.16))))); c.assign(min(c.mul(y).mul(tone).div(max(grey(c), 1e-5)), vec3(.92)));
-    if (kind !== 'hair') c.mulAssign(float(1).sub(smoothstep(.25, .6, c.b).mul(.27)));
+    c.mulAssign(float(1).sub(smoothstep(.25, .6, c.b).mul(kind === 'hair' ? .24 : .27)));
     return vec4(max(mix(vec3(grey(c)), c, .97), 0), 1);
   })();
   if (kind !== 'skin') m.normalNode = normalViewGeometry;       // both sides are lit like the skin below
