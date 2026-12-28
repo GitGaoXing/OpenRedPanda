@@ -125,6 +125,11 @@ def headed(x):
     return np.clip((x-HEAD+4)/8, 0, 1)
 
 
+def parted(s, coat, white):
+    """Where the fur parts on the white of the ear and its hairs stand upright, 0 to 1."""
+    return ((coat.ear > .3) & (s.v[:, 0] > HEAD))*np.clip((white-.55)/.4, 0, 1)*np.clip((.60-np.linalg.norm(s.way, axis=1))/.15, 0, 1)
+
+
 def ringed(s, coat):
     """Share of the ringed tail at every point of the net. It rises over the first six centimetres of the tail: there the red of the rump still lies over the rings."""
     on = coat.rings > .5; into = cKDTree(s.v[~on]).query(s.v)[0]; x = np.clip((into-.5)/6, 0, 1)
@@ -343,12 +348,12 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 # `white`: the rim of the ear, the cheeks and the lock. `rim`, `cheek`: more single hairs on the rim and where the white of the cheek frays, `thin`: their width; `calm`: how far they lie side by side; `fray`: how much
 # longer they grow over the brown, `melt`: how much of each other's colour hairs take on there; `glow`: rim, single hairs of the cheek and its skin (Game.bright) against their colours; `lock`: its brightness;
 # `out`, `stand`: how far, in centimetres, the long hairs of the rim and its down stand off beyond the way they lie; `even`: how much their light differs from hair to hair; `down`: how much of their hue the short ones
-# keep, how alike neighbours are, how much darker the roots.
+# keep, how alike neighbours are, how much darker the roots; `parted`: how many times more hairs where the fur of the rim parts (Cards.combed).
 RIM = (-125, -90, -58, -28, 0, 28, 58, 90, 125)         # degrees round the rim of the ear at which the ribbons of its fuzz stand
 LEVELS = [
     dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], lift=.30, few=.20, strands=dict(guard=(192000, 3), middle=(18000, 3), under=(32000, 3), tufts=(14088, 4), fans=(144, 5)),
          gather=dict(of=16, calm=.8, each=16, pull=(.2, .55), stray=.13, head=.7, black=.5, white=.8, blend=.4, tone=.05, dark=.05, coal=.85, deep=.12, lit=.8, rings=(.80, .77, .69)),
-         white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, out=.28, stand=.34, even=.4, down=(.55, .5, .12))),
+         white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, out=.28, stand=.34, even=.4, down=(.55, .5, .12), parted=9.)),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
     dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.50, few=.6, strands=dict(tufts=(2400, 2))),
@@ -380,6 +385,8 @@ class Cards:
         on = self.kind & (coat.ear[corner[:, 0]] > .3); self.rim = cKDTree(p[on][:, 3:].reshape(-1, 3))
         on = np.where(self.tail[corner[:, 0]] > .5)[0]; k = np.arange(1, p.shape[1]); self.ring = cKDTree(p[on][:, k].reshape(-1, 3)), self.tint[on][:, k].reshape(-1, 3)
         self.paths = fur.Paths(s, 5, 4.6, np.random.default_rng(1), None)
+        # On the white of the ear the hairs of the outer edge lie outwards and those next to the hollow lean in. Where they part they stand upright, and from the front one looks between them at the skin.
+        self.parted = parted(s, coat, white); firm = np.linalg.norm(s.way, axis=1); on = (white > .5) & (coat.ear > .3) & (s.v[:, 0] > HEAD) & (firm > .5); self.lay = cKDTree(s.v[on]), s.way[on]*firm[on, None]**2
         self.L = L = LEVELS[level]; self.pictures = [None]*4
         dark = np.median((self.tint.reshape(len(self.tint), -1, 3).mean(1)@[.21, .72, .07])[self.tree.query(np.c_[s.v, .8*s.n], k=16, workers=6)[1]], 1)
         self.black = np.clip((.045-dark)/.02, 0, 1)*(coat.ear < .02)*(s.v[:, 0] < 48)*(self.tail < .3)
@@ -462,6 +469,15 @@ class Cards:
         normal = unit(.75*root.n[:, None]+.5*up)        # of the skin, not of the card: so the light runs softly over the body
         self.strips[name] = Strips(np.stack([line-half, line+half], 2), normal, np.stack([np.repeat(u[:, None], points, 1), np.repeat(v[..., None], 2, 2)], 3), None, root.c, root.w, TONE[row])
 
+    def combed(self, line, root):
+        """Hairs of the white of the ear that stand where its fur parts, laid down the way of the firm ones around."""
+        much = root.at(self.parted); on = np.flatnonzero(much > .02)
+        if len(on):
+            d, i = self.lay[0].query(root.p[on], k=60, workers=6); way = (self.lay[1][i]*np.exp(-(d/.35)**2)[..., None]).sum(1); way = unit(way-(way*root.n[on]).sum(1)[:, None]*root.n[on]); way = unit(way+.25*np.random.default_rng(3).normal(size=way.shape))
+            t = np.linspace(0, 1, line.shape[1])[None, :, None]; long = np.linalg.norm(np.diff(line[on], axis=1), axis=2).sum(1)[:, None, None]
+            line[on] += much[on, None, None]*(line[on, :1]+long*(.94*t*way[:, None]+.34*t**.7*root.n[on][:, None])-line[on])
+        return line
+
     def under(self, p, y):
         """How bright the hairs of the lock are. Below the hollow, on the side of the brown fur, it is dark: the few white ones there would shine out of the grey. On the outer side the lock goes on from the rim without a break."""
         m = y.mean(1); near = cKDTree(p[:, 0]).query(p[:, 0], k=int(34*THICK))[1]
@@ -496,6 +512,7 @@ class Cards:
             like = like*head*(coat.ear[corner[:, 0]] > .05)*(light > .12)
         if W and name == 'tufts':                       # nor blunt white ones: the few that begin apart from the others
             d = cKDTree(p[:, 1]).query(p[:, 1], k=30, workers=6)[0][:, -1]; like = np.where(d > np.quantile(d, .97), 0, like)
+        more = 1+W['parted']*fur.Roots(corner, share, s).at(self.parted) if W and not name in ('tufts', 'fans') else np.ones(len(p)); like = like*more      # more hairs where the fur parts, and none of them thinner for it
         like /= like.mean()                       # more and finer ones on the head, and where white and red fur meet
         i = np.sort(r.choice(len(p), n, False, like/len(p)))
         at = np.linspace(0 if name in ('tufts', 'fans') else .15, 1, points)*k; j = np.minimum(at.astype(int), k-1); f = at-j
@@ -504,14 +521,14 @@ class Cards:
         if g:
             line, lead, soft, lock = self.gathered(line, root, mix(c)[:, points//2]*self.thinned, g, r)
         if w_:
-            on_rim, on_cheek = rim[i], (pale_ & ~rim & long_)[i]; both = on_rim | on_cheek; line[both] = plush(line[both], on_rim[both], np.clip(4*edge[i]*(1-edge[i]), 0, 1)[both], w_, r)
+            on_rim, on_cheek = rim[i], (pale_ & ~rim & long_)[i]; both = on_rim | on_cheek; line[both] = plush(line[both], on_rim[both], np.clip(4*edge[i]*(1-edge[i]), 0, 1)[both], w_, r); line = self.combed(line, root)
         along = unit(np.gradient(line, axis=1))
         side = unit(np.cross(root.n[:, None], along)); a = r.normal(0, .5, n)[:, None, None]; side = side*np.cos(a)+np.cross(along, side)*np.sin(a)
         low = np.interp(line[:, 0, 2], (22.2, 24.2), (1. if W else .62, 1.5))              # the lock gets thinner downwards and runs out in a point
         if name == 'tufts':                             # hairs of one length would end in a straight line: the lower, the more they differ
             short, far = (np.interp(line[:, 0, 2], (22.2, 24.6), x) for x in (((.7, .88), (1.25, 1.05)) if W else ((.45, .85), (1.75, 1.05)))); ends = short+(far-short)*r.random(n)**1.6; q = np.linspace(0, 1, points)[None]*ends[:, None]*(points-1)
             low_ = np.minimum(q.astype(int), points-2); up = (q-low_)[..., None]; m = np.arange(n)[:, None]; line = line[m, low_]*(1-up)+line[m, low_+1]*up
-        wide = 2*mix(w)*((.55 if self.L.get('sheets') else 1.)*low[:, None]*(len(p)/n)**.5 if name == 'tufts' else 1. if own else ((len(p)/n/like[i])**STOUT*(1+.1*over[i])*np.where(s.v[corner[i, 0], 0] > HEAD, 1, 1.15))[:, None]); wide = np.maximum(wide, .55*wide.max(1, keepdims=True))*np.r_[.7 if W and name == 'tufts' else 1, np.ones(points-2), 0]
+        wide = 2*mix(w)*((.55 if self.L.get('sheets') else 1.)*low[:, None]*(len(p)/n)**.5 if name == 'tufts' else 1. if own else ((len(p)/n/like[i]*more[i])**STOUT*(1+.1*over[i])*np.where(s.v[corner[i, 0], 0] > HEAD, 1, 1.15))[:, None]); wide = np.maximum(wide, .55*wide.max(1, keepdims=True))*np.r_[.7 if W and name == 'tufts' else 1, np.ones(points-2), 0]
         if w_:
             wide = wide*np.where(on_rim, w_['thin'][0], np.where(on_cheek, w_['thin'][1], 1))[:, None]
         tail = np.clip(root.at(self.tail), 0, 1)

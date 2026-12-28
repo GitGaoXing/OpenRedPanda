@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, maximum_filter
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 import animal
@@ -186,6 +186,8 @@ class Game:
         """So far the skin is lifted into the fur, in centimetres. At level 0 it lies higher under the rings: seen from behind, hairs would otherwise stand over the skin of the next ring and break the rings up."""
         s, coat, L = self.x.s, self.x.coat, cards.LEVELS[level]
         deep = L['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1-[-.75, 0, .3, 0][level]*coat.rings)*self.free*(1-.85*self.sole)
+        if L.get('white'):                              # on the white of the ear, where its fur parts, there are few hairs to stand over it
+            deep = deep*(1-cards.parted(s, coat, self.white))
         if 'rise' in L:                                 # not where the lock comes out below the ear, and less at the end of the tail, where the coarse net would be a flat face
             deep = deep*(1-(coat.ear > .02)*np.clip((25.2-s.v[:, 2])/.8, 0, 1))*(1-.75*np.clip((s.v[:, 0].min()+4.5-s.v[:, 0])/4.5, 0, 1)**1.5)
         return deep
@@ -389,12 +391,23 @@ class Game:
         return float(-np.median(d[..., 0][still])*c.rate*CM)
 
     # ------------------------------------------------------------ the file
+    def combed(self):
+        """The same without the whorl in the white of the ear where its fur parts: there the colours around run into each other."""
+        pelt, coat = self.plain; s, c = self.x.s, self.x.coat; n = len(coat); much = cards.parted(s, c, self.white); at = self.place(s.v)[0]; here = np.flatnonzero(much > 0)
+        x, y = (np.clip((a*n).astype(int), 0, n-1) for a in (at[:, 0], 1-at[:, 1])); d, i = cKDTree(s.v).query(s.v[here], k=60); w = np.exp(-(d/.15)**2)[..., None]
+        calm = (coat[y, x][i]*w).sum(1)/w.sum(1); coat = coat.copy(); pelt = pelt.copy(); mask, fill = np.zeros((n, n), 'f'), np.zeros((n, n, 3), 'f'); r = 3*n//400
+        near = np.zeros((n, n), bool); near[y[here], x[here]] = True; Y, X = np.nonzero(maximum_filter(near, 2*r+1)); d, i = cKDTree(at).query(np.c_[(X+.5)/n, 1-(Y+.5)/n], workers=6); full = np.zeros((len(s.v), 3), 'f'); full[here] = calm
+        ok = d < .01; mask[Y, X] = much[i]*ok; fill[Y, X] = full[i]*mask[Y, X, None]; k = n/1400; mask = gaussian_filter(mask, k); fill = np.dstack([gaussian_filter(fill[..., j], k) for j in range(3)])
+        y, x = np.nonzero(mask > .004); m = mask[y, x, None]; coat[y, x] = coat[y, x]*(1-m)+fill[y, x]; pelt[y, x, :3] = np.round(paint.srgb(coat[y, x])).astype(pelt.dtype)
+        return pelt, coat
+
     def bright(self, level):
         """The picture of the coat for this level, as bytes and as light. The white cheeks lie in the shade of the head, and the stills show them brighter than the page would."""
         white = cards.LEVELS[level].get('white')
+        pelt, coat = self.combed()
         if not white:
-            return self.plain
-        pelt, coat = self.plain; s, c = self.x.s, self.x.coat; n = len(coat); pale = np.clip((coat.min(-1)-.2)/.2, 0, 1); y, x = np.nonzero(pale > 0)
+            return pelt, coat
+        s, c = self.x.s, self.x.coat; n = len(coat); pale = np.clip((coat.min(-1)-.2)/.2, 0, 1); y, x = np.nonzero(pale > 0)
         on = (s.v[:, 0] > cards.HEAD)*(c.ear < .02)*np.clip((c.length-.7)/.3, 0, 1); d, i = cKDTree(self.place(s.v)[0]).query(np.c_[(x+.5)/n, 1-(y+.5)/n], workers=6)
         much = np.zeros((n, n), 'f'); much[y, x] = on[i]*(d < .01); much = gaussian_filter(much, n/1000)*pale
         coat = np.minimum(coat*(1+(white['glow'][2]*np.array([1.01, .985, .965], 'f')-1)*much[..., None]), np.maximum(coat, .86))
