@@ -337,17 +337,32 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 # Levels of detail: the layers of each, how much cards of the ear lie over each other, how far the skin is lifted into the fur, the shortest fur with cards, and single hairs: how many, and points along each.
 # `shells`: thin layers above the skin, cut out by the height of the hair (Game.shells), at these shares of baked.REACH. `rise`: cards grow out of the lifted skin and up to this share of the depth of the coat
 # above it, not from the roots of the hair. `sheets`: the lock below the ear as its hairs in two pictures on bent sheets.
+# `gather`: single hairs lie the way of their neighbours and lean together (Cards.gathered). In the stills neighbours run side by side and share their colour; few and wide ones that cross look like wire. `of`: how
+# many neighbours set the way, `calm`: how far it is taken over, `each`: how many hairs share an end, `pull`: how far they lean to it, `stray`: share that keeps its own way; `head`, `black`, `white`: so much less
+# there. `blend`: how much of their colour they share, `tone`, `dark`: how much one lock differs from the next, in black fur besides, `coal`: grey in black fur, `deep`: darker roots, `lit`: pale tips of red hairs.
+# `white`: the rim of the ear, the cheeks and the lock. `rim`, `cheek`: more single hairs on the rim and where the white of the cheek frays, `thin`: their width; `calm`: how far they lie side by side; `fray`: how much
+# longer they grow over the brown, `melt`: how much of each other's colour hairs take on there; `glow`: rim, single hairs of the cheek and its skin (Game.bright) against their colours; `lock`: its brightness;
+# `fuzz`: of the fringe, how far round the rim its hairs are gathered from, and their width.
 RIM = (-125, -90, -58, -28, 0, 28, 58, 90, 125)         # degrees round the rim of the ear at which the ribbons of its fuzz stand
 LEVELS = [
-    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], fringe=RIM, lift=.30, few=.20, strands=dict(guard=(224000, 3), middle=(18000, 3), tufts=(14088, 4), fans=(144, 5))),
+    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], fringe=RIM, lift=.30, few=.20, strands=dict(guard=(224000, 3), middle=(18000, 3), tufts=(14088, 4), fans=(144, 5)),
+         gather=dict(of=16, calm=.8, each=16, pull=(.2, .55), stray=.13, head=.7, black=.5, white=.8, blend=.4, tone=.05, dark=.05, coal=.45, deep=.12, lit=.8),
+         white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, fuzz=(.45, 1.))),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
     dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.50, few=.6, strands=dict(tufts=(2400, 2))),
     dict(layers=[], lift=.80, few=9, strands={})]
 
 
-RED = (1., .88, .62), (.68, .65, .49)      # single hairs among red fur on the head and on the body, against the colours of animal.py
+RED = (1., .88, .62), (.68, .65, .49), (.64, .585, .44)      # single hairs among red fur on the head, on the body, and there with the paler tips of gathered ones, against the colours of animal.py
 THICK = 4.         # hairs of the lock below the ear for each one of animal.py
+
+
+def plush(line, rim, edge, white, r):
+    """White hairs side by side: those of the rim of the ear all about as high as their neighbours, those of the cheek longer where they run out over the brown (`edge`)."""
+    go = line-line[:, :1]; long = np.linalg.norm(go[:, -1], axis=1); near = cKDTree(line[:, 0]).query(line[:, 0], k=30, workers=6)[1]; go = go/np.maximum(long, 1e-3)[:, None, None]
+    mean = go[near].mean(1); mean = mean/np.maximum(np.linalg.norm(mean[:, -1], axis=1), .3)[:, None, None]; go = go+np.where(rim, *white['calm'])[:, None, None]*(mean-go)
+    return line[:, :1]+go*np.where(rim, np.minimum(long, np.median(long[near], 1)*r.uniform(.8, 1.12, len(line))), long*(1+white['fray']*edge))[:, None, None]
 
 
 class Cards:
@@ -458,6 +473,8 @@ class Cards:
         at = np.linspace(0, p.shape[1]-1, points).round().astype(int)
         line = p[on][:, at]; along = unit(np.gradient(line, axis=1)); half = unit(np.cross(along, [.8, 0, .6]))*np.maximum(5*w[on][:, at], .022)[..., None]/2
         normal = np.repeat(unit(line[:, -1]-line[:, 0]+[1, 0, 1])[:, None], points, 1)
+        if self.L.get('white'):
+            normal = np.broadcast_to(unit(np.array([.55, 0, .83])), normal.shape).copy()        # lit from above like the muzzle: by their own way those that hang would be dark strokes on it
         self.strips['whiskers'] = Strips(np.stack([line-half, line+half], 2), normal, np.broadcast_to(self.spot, (n, points, 2, 2)), np.full((n, points, 3), .85), corner[on], share[on], np.full(n, TONE[SOFT]), True)
 
     def single(self, name, many, points):
@@ -468,17 +485,31 @@ class Cards:
         beside = self.tree.query(np.c_[p[:, 0], .8*s.n[corner[:, 0]]], k=24, workers=6)[1]; edge = self.kind[beside].mean(1)*(name not in ('tufts', 'fans'))
         like *= 1+2.5*np.clip(4*edge*(1-edge), 0, 1)+1.5*edge*(like > 1)
         over = (c[:, k//2]@[.21, .72, .07] > .22)*np.clip(4*edge*(1-edge), 0, 1); like *= (1+7*over)*(1+.5*self.tail[corner[:, 0]])          # and most of all the white ones that run out over the red
+        g = self.L.get('gather') if name not in ('tufts', 'fans') else None; W = self.L.get('white'); w_ = W if g else None
+        if w_:
+            light = c[:, k//2]@[.21, .72, .07]; pale_, ear, head = light > .22, coat.ear[corner[:, 0]] > .3, s.v[corner[:, 0], 0] > HEAD; rim, long_ = pale_ & ear, head & (coat.length[corner[:, 0]] > .7)
+            like = like*np.where(rim, w_['rim'], 1)*(1+w_['cheek']*over*(~rim)); among = pale_[cKDTree(p[:, 0]).query(p[:, 0], k=12, workers=6)[1]].mean(1)
+            like = np.where(ear & ~pale_ & (among > .5) | (light < .06) & (~ear & long_ & (among > .15) | (among > .9)), 0, like)          # no dark strokes among white hairs. None at all: a rare one would be made as wide as it is rare
+        if W and name == 'tufts':                       # nor blunt white ones: the few that begin apart from the others
+            d = cKDTree(p[:, 1]).query(p[:, 1], k=30, workers=6)[0][:, -1]; like = np.where(d > np.quantile(d, .97), 0, like)
         like /= like.mean()                       # more and finer ones on the head, and where white and red fur meet
         i = np.sort(r.choice(len(p), n, False, like/len(p)))
         at = np.linspace(0 if name in ('tufts', 'fans') else .15, 1, points)*k; j = np.minimum(at.astype(int), k-1); f = at-j
         mix = lambda a: a[i][:, j]*(1-f).reshape(1, -1, *[1]*(a.ndim-2))+a[i][:, j+1]*f.reshape(1, -1, *[1]*(a.ndim-2))
-        own = name in ('tufts', 'fans'); root = fur.Roots(corner[i], share[i], s); line = mix(p); along = unit(np.gradient(line, axis=1))
+        own = name in ('tufts', 'fans'); root = fur.Roots(corner[i], share[i], s); line = mix(p)
+        if g:
+            line, lead, soft, lock = self.gathered(line, root, mix(c)[:, points//2]*self.thinned, g, r)
+        if w_:
+            on_rim, on_cheek = rim[i], (pale_ & ~rim & long_)[i]; both = on_rim | on_cheek; line[both] = plush(line[both], on_rim[both], np.clip(4*edge[i]*(1-edge[i]), 0, 1)[both], w_, r)
+        along = unit(np.gradient(line, axis=1))
         side = unit(np.cross(root.n[:, None], along)); a = r.normal(0, .5, n)[:, None, None]; side = side*np.cos(a)+np.cross(along, side)*np.sin(a)
-        low = np.interp(line[:, 0, 2], (22.2, 24.2), (.62, 1.5))              # the lock gets thinner downwards and runs out in a point
+        low = np.interp(line[:, 0, 2], (22.2, 24.2), (1. if W else .62, 1.5))              # the lock gets thinner downwards and runs out in a point
         if name == 'tufts':                             # hairs of one length would end in a straight line: the lower, the more they differ
-            short, far = (np.interp(line[:, 0, 2], (22.2, 24.6), x) for x in ((.45, .85), (1.75, 1.05))); ends = short+(far-short)*r.random(n)**1.6; q = np.linspace(0, 1, points)[None]*ends[:, None]*(points-1)
+            short, far = (np.interp(line[:, 0, 2], (22.2, 24.6), x) for x in (((.7, .88), (1.25, 1.05)) if W else ((.45, .85), (1.75, 1.05)))); ends = short+(far-short)*r.random(n)**1.6; q = np.linspace(0, 1, points)[None]*ends[:, None]*(points-1)
             low_ = np.minimum(q.astype(int), points-2); up = (q-low_)[..., None]; m = np.arange(n)[:, None]; line = line[m, low_]*(1-up)+line[m, low_+1]*up
-        wide = 2*mix(w)*((.55 if self.L.get('sheets') else 1.)*low[:, None]*(len(p)/n)**.5 if name == 'tufts' else 1. if own else ((len(p)/n/like[i])**STOUT*(1+.1*over[i])*np.where(s.v[corner[i, 0], 0] > HEAD, 1, 1.15))[:, None]); wide = np.maximum(wide, .55*wide.max(1, keepdims=True))*np.r_[np.ones(points-1), 0]
+        wide = 2*mix(w)*((.55 if self.L.get('sheets') else 1.)*low[:, None]*(len(p)/n)**.5 if name == 'tufts' else 1. if own else ((len(p)/n/like[i])**STOUT*(1+.1*over[i])*np.where(s.v[corner[i, 0], 0] > HEAD, 1, 1.15))[:, None]); wide = np.maximum(wide, .55*wide.max(1, keepdims=True))*np.r_[.7 if W and name == 'tufts' else 1, np.ones(points-2), 0]
+        if w_:
+            wide = wide*np.where(on_rim, w_['thin'][0], np.where(on_cheek, w_['thin'][1], 1))[:, None]
         tail = np.clip(root.at(self.tail), 0, 1)
         tint = mix(c)*(1 if own else self.thinned); tint = pale(tint if own else warm(tint, tail))
         on = np.flatnonzero(tail > .5) if not own else []
@@ -487,7 +518,7 @@ class Cards:
         if own:                                         # white hairs in the open: light passes through them from hair to hair
             if name == 'tufts':
                 y = self.under(line, tint@[.21, .72, .07])
-                tint = (1. if self.level else .74)*white_lock(y)*np.interp(np.linspace(0, 1, points), (0, .35, 1), (.66, .90, 1.06))[None, :, None]*np.exp(.13*r.normal(size=(n, 1, 1)))
+                tint = (W['lock']*np.array([1., 1.015, 1.045]) if W else 1. if self.level else .74)*white_lock(y)*np.interp(np.linspace(0, 1, points), (0, .35, 1), (.66, .90, 1.06))[None, :, None]*np.exp(.13*r.normal(size=(n, 1, 1)))
             else:
                 tint = .5*tint
         else:
@@ -496,18 +527,42 @@ class Cards:
             white = np.clip((tint@[.21, .72, .07]-.25)/.2, 0, 1).mean(1)[:, None, None]; tint = tint*(1-.12*white*(1-tail[:, None, None]))
             y = np.clip((tint@[.21, .72, .07])[..., None], .004, 1); among = np.clip(self.red[beside[i]].mean(1)*2-.6, 0, 1)[:, None, None]*(1-tail[:, None, None])
             tint = tint*(1+among*(np.clip((.10/y)**.55, 1, 3)-1))           # light shines through the dark hairs of red fur; here they would be black strokes
-            tint = tint*(1+red*(np.array(RED[1])+(np.array(RED[0])-RED[1])*headed(root.p[:, 0])[:, None, None]-1))*(1+.5*np.clip(1.5-y/.03, 0, 1)*(1-among))      # and black fur is charcoal, not a hole
+            tint = tint*(1+red*(np.array(RED[2 if g else 1])+(np.array(RED[0])-RED[2 if g else 1])*headed(root.p[:, 0])[:, None, None]-1))*(1+.5*np.clip(1.5-y/.03, 0, 1)*(1-among))      # and black fur is charcoal, not a hole
             calm = np.maximum(white, .75*tail[:, None, None]); tint = tint*(calm+(1-calm)*np.linspace(.86, 1.12, points)[:, None])       # white fur and the rings show few single hairs
             tint = tint*np.exp((.14-.06*white-.10*tail[:, None, None]+.04*red*face[:, None, None])*r.normal(size=(n, 1, 1)))
+            if g:                                       # those of a lock share their colour; black fur is grey where light falls on it
+                dark = np.clip(1.5-y/.03, 0, 1)*(1-among); one = np.unique(lead, return_inverse=True)[1]; x = np.log(np.maximum(tint, 1e-4)); up = np.linspace(0, 1, points)[None, :, None]
+                mean = np.stack([np.bincount(one, x[:, j, k])/np.bincount(one) for j in range(points) for k in range(3)], 1).reshape(-1, points, 3); tint = np.exp(x+(g['blend']*soft)[:, None, None]*(mean[one]-x))
+                tint = tint*np.exp(lock[:, None, None]*(g['tone']+g['dark']*dark)*(.35+.65*up)*(1-.6*white))*(1+g['coal']*dark*np.array([.85, .95, 1.25]))*(1-g['deep']*(1-up)*(1-.5*white))
+            if w_:                                      # the cheeks lie in the shade of the head, and the stills show them brighter
+                much = white*(face & ~on_rim)[:, None, None]*np.clip((root.at(coat.length)-.7)/.3, 0, 1)[:, None, None]; tint = tint*(1+(w_['glow'][1]-1)*much)*np.where(on_rim, w_['glow'][0], 1)[:, None, None]
+                e = edge[i]; on = np.flatnonzero(face & ~on_rim & (coat.length[corner[i, 0]] > .7) & (coat.ear[corner[i, 0]] < .02) & (e > .02) & (e < .98)); x = np.log(np.maximum(tint[on], .004))          # where white frays into brown, or a hard line would stand there
+                tint[on] = np.exp(x+w_['melt']*np.clip(4*e[on]*(1-e[on]), 0, 1)[:, None, None]**.5*(x[cKDTree(root.p[on]).query(root.p[on], k=14, workers=6)[1]].mean(1)-x))
             tint = shaded(tint, root.at(coat.length), headed(root.p[:, 0])*(root.at(coat.ear) < .02), root.n[:, 2])
-            lit = red*np.where(face, 1.1*(r.random(n) < .6), 1.2*r.random(n)**.7)[:, None, None]*np.linspace(0, 1, points)[None, :, None]**1.5*.35
+            lit = red*np.where(face, 1.1*(r.random(n) < .6), 1.2*r.random(n)**.7)[:, None, None]*np.linspace(0, 1, points)[None, :, None]**1.5*(g['lit'] if g else .35)
             tint = tint*(1+lit*np.where(face[:, None, None], [.70, 1.05, 1.25], [.60, 1.10, 1.45]))         # pale tips: straw on the head, peach on the back
         face = unit(np.c_[np.full(n, .85), .40*np.sign(line[:, 0, 1]), np.full(n, .38)]) if name == 'tufts' else root.n          # the lock hangs free of the skin it grows on
         normal = unit(.8*face[:, None]+(.10 if name == 'tufts' else .35)*np.cross(along, side)*np.sign((np.cross(along, side)*face[:, None]).sum(-1, keepdims=True))+(.04 if name == 'tufts' else .12)*r.normal(size=(n, 1, 3)))
         if not own:
             line = self.above(line, root)
+        most = wide.max(1); assert most.max() < 15*np.median(most), f'{name}: a hair {10*most.max():.1f} mm wide among hairs of {10*np.median(most):.1f}'
         half = side*wide[..., None]/2
         self.strands[name] = Strips(np.stack([line-half, line+half], 2), normal, None, expose(tint), corner[i], share[i], np.ones(n))
+
+    def gathered(self, line, root, tint, g, r):
+        """The hairs `line` brought to the way of their neighbours, then together to the way of one of them. Also that one for each hair, how much this counts for it, and a number that its lock has in common."""
+        n, points = line.shape[:2]; y = np.maximum(tint@[.21, .72, .07], .002); size = np.clip(root.at(self.coat.length)/1.6, .35, 1.2); long = lambda a: np.linalg.norm(np.diff(a, axis=1), axis=2).sum(1)
+        key = np.c_[root.p, .8*root.n, .10*np.clip(np.log(y), -5, 0), .10*np.log(np.maximum(tint[:, 0], .002)/np.maximum(tint[:, 2], .002))]          # hairs of one colour go together: borders stay where they are
+        soft = (1-g['head']*headed(root.p[:, 0])-g['black']*np.clip((.035-y)/.02, 0, 1))*(1-g['white']*np.clip((y-.2)/.15, 0, 1))
+        # Side by side first: to draw hairs that cross to one end only makes more of them cross.
+        near = cKDTree(key).query(key, k=g['of'], workers=6)[1]; go = line-line[:, :1]; size_ = long(line); mean = np.zeros_like(go)
+        for a in range(0, n, 20000):
+            mean[a:a+20000] = (go[near[a:a+20000]]/np.maximum(size_[near[a:a+20000]], 1e-3)[..., None, None]).mean(1)
+        mean = mean/np.maximum(long(mean), .3)[:, None, None]*size_[:, None, None]; line = line[:, :1]+go+(g['calm']*soft*(r.random(n) > g['stray']))[:, None, None]*(mean-go)
+        lead = np.sort(r.choice(n, max(n//g['each'], 1), False, size**-1/(size**-1).sum())); i = lead[cKDTree(key[lead]).query(key, workers=6)[1]]; size_ = long(line)
+        t = np.clip(size_/np.maximum(size_[i], 1e-3), 0, 1.15)[:, None]*np.linspace(0, 1, points)*(points-1); j = np.clip(t.astype(int), 0, points-2); f = (t-j)[..., None]; m = np.arange(n)[:, None]; way = line[i]; way = way[m, j]*(1-f)+way[m, j+1]*f
+        much = r.uniform(*g['pull'], n)*(r.random(n) > g['stray'])*(np.linalg.norm(line[:, 0]-line[i, 0], axis=1) < .45*np.maximum(size_, .3))
+        return line+(much[:, None]*np.linspace(0, 1, points)[None]**1.3)[..., None]*(way-line), i, soft, r.normal(size=n)[i]
 
     def fringe(self, angles):
         """The fuzz along the rim of the ear: ribbons that follow the rim, at these angles round it (0 outwards, 90 the way the ear opens), each as high as the hairs there stand over the lifted skin. Their picture is
@@ -558,18 +613,19 @@ class Cards:
 
     def fuzz(self, bands, sta, a, b, q, w, lum, root, off, r):
         """The picture of the fringe: pieces of 2.4 cm of the rim, laid out straight, with the hairs that stand there."""
+        W = self.L.get('white'); reach, thin = W['fuzz'] if W else (.20, 2.6); swings, heights, rows = (.12, (.62, .98), 1.4) if W else (.30, (.55, 1.12), 1.8)
         finer_ = 6; tall = HIGH//BANDS; out = np.zeros((HIGH, WIDE, 4), 'f'); out[..., 1] = 1; out[..., 2] = .5; long = 2.4
         for piece in range(BANDS):
             phi, points, ways, high = bands[piece % len(bands)]; among = a[np.abs(off(b, phi)) < .30]; many = np.array([np.histogram(among, 8, (x, x+long))[0].min() for x in sta[:-5]]); x0 = sta[r.choice(np.flatnonzero(many > .8*many.max()))]; cover = Image.new('F', (WIDE*finer_, tall*finer_), 0.); others = [Image.new('F', cover.size, 0.) for _ in range(3)]; pens = [ImageDraw.Draw(i) for i in (cover, *others)]
             at = np.stack([np.interp(a, sta, ways[:, k]) for k in range(3)], 1); h = np.maximum(np.interp(a, sta, high), .05); along = np.stack([np.interp(a, sta, np.gradient(points[:, k], sta)) for k in range(3)], 1)
-            swing = r.normal(0, .30, 97); some = np.flatnonzero((np.abs(off(b, phi)) < .20) & (a > x0-.4) & (a < x0+long+.4)); r.shuffle(some)
+            swing = r.normal(0, swings, 97); some = np.flatnonzero((np.abs(off(b, phi)) < reach) & (a > x0-.4) & (a < x0+long+.4)); r.shuffle(some)
             for z, i in enumerate(some):
-                g = q[i]-root[i]; y = g@at[i]/h[i]*r.uniform(.55, 1.12)*ROOM; x = (a[i]-x0+(g-np.outer(g@at[i], at[i]))@along[i])/long+(r.normal(0, .07)+swing[int(a[i]/.09) % 97]+r.normal(0, .05)*y)*y*h[i]/long; X, Y = x*WIDE*finer_, (1-(y*.92+.04))*tall*finer_; slant = np.sin(np.arctan2(np.gradient(x)*long, np.gradient(y)*h[i])+0.); tone = np.exp(.10*r.normal())
+                g = q[i]-root[i]; y = g@at[i]/h[i]*r.uniform(*heights)*ROOM; x = (a[i]-x0+(g-np.outer(g@at[i], at[i]))@along[i])/long+(r.normal(0, .07)+swing[int(a[i]/.09) % 97]+r.normal(0, .05)*y)*y*h[i]/long; X, Y = x*WIDE*finer_, (1-(y*.92+.04))*tall*finer_; slant = np.sin(np.arctan2(np.gradient(x)*long, np.gradient(y)*h[i])+0.); tone = np.exp(.10*r.normal())
                 for k in range(len(X)-1):
-                    thick = max(1, int(round(2.6*w[i]*WIDE*finer_/long*(1-.6*(k/5)**2))))
+                    thick = max(1, int(round(thin*w[i]*WIDE*finer_/long*(1-.6*(k/5)**2))))
                     for pen, v in zip(pens, (1., tone, slant[k], (y[k]+y[k+1])/2)):
                         pen.line([(X[k], Y[k]), (X[k+1], Y[k+1])], fill=float(v), width=thick)
-            cover, *rest = (np.asarray(i, 'f') for i in (cover, *others)); small = lambda i: i.reshape(tall, finer_, WIDE, finer_).mean((1, 3)); c = small(cover); tone, slant, up = (small(v*cover)/np.maximum(c, 1e-3) for v in rest); c = 1-(1-c)**1.8             # two rows of hairs, one behind the other: from behind the rim is no veil
+            cover, *rest = (np.asarray(i, 'f') for i in (cover, *others)); small = lambda i: i.reshape(tall, finer_, WIDE, finer_).mean((1, 3)); c = small(cover); tone, slant, up = (small(v*cover)/np.maximum(c, 1e-3) for v in rest); c = 1-(1-c)**rows             # two rows of hairs, one behind the other: from behind the rim is no veil
             near = tuple(distance_transform_edt(c < .03, return_distances=False, return_indices=True)); out[piece*tall:(piece+1)*tall] = np.dstack([tone[near], np.interp(up[near], (0, .5*ROOM, ROOM), (.80, .95, 1)), .5+.5*slant[near], c])
         return out
 
@@ -624,7 +680,7 @@ class Cards:
         thick = np.clip((gaussian_filter(a, 11.)-.22)/.55, 0, 1); dim = np.exp(-.26*np.clip(over-.12, 0, .9))*(.72+.28*thick)
         rows, cols = ((np.arange(m)*finer_-edge)/(m*finer_-2*edge)*size[k]+low[k] for m, k in ((HIGH, int(turn)), (WIDE, int(not turn)))); rows, cols = rows[:, None], cols[None]
         z = (cols*down[2]+rows*across[2] if turn else rows*down[2]+cols*across[2])+np.median(D)*face[2]
-        a = a*np.maximum(.35+.65*thick**1.2, .85*np.clip((22.2-z)/1.5, 0, 1))
+        a = a*np.maximum(.35+.65*thick**1.2, .85*np.clip((22.2-z)/1.5, 0, 1)*(.2 if self.L.get('white') else 1))
         a = a*np.clip(1.15*gaussian_filter(begin, 1.), 0, 1)
         if side:                                        # seen from the front this one is a narrow strip: its ends would stand out as teeth, the single hairs make the point instead
             lo, up, hi = np.quantile(Z, (.02, .22, .97)); a = a*np.clip((z-lo)/(up-lo), 0, 1)*np.clip((hi-z)/.8, 0, 1)

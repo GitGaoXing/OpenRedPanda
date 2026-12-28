@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 import animal
@@ -178,7 +179,7 @@ class Game:
         self.lid = np.clip(np.linalg.norm(x.rig.place(self.stand, Face(ears=rig.UP, shut=(1, 1)))[0]-s.v, axis=1)/.3, 0, 1)*(s.v[:, 0] > 47)        # a shut lid is stretched skin: dark, or the few places it is painted from show as streaks
         self.lip = (np.linalg.norm(x.rig.place(self.stand, Face(ears=rig.UP, mouth=max(blend.MOUTH)))[0]-s.v, axis=1) > .5) & (self.white > .15) & (x.coat.length < .8)       # the white of the lower lip: when the mouth opens cards would sink into it
         self.place, self.depth, self.pelt, self.lit, self.eye = paint.Place(s.v, s.q), cards.Depth(s, x.hairs), *baked.pictures(), eye_pictures()
-        self.coat = fur.linear(self.pelt[..., :3]).astype('f')
+        self.coat = fur.linear(self.pelt[..., :3]).astype('f'); self.plain = self.pelt, self.coat
 
     # ------------------------------------------------------------ parts: points, normals, triangles, joints, colour or place on the picture, shapes
     def deep(self, level):
@@ -388,7 +389,20 @@ class Game:
         return float(-np.median(d[..., 0][still])*c.rate*CM)
 
     # ------------------------------------------------------------ the file
+    def bright(self, level):
+        """The picture of the coat for this level, as bytes and as light. The white cheeks lie in the shade of the head, and the stills show them brighter than the page would."""
+        white = cards.LEVELS[level].get('white')
+        if not white:
+            return self.plain
+        pelt, coat = self.plain; s, c = self.x.s, self.x.coat; n = len(coat); pale = np.clip((coat.min(-1)-.2)/.2, 0, 1); y, x = np.nonzero(pale > 0)
+        on = (s.v[:, 0] > cards.HEAD)*(c.ear < .02)*np.clip((c.length-.7)/.3, 0, 1); d, i = cKDTree(self.place(s.v)[0]).query(np.c_[(x+.5)/n, 1-(y+.5)/n], workers=6)
+        much = np.zeros((n, n), 'f'); much[y, x] = on[i]*(d < .01); much = gaussian_filter(much, n/1000)*pale
+        coat = np.minimum(coat*(1+(white['glow'][2]*np.array([1.01, .985, .965], 'f')-1)*much[..., None]), np.maximum(coat, .86))
+        pelt = pelt.copy(); y, x = np.nonzero(much > .002); pelt[y, x, :3] = np.round(paint.srgb(coat[y, x])).astype(pelt.dtype)
+        return pelt, coat.astype('f')
+
     def write(self, level, extras):
+        self.pelt, self.coat = self.bright(level)
         g = Glb('red panda, game.py')
         parts = dict(skin=self.skin(level)); fur, count = self.fur(level); parts.update(fur); parts.update(self.shells(level)); parts.update(hard=self.hard(level), eyes=self.balls(level))
         dull = lambda f: dict(KHR_materials_specular=dict(specularFactor=f)); g.j['extensionsUsed'] = ['KHR_materials_specular', 'KHR_materials_sheen']
