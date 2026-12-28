@@ -8,7 +8,7 @@
 
 OpenRedPanda is a furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built from code.
 One size table defines the animal; the drawings, the body, the coat and the rig are computed from it.
-A person sets the direction and judges the result, and AI writes the code.
+RedPanda sets the direction and judges the result, a designer friend reviews the look, and AI writes the code.
 
 ## Where it stands
 
