@@ -18,6 +18,7 @@ export const soft = Fn(({depthTexture, shadowCoord, shadow}) => {
 const THICK = .5, PI1 = 1/Math.PI;
 const lobe = (x, at, wide) => { const q = float(x).sub(at).div(wide); return exp(q.mul(q).mul(-.5)).div(float(wide).mul(2.5066)); };
 const FUZZ = .72;      // light through the tips of the hairs at the outline
+const SHEEN = .075;                                         // of the light of the sky, where black fur is seen along the skin
 const grey = c => dot(c, vec3(.21, .72, .07)), bright = c => dot(c, vec3(.3, .6, .1));
 const takes = c => { const y = clamp(bright(c), 0, 1), k = float(.84).add(smoothstep(.2, .5, y).mul(.10)); return mix(vec3(float(1).sub(k.mul(sqrt(y)))), vec3(1).sub(sqrt(clamp(c, 0, 1)).mul(k)), .45); };
 
@@ -74,6 +75,9 @@ class Light extends PhysicalLightingModel {
     open = open.div(all).toVar(); const rim = pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 3);
     const fuzz = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 1.6), pale = smoothstep(.12, .35, min(c.r, min(c.g, c.b)));      // seen along the skin the tips of the hairs stand against the light: it comes through them
     o.indirectDiffuse.addAssign(c.mul(2).mul(irradiance).mul(PI1).mul(shade).mul(open).mul(float(1).add(fuzz.mul(float(1).sub(pale)).mul(FUZZ))).add(pow(max(c, 1e-4), vec3(.75)).mul(irradiance).mul(PI1).mul(fuzz).mul(float(1).sub(pale)).mul(.144)));
+    // The tips of black hairs shine grey there, or its outline is cut out of the picture. Not where the body stands before the sky: the fur between belly and thigh is black.
+    const most = max(c.r, max(c.g, c.b)), aslant = float(1).sub(abs(dot(normalView, positionViewDirection)));
+    o.indirectSpecular.addAssign(irradiance.mul(PI1).mul(pow(aslant, 4)).mul(open).mul(open).mul(SHEEN).mul(smoothstep(.05, .015, most)).mul(this.fur).mul(vec3(1, .93, .98)));
     o.indirectSpecular.addAssign(radiance.mul(open).mul(rim.mul(pow(max(c, 1e-4), vec3(.6))).mul(.05).add(.0081)).mul(shade).add(radiance.mul(.0047).mul(open.mul(.45).add(.55)).mul(clamp(dot(c, vec3(.33)).div(.009), .35, 1.6))));
   }
 }
