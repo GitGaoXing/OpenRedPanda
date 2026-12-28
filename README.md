@@ -59,7 +59,7 @@ The fur is baked from the hairs of the high-quality coat into pictures and shown
 
 | File | For | Triangles |
 |---|---|---|
-| `red-panda-lod0.glb` | filling the screen (175 MB) | 918,000 |
+| `red-panda-lod0.glb` | filling the screen (173 MB) | 917,000 |
 | `red-panda-lod1.glb` | the usual distance | 50,000 |
 | `red-panda-lod2.glb` | far away | 19,000 |
 | `red-panda-lod3.glb` | very far, or many at once | 6,400 |

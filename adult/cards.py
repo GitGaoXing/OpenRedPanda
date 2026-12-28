@@ -342,12 +342,13 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 # there. `blend`: how much of their colour they share, `tone`, `dark`: how much one lock differs from the next, in black fur besides, `coal`: grey in black fur, `deep`: darker roots, `lit`: pale tips of red hairs.
 # `white`: the rim of the ear, the cheeks and the lock. `rim`, `cheek`: more single hairs on the rim and where the white of the cheek frays, `thin`: their width; `calm`: how far they lie side by side; `fray`: how much
 # longer they grow over the brown, `melt`: how much of each other's colour hairs take on there; `glow`: rim, single hairs of the cheek and its skin (Game.bright) against their colours; `lock`: its brightness;
-# `fuzz`: of the fringe, how far round the rim its hairs are gathered from, and their width.
+# `out`, `stand`: how far, in centimetres, the long hairs of the rim and its down stand off beyond the way they lie; `even`: how much their light differs from hair to hair; `down`: how much of their hue the short ones
+# keep, how alike neighbours are, how much darker the roots.
 RIM = (-125, -90, -58, -28, 0, 28, 58, 90, 125)         # degrees round the rim of the ear at which the ribbons of its fuzz stand
 LEVELS = [
-    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], fringe=RIM, lift=.30, few=.20, strands=dict(guard=(224000, 3), middle=(18000, 3), tufts=(14088, 4), fans=(144, 5)),
+    dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], lift=.30, few=.20, strands=dict(guard=(192000, 3), middle=(18000, 3), under=(32000, 3), tufts=(14088, 4), fans=(144, 5)),
          gather=dict(of=16, calm=.8, each=16, pull=(.2, .55), stray=.13, head=.7, black=.5, white=.8, blend=.4, tone=.05, dark=.05, coal=.45, deep=.12, lit=.8),
-         white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, fuzz=(.45, 1.))),
+         white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, out=.28, stand=.34, even=.4, down=(.55, .5, .12))),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
     dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.50, few=.6, strands=dict(tufts=(2400, 2))),
@@ -490,6 +491,8 @@ class Cards:
             light = c[:, k//2]@[.21, .72, .07]; pale_, ear, head = light > .22, coat.ear[corner[:, 0]] > .3, s.v[corner[:, 0], 0] > HEAD; rim, long_ = pale_ & ear, head & (coat.length[corner[:, 0]] > .7)
             like = like*np.where(rim, w_['rim'], 1)*(1+w_['cheek']*over*(~rim)); among = pale_[cKDTree(p[:, 0]).query(p[:, 0], k=12, workers=6)[1]].mean(1)
             like = np.where(ear & ~pale_ & (among > .5) | (light < .06) & (~ear & long_ & (among > .15) | (among > .9)), 0, like)          # no dark strokes among white hairs. None at all: a rare one would be made as wide as it is rare
+        if name == 'under':                             # only the down of the ear's white: there the long hairs lie so flat that between them bare skin would show, as a smooth band round the hollow
+            like = like*head*(coat.ear[corner[:, 0]] > .05)*(light > .12)
         if W and name == 'tufts':                       # nor blunt white ones: the few that begin apart from the others
             d = cKDTree(p[:, 1]).query(p[:, 1], k=30, workers=6)[0][:, -1]; like = np.where(d > np.quantile(d, .97), 0, like)
         like /= like.mean()                       # more and finer ones on the head, and where white and red fur meet
@@ -538,13 +541,19 @@ class Cards:
                 much = white*(face & ~on_rim)[:, None, None]*np.clip((root.at(coat.length)-.7)/.3, 0, 1)[:, None, None]; tint = tint*(1+(w_['glow'][1]-1)*much)*np.where(on_rim, w_['glow'][0], 1)[:, None, None]
                 e = edge[i]; on = np.flatnonzero(face & ~on_rim & (coat.length[corner[i, 0]] > .7) & (coat.ear[corner[i, 0]] < .02) & (e > .02) & (e < .98)); x = np.log(np.maximum(tint[on], .004))          # where white frays into brown, or a hard line would stand there
                 tint[on] = np.exp(x+w_['melt']*np.clip(4*e[on]*(1-e[on]), 0, 1)[:, None, None]**.5*(x[cKDTree(root.p[on]).query(root.p[on], k=14, workers=6)[1]].mean(1)-x))
+            if name == 'under':
+                hue, alike, deep = w_['down']; y = (tint@[.21, .72, .07])[..., None]; tint = y+hue*(tint-y); y = np.log(tint.mean((1, 2))); tint = tint*np.exp(alike*(y[cKDTree(root.p).query(root.p, k=20, workers=6)[1]].mean(1)-y))[:, None, None]*(1-deep*(1-np.linspace(0, 1, points)[None, :, None]))
             tint = shaded(tint, root.at(coat.length), headed(root.p[:, 0])*(root.at(coat.ear) < .02), root.n[:, 2])
             lit = red*np.where(face, 1.1*(r.random(n) < .6), 1.2*r.random(n)**.7)[:, None, None]*np.linspace(0, 1, points)[None, :, None]**1.5*(g['lit'] if g else .35)
             tint = tint*(1+lit*np.where(face[:, None, None], [.70, 1.05, 1.25], [.60, 1.10, 1.45]))         # pale tips: straw on the head, peach on the back
         face = unit(np.c_[np.full(n, .85), .40*np.sign(line[:, 0, 1]), np.full(n, .38)]) if name == 'tufts' else root.n          # the lock hangs free of the skin it grows on
-        normal = unit(.8*face[:, None]+(.10 if name == 'tufts' else .35)*np.cross(along, side)*np.sign((np.cross(along, side)*face[:, None]).sum(-1, keepdims=True))+(.04 if name == 'tufts' else .12)*r.normal(size=(n, 1, 3)))
+        even = np.where(on_rim, w_['even'], 1)[:, None, None] if w_ else 1
+        normal = unit(.8*face[:, None]+even*(.10 if name == 'tufts' else .35)*np.cross(along, side)*np.sign((np.cross(along, side)*face[:, None]).sum(-1, keepdims=True))+even*(.04 if name == 'tufts' else .12)*r.normal(size=(n, 1, 3)))
         if not own:
             line = self.above(line, root)
+        if w_:                                          # the rim is as thick as its fur stands high; its long hairs make the outline and keep off the hollow
+            e = coat.skin.ear; front = unit(back(e.c+e.front)-back(e.c)); off = np.clip(1-(root.n*np.where(root.p[:, 1:2] > 0, [[1, 1, 1]], [[1, -1, 1]]))@front, 0, 1)
+            off = w_['stand']*r.uniform(.2, 1, n) if name == 'under' else on_rim*off*w_['out']*r.uniform(.3, 1, n); line = line+root.n[:, None]*(off[:, None]*np.linspace(0, 1, points)**1.3)[..., None]
         most = wide.max(1); assert most.max() < 15*np.median(most), f'{name}: a hair {10*most.max():.1f} mm wide among hairs of {10*np.median(most):.1f}'
         half = side*wide[..., None]/2
         self.strands[name] = Strips(np.stack([line-half, line+half], 2), normal, None, expose(tint), corner[i], share[i], np.ones(n))
@@ -613,19 +622,18 @@ class Cards:
 
     def fuzz(self, bands, sta, a, b, q, w, lum, root, off, r):
         """The picture of the fringe: pieces of 2.4 cm of the rim, laid out straight, with the hairs that stand there."""
-        W = self.L.get('white'); reach, thin = W['fuzz'] if W else (.20, 2.6); swings, heights, rows = (.12, (.62, .98), 1.4) if W else (.30, (.55, 1.12), 1.8)
         finer_ = 6; tall = HIGH//BANDS; out = np.zeros((HIGH, WIDE, 4), 'f'); out[..., 1] = 1; out[..., 2] = .5; long = 2.4
         for piece in range(BANDS):
             phi, points, ways, high = bands[piece % len(bands)]; among = a[np.abs(off(b, phi)) < .30]; many = np.array([np.histogram(among, 8, (x, x+long))[0].min() for x in sta[:-5]]); x0 = sta[r.choice(np.flatnonzero(many > .8*many.max()))]; cover = Image.new('F', (WIDE*finer_, tall*finer_), 0.); others = [Image.new('F', cover.size, 0.) for _ in range(3)]; pens = [ImageDraw.Draw(i) for i in (cover, *others)]
             at = np.stack([np.interp(a, sta, ways[:, k]) for k in range(3)], 1); h = np.maximum(np.interp(a, sta, high), .05); along = np.stack([np.interp(a, sta, np.gradient(points[:, k], sta)) for k in range(3)], 1)
-            swing = r.normal(0, swings, 97); some = np.flatnonzero((np.abs(off(b, phi)) < reach) & (a > x0-.4) & (a < x0+long+.4)); r.shuffle(some)
+            swing = r.normal(0, .30, 97); some = np.flatnonzero((np.abs(off(b, phi)) < .20) & (a > x0-.4) & (a < x0+long+.4)); r.shuffle(some)
             for z, i in enumerate(some):
-                g = q[i]-root[i]; y = g@at[i]/h[i]*r.uniform(*heights)*ROOM; x = (a[i]-x0+(g-np.outer(g@at[i], at[i]))@along[i])/long+(r.normal(0, .07)+swing[int(a[i]/.09) % 97]+r.normal(0, .05)*y)*y*h[i]/long; X, Y = x*WIDE*finer_, (1-(y*.92+.04))*tall*finer_; slant = np.sin(np.arctan2(np.gradient(x)*long, np.gradient(y)*h[i])+0.); tone = np.exp(.10*r.normal())
+                g = q[i]-root[i]; y = g@at[i]/h[i]*r.uniform(.55, 1.12)*ROOM; x = (a[i]-x0+(g-np.outer(g@at[i], at[i]))@along[i])/long+(r.normal(0, .07)+swing[int(a[i]/.09) % 97]+r.normal(0, .05)*y)*y*h[i]/long; X, Y = x*WIDE*finer_, (1-(y*.92+.04))*tall*finer_; slant = np.sin(np.arctan2(np.gradient(x)*long, np.gradient(y)*h[i])+0.); tone = np.exp(.10*r.normal())
                 for k in range(len(X)-1):
-                    thick = max(1, int(round(thin*w[i]*WIDE*finer_/long*(1-.6*(k/5)**2))))
+                    thick = max(1, int(round(2.6*w[i]*WIDE*finer_/long*(1-.6*(k/5)**2))))
                     for pen, v in zip(pens, (1., tone, slant[k], (y[k]+y[k+1])/2)):
                         pen.line([(X[k], Y[k]), (X[k+1], Y[k+1])], fill=float(v), width=thick)
-            cover, *rest = (np.asarray(i, 'f') for i in (cover, *others)); small = lambda i: i.reshape(tall, finer_, WIDE, finer_).mean((1, 3)); c = small(cover); tone, slant, up = (small(v*cover)/np.maximum(c, 1e-3) for v in rest); c = 1-(1-c)**rows             # two rows of hairs, one behind the other: from behind the rim is no veil
+            cover, *rest = (np.asarray(i, 'f') for i in (cover, *others)); small = lambda i: i.reshape(tall, finer_, WIDE, finer_).mean((1, 3)); c = small(cover); tone, slant, up = (small(v*cover)/np.maximum(c, 1e-3) for v in rest); c = 1-(1-c)**1.8             # two rows of hairs, one behind the other: from behind the rim is no veil
             near = tuple(distance_transform_edt(c < .03, return_distances=False, return_indices=True)); out[piece*tall:(piece+1)*tall] = np.dstack([tone[near], np.interp(up[near], (0, .5*ROOM, ROOM), (.80, .95, 1)), .5+.5*slant[near], c])
         return out
 
