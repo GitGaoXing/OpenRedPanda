@@ -40,9 +40,13 @@ class Light extends PhysicalLightingModel {
     this.fur = min(1, w.div(.55)).toVar(); const way = select(w.greaterThan(1e-3), hair.xyz.div(max(w, 1e-3)), vec3(0, 1, 0)).toVar();
     const within = kind === 'skin' ? mix(1, pow(inside.mul(1.22), mix(3.2, 1.2, smoothstep(.016, .05, c.r))).mul(mix(.62, 1, smoothstep(.016, .05, c.r))), smoothstep(.2, .8, w)) : mix(pow(inside, 2).mul(.67).add(.18), inside, smoothstep(.016, .05, c.r));
     // In black fur the roots are dark and the gloss is faint, but not more than this, or single hairs that lie higher shine alone as grey flecks.
-    this.shade = mix(1, within, float(1).sub(smoothstep(.2, .5, c.g).mul(.7))).toVar();
+    this.shade = vec3(mix(1, within, float(1).sub(smoothstep(.2, .5, c.g).mul(.7)))).toVar();
     this.way = kind !== 'hair' ? normalize(way.mul(sqrt(max(0, float(1).sub(slant.mul(slant))))).add(normalize(cross(way, positionViewDirection)).mul(slant).mul(.8))).toVar() : way;
     this.around = around.toVar(); this.much = takes(c).toVar(); this.inner = pow(max(c, 1e-4), vec3(.75)).toVar(); this.brown = smoothstep(.01, .08, c.r).toVar();
+    // One looks into fur between its hairs, and it is dark there: most where one looks straight down on it or along the hairs from their tips, least against them. White and grey fur lights its own depth and stays as it is. Measured against the stills from all round (match.py).
+    const flat = dot(normalView, positionViewDirection), mean = kind === 'hair' ? mix(-.5, .5, smoothstep(.1, .55, flat)) : .5;       // single hairs at the outline shine enough of themselves
+    const seen = max(0, flat.sub(.35)).mul(2.1).add(max(0, dot(this.way, positionViewDirection).add(.6)).mul(1.15)).sub(mean), most = max(c.r, max(c.g, c.b)), white = smoothstep(.45, .7, min(c.r, min(c.g, c.b)).div(max(most, 1e-4))).mul(smoothstep(.04, .12, most));
+    this.shade.assign(this.shade.mul(exp(pow(this.much, vec3(1.5)).mul(seen).mul(this.fur).mul(float(1).sub(white)).negate())));
     super.start(b);
   }
   // The skin is fur in part, and the whiskers among the cards of the face are no fur: there the plain light of three.js is worked out too.
@@ -110,8 +114,8 @@ export function pelt(old, kind, coat, mesh) {
   }
   m.colorNode = Fn(() => {
     const own = card ? texture(coat, varying(attribute('_coat', 'vec2'))).bias(2).rgb : first.mul(painted), base = first.mul(vec3(old.color.r, old.color.g, old.color.b));
-    const c = select(hair.w.greaterThan(.01), base.mul(painted).div(max(hair.w, .01).mul(2.6)), own).toVar(), y = grey(c).toVar(); tone = mix(pow(tone, 2.2), tone, smoothstep(.012, .04, y)).toVar();      // in black fur only the brightness tells one hair from the next
-    c.assign(pow(max(c, 1e-5), vec3(float(1).sub(clamp(tone.sub(1), -1, 1).mul(1.6*.16))))); c.assign(min(c.mul(y).mul(tone).div(max(grey(c), 1e-5)), vec3(.92)));
+    const c = select(hair.w.greaterThan(.01), base.mul(painted).div(max(hair.w, .01).mul(2.6)), own).toVar(), y = grey(c).toVar(), lit = mix(pow(tone, 2.2), tone, smoothstep(.012, .04, y)).toVar();      // in black fur only the brightness tells one hair from the next
+    c.assign(pow(max(c, 1e-5), vec3(float(1).sub(clamp(lit.sub(1), -1, 1).mul(1.6*.16))))); c.assign(min(c.mul(y).mul(lit).div(max(grey(c), 1e-5)), vec3(.92)));
     c.mulAssign(float(1).sub(smoothstep(.25, .6, c.b).mul(kind === 'hair' ? .24 : .27)));
     return vec4(max(mix(vec3(grey(c)), c, .97), 0), 1);
   })();

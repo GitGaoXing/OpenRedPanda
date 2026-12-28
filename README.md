@@ -73,7 +73,7 @@ npm install                                                                 # on
 Then open <http://localhost:8793/game.html>. The page draws with WebGPU, and with WebGL 2 where a browser has none (`?webgl` asks for that).
 It adds up the last pictures (`adult/web/steady.js`), so that thin hairs neither break up nor flicker; in an engine, turn on its temporal antialiasing (TSR, TAA).
 
-The files show the right colours with a standard glTF material. The full look needs the hair lighting in `adult/web/pelt.js`,
+The files show the right colours with a standard glTF material, but the red fur comes out darker from the front than in the stills, with about half their light. The full look needs the hair lighting in `adult/web/pelt.js`,
 which has to be carried over into the material of the engine; `adult/README.md` describes the data it reads. The files have not been tried in a game engine or on a phone yet.
 
 ### Animate in Blender

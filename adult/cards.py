@@ -339,7 +339,7 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 # above it, not from the roots of the hair. `sheets`: the lock below the ear as its hairs in two pictures on bent sheets.
 # `gather`: single hairs lie the way of their neighbours and lean together (Cards.gathered). In the stills neighbours run side by side and share their colour; few and wide ones that cross look like wire. `of`: how
 # many neighbours set the way, `calm`: how far it is taken over, `each`: how many hairs share an end, `pull`: how far they lean to it, `stray`: share that keeps its own way; `head`, `black`, `white`: so much less
-# there. `blend`: how much of their colour they share, `tone`, `dark`: how much one lock differs from the next, in black fur besides, `coal`: grey in black fur, `deep`: darker roots, `lit`: pale tips of red hairs.
+# there. `blend`: how much of their colour they share, `tone`, `dark`: how much one lock differs from the next, in black fur besides, `coal`: grey in black fur, `deep`: darker roots, `lit`: pale tips of red hairs, `rings`: hairs of the ringed tail.
 # `white`: the rim of the ear, the cheeks and the lock. `rim`, `cheek`: more single hairs on the rim and where the white of the cheek frays, `thin`: their width; `calm`: how far they lie side by side; `fray`: how much
 # longer they grow over the brown, `melt`: how much of each other's colour hairs take on there; `glow`: rim, single hairs of the cheek and its skin (Game.bright) against their colours; `lock`: its brightness;
 # `out`, `stand`: how far, in centimetres, the long hairs of the rim and its down stand off beyond the way they lie; `even`: how much their light differs from hair to hair; `down`: how much of their hue the short ones
@@ -347,7 +347,7 @@ STAND, ROOM = .9, .66                                  # how far the fringe of t
 RIM = (-125, -90, -58, -28, 0, 28, 58, 90, 125)         # degrees round the rim of the ear at which the ribbons of its fuzz stand
 LEVELS = [
     dict(layers=[Layer(2.8, .66, 2.8, .60, .25, lift=.25, seed=2)], lift=.30, few=.20, strands=dict(guard=(192000, 3), middle=(18000, 3), under=(32000, 3), tufts=(14088, 4), fans=(144, 5)),
-         gather=dict(of=16, calm=.8, each=16, pull=(.2, .55), stray=.13, head=.7, black=.5, white=.8, blend=.4, tone=.05, dark=.05, coal=.45, deep=.12, lit=.8),
+         gather=dict(of=16, calm=.8, each=16, pull=(.2, .55), stray=.13, head=.7, black=.5, white=.8, blend=.4, tone=.05, dark=.05, coal=.85, deep=.12, lit=.8, rings=(.80, .77, .69)),
          white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, out=.28, stand=.34, even=.4, down=(.55, .5, .12))),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
@@ -355,7 +355,8 @@ LEVELS = [
     dict(layers=[], lift=.80, few=9, strands={})]
 
 
-RED = (1., .88, .62), (.68, .65, .49), (.64, .585, .44)      # single hairs among red fur on the head, on the body, and there with the paler tips of gathered ones, against the colours of animal.py
+RED = (1.5, 1.23, .79), (.68, .65, .49), (.69, .59, .435)      # single hairs among red fur on the head, on the body, and there with the paler tips of gathered ones, against the colours of animal.py
+LIFT = (.4, .85), (1., .6)                              # less of that on the head where it looks up, or the crown is a bright band from the front
 THICK = 4.         # hairs of the lock below the ear for each one of animal.py
 
 
@@ -530,9 +531,12 @@ class Cards:
             white = np.clip((tint@[.21, .72, .07]-.25)/.2, 0, 1).mean(1)[:, None, None]; tint = tint*(1-.12*white*(1-tail[:, None, None]))
             y = np.clip((tint@[.21, .72, .07])[..., None], .004, 1); among = np.clip(self.red[beside[i]].mean(1)*2-.6, 0, 1)[:, None, None]*(1-tail[:, None, None])
             tint = tint*(1+among*(np.clip((.10/y)**.55, 1, 3)-1))           # light shines through the dark hairs of red fur; here they would be black strokes
-            tint = tint*(1+red*(np.array(RED[2 if g else 1])+(np.array(RED[0])-RED[2 if g else 1])*headed(root.p[:, 0])[:, None, None]-1))*(1+.5*np.clip(1.5-y/.03, 0, 1)*(1-among))      # and black fur is charcoal, not a hole
+            body = np.array(RED[2 if g else 1])
+            tint = tint*(1+red*(body+(np.array(RED[0])*np.interp(root.n[:, 2], *LIFT)[:, None, None]-body)*headed(root.p[:, 0])[:, None, None]-1))*(1+.5*np.clip(1.5-y/.03, 0, 1)*(1-among))      # and black fur is charcoal, not a hole
             calm = np.maximum(white, .75*tail[:, None, None]); tint = tint*(calm+(1-calm)*np.linspace(.86, 1.12, points)[:, None])       # white fur and the rings show few single hairs
             tint = tint*np.exp((.14-.06*white-.10*tail[:, None, None]+.04*red*face[:, None, None])*r.normal(size=(n, 1, 1)))
+            if g:                                       # on the tail the outermost hairs would be paler than the coat below them
+                tint = tint*(1+tail[:, None, None]*np.clip((tint[..., :1]/np.maximum(tint[..., 2:], 1e-4)-1.4)/1.2, 0, 1)*(np.array(g['rings'])-1))
             if g:                                       # those of a lock share their colour; black fur is grey where light falls on it
                 dark = np.clip(1.5-y/.03, 0, 1)*(1-among); one = np.unique(lead, return_inverse=True)[1]; x = np.log(np.maximum(tint, 1e-4)); up = np.linspace(0, 1, points)[None, :, None]
                 mean = np.stack([np.bincount(one, x[:, j, k])/np.bincount(one) for j in range(points) for k in range(3)], 1).reshape(-1, points, 3); tint = np.exp(x+(g['blend']*soft)[:, None, None]*(mean[one]-x))
