@@ -122,3 +122,15 @@ Change the size table, then redraw. Each sheet has its own script, listed in `do
 cd ../docs/turnaround
 ../../adult/.venv/bin/python sheet.py
 ```
+
+## Licence
+
+| What | Licence |
+|---|---|
+| Code, and the data that the model is computed from | [Apache 2.0](LICENSE) |
+| Pictures: every `.png` in this repository | [CC BY 4.0](LICENSE-IMAGES) |
+
+Both allow commercial use. For the pictures, credit "OpenRedPanda by RedPanda" and link to this repository.
+
+The programs use Blender (`bpy`, GNU GPL) and the web page three.js (MIT). Neither is part of this repository; each keeps its own licence.
+The videos that the measurements were taken from belong to their authors and are not covered.
