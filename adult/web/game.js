@@ -9,7 +9,8 @@ import {Steady, ground} from './steady.js';
 
 const TITLES = {idle: '站着', walk: '走路', yawn: '打哈欠', threat: '站起来', eat: '吃苹果', leaves: '吃竹叶', sleep: '睡觉', tilt: '歪头', glance: '回头', wave: '招手'};
 const root = Math.sqrt;                                 // steady.js works in the root of the light
-const FAR = [2.2, 4.5, 8.];                             // metres at which the next lighter level takes over
+const NEED = [20, 14, 6];                               // pixels of the screen for each centimetre of the animal below which the next lighter level takes over; levels 1 and 2 look alike long before
+const HOLD = 1.1;                                       // so far past that place a level stays, so that it does not flicker between two
 const FADE = .45;                                       // seconds from one clip to the next
 const back = new T.Color().setRGB(...[.412, .405, .378].map(root), T.LinearSRGBColorSpace), dusk = new T.Color().setRGB(...[.075, .085, .10].map(root), T.LinearSRGBColorSpace);
 
@@ -77,9 +78,15 @@ export class Game {
     if (this.shown) this.shown.root.visible = false; this.shown = m; this.level = level; m.root.visible = true; this.onlevel?.(level, m);
   }
 
+  // The level for the size of the animal on the screen, counted in the pixels really drawn: the same distance is much on a large screen and little on a phone.
+  fitting() {
+    const px = this.canvas.height/(200*Math.tan(this.camera.fov*Math.PI/360)*this.camera.position.distanceTo(this.orbit.target)), at = much => NEED.filter(n => px*much < n).length;
+    this.fits = this.fits === undefined ? at(1) : Math.min(Math.max(this.fits, at(HOLD)), at(1/HOLD)); return Math.max(this.least || 0, this.fits);
+  }
+
   frame(dt) {
     this.time += dt*this.speed; if (this.before) this.before.time += dt*this.speed; this.left = Math.max(0, (this.left || 0)-dt);
-    const d = this.camera.position.distanceTo(this.orbit.target); this.set(this.choice === 'auto' ? Math.max(this.least || 0, FAR.filter(f => d > f).length) : this.choice);
+    this.set(this.choice === 'auto' ? this.fitting() : this.choice);
     this.orbit.update(); if (!this.shown) return;
     this.pose(this.shown);
     if (this.dish) { const on = this.dish.actions[this.clip] ? this.clip : null; this.dish.root.visible = !!on; for (const o of this.dish.root.children) o.visible = !!on && o.name.startsWith(on); if (on) { this.dish.actions[on].time = this.time % this.dish.actions[on].getClip().duration; for (const [n, a] of Object.entries(this.dish.actions)) a.setEffectiveWeight(n === on ? 1 : 0); this.dish.mixer.update(0); } }
@@ -129,11 +136,13 @@ export async function start(canvas, folder) {
   const fit = () => { g.r.setSize(innerWidth, innerHeight, false); g.camera.aspect = innerWidth/innerHeight; g.camera.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
   g.camera.position.copy(new T.Vector3(.77, .20, -.60).normalize().multiplyScalar(Math.max(1.5, 2.05/g.camera.aspect)).add(g.orbit.target)); g.orbit.update();      // the whole animal, its face to the front, however narrow the window
   const ask = new URLSearchParams(location.search), phone = matchMedia('(pointer: coarse)').matches; g.least = phone ? 1 : 0;      // a phone never loads the heaviest level by itself
-  await g.set(1); g.food(); g.play(ask.get('clip') || 'idle');
+  g.play(ask.get('clip') || 'idle'); for (const level of [3, 2, 1]) { await g.set(level); g.pose(g.shown); g.draw(g.camera); }      // the lightest is there first; and each once now, or the page stands still for a moment when it is wanted for the first time
+  g.food();
   // For the board this page is shown on: what is on the screen, as a picture with its clip and time.
   window.CLIPS = TITLES; window.live = {get act() { return {name: g.clip}; }, get time() { return g.time; }, picture: type => { g.draw(g.camera); return new Promise(k => canvas.toBlob(k, type)); }};
   for (const n of Object.keys((await g.load(1)).actions)) button(at('clips'), TITLES[n] || n, () => g.play(n), n === g.clip);
   button(at('levels'), '自动', () => g.choice = 'auto', true); [0, 1, 2, 3].forEach(i => button(at('levels'), ['近', '中', '远', '最远'][i], () => g.choice = i));
+  g.onlevel = level => [...at('levels').children].forEach((b, i) => b.toggleAttribute('data-shown', i === level+1)); g.onlevel(g.level);      // also under "auto" one sees which level it is
   at('fur').onclick = e => { g.fur = !g.fur; e.target.setAttribute('aria-pressed', g.fur); }; at('back').onclick = e => { g.back = !g.back; e.target.setAttribute('aria-pressed', g.back); }; at('turn').onclick = e => { g.orbit.autoRotate = !g.orbit.autoRotate; e.target.setAttribute('aria-pressed', g.orbit.autoRotate); };
   let last = 0, many = 0, since = 0;
   g.r.setAnimationLoop(t => { const dt = Math.min(.1, (t-last)/1000 || 0); last = t; if (g.hold) return; g.frame(dt); many++; if (t-since > 500) { g.rate = many*1000/(t-since); many = 0; since = t; if (g.shown) note.textContent = `第 ${g.level} 档 · ${(g.shown.triangles/1e4).toFixed(1)} 万个三角形 · 每秒 ${g.rate.toFixed(0)} 帧`; } });

@@ -356,8 +356,8 @@ LEVELS = [
          white=dict(rim=1.4, cheek=1.2, thin=(.7, .5), calm=(.8, .8*.8), fray=1., melt=.85, glow=(.80, 1.35, 1.33), lock=.70, out=.28, stand=.34, even=.4, down=(.55, .5, .12), parted=9.)),
     dict(layers=[Layer(.806, 1.3, 3., .82, .25, lift=.14, seed=2), Layer(.576, 1., 3.4, 1., .5, slim=.1, lift=.14, seed=3)], lift=.85, few=.28, strands=dict(tufts=(1500, 2)),
          shells=dict(head=(.58, .70), body=(.70,)), rise=.35, sheets=True, fringe=RIM),
-    dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.50, few=.6, strands=dict(tufts=(2400, 2))),
-    dict(layers=[], lift=.80, few=9, strands={})]
+    dict(layers=[Layer(1.6, 1.8, 3.4, .76, .25, points=2, slim=.1, lift=.14, seed=2)], fringe=RIM[1::2], lift=.82, rise=.25, few=.6, strands=dict(tufts=(2400, 2))),
+    dict(layers=[], lift=.95, few=9, strands={})]
 
 
 RED = (1.5, 1.23, .79), (.68, .65, .49), (.69, .59, .435)      # single hairs among red fur on the head, on the body, and there with the paler tips of gathered ones, against the colours of animal.py

@@ -8,6 +8,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #bar button{font:inherit;padding:5px 12px;border:1px solid #b9b2a8;border-radius:6px;background:#fff;color:inherit;cursor:pointer}
 #bar button:focus-visible{outline:2px solid #b4491c;outline-offset:2px}
 #bar button[aria-pressed=true]{background:#b4491c;border-color:#b4491c;color:#fff}
+#bar button[data-shown]:not([aria-pressed=true]){border-color:#b4491c;color:#b4491c}
 #bar span{margin-left:10px;color:#6a615b}
 #note{position:fixed;left:16px;top:12px;background:rgba(245,243,238,.9);padding:6px 12px;border-radius:6px;font-variant-numeric:tabular-nums}
 </style></head><body>

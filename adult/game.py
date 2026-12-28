@@ -41,6 +41,7 @@ MOUTH = [dict(lining=1100, ridge=600, gums=500, teeth=2200, tongue=800), dict(li
 CLAW = [([0, 1, 4, 8, 12, 16, 18], 3), ([0, 6, 18], 6), ([0, 6, 18], 6), None]                 # which rings of a claw stay, and every how many points round it
 SIZE = 4096, 2048, 1024, 1024                           # pixels of the picture of the coat
 EYE = [(20, 28), (12, 16), (8, 10), (6, 8)]             # rings and points round each
+END = 3.                                                # so far from the end of the tail, in centimetres, reach the faces that are cut in four at the light levels
 CUT = .3                                                # a layer of Game.shells is there where alpha times that of COLOR_0 is more than this
 IRIS = 1.35                                             # radians from the middle of the eye to the edge of its picture
 SHEEN = dict(KHR_materials_sheen=dict(sheenColorFactor=[.032, .018, .012], sheenRoughnessFactor=.45))      # light that shines through the tips along the outline
@@ -183,9 +184,9 @@ class Game:
 
     # ------------------------------------------------------------ parts: points, normals, triangles, joints, colour or place on the picture, shapes
     def deep(self, level):
-        """So far the skin is lifted into the fur, in centimetres. At level 0 it lies higher under the rings: seen from behind, hairs would otherwise stand over the skin of the next ring and break the rings up."""
+        """So far the skin is lifted into the fur, in centimetres. At level 0 it lies higher under the rings: seen from behind, hairs would otherwise stand over the skin of the next ring and break the rings up. At level 3 it is all one sees, and lies lower there, or the tail were thicker than at the others."""
         s, coat, L = self.x.s, self.x.coat, cards.LEVELS[level]
-        deep = L['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1-[-.75, 0, .3, 0][level]*coat.rings)*self.free*(1-.85*self.sole)
+        deep = L['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1+[.75, 0, 0, -.16][level]*coat.rings)*self.free*(1-.85*self.sole)
         if L.get('white'):                              # on the white of the ear, where its fur parts, there are few hairs to stand over it
             deep = deep*(1-cards.parted(s, coat, self.white))
         if 'rise' in L:                                 # not where the lock comes out below the ear, and less at the end of the tail, where the coarse net would be a flat face
@@ -193,13 +194,13 @@ class Game:
         return deep
 
     def net(self, level):
-        """The skin of a level: points of the finest net, their places on the picture, triangles. The net of level 1, or the cage; at level 1 the cage with the faces of the face and the ears cut in four."""
+        """The skin of a level: points of the finest net, their places on the picture, triangles. The net of level 1, or the cage with some faces cut in four: at level 1 those of the face and the ears, beyond it those at the end of the tail, which would be cut off flat."""
         s, coat = self.x.s, self.x.coat
         q = unwrap.coarser(s.q); uv = unwrap.places(q); corners = []          # corners: every one as (point, place)
-        if level == 1:
+        if level:
             cage, at = unwrap.coarser(q), unwrap.coarser(uv); n, half = len(cage), len(q)//2; part = half//4
             kids = np.concatenate([np.stack([a+np.arange(n//2)+k*part for k in range(4)], 1) for a in (0, half)])            # the four small faces of each large one, in the order of its corners
-            cut = (s.v[cage].mean(1)[:, 0] > 44.5) | (coat.ear[cage].max(1) > .02)
+            x = s.v[cage][..., 0]; cut = (x.mean(1) > 44.5) | (coat.ear[cage].max(1) > .02) if level == 1 else x.min(1) < s.v[:, 0].min()+END
             middle = [{} for _ in range(n)]             # of the edges of each large face: point and place, by the corner before and the one after
             for f in range(n):
                 for c in kids[f]:
@@ -225,8 +226,6 @@ class Game:
                     k = next((i for i, (p, _) in enumerate(ring) if p in held and len(ring) > 4), 0); fan(ring[k:]+ring[:k])
             t = np.array(t); points, places = np.array([p for p, _ in corners]), np.array([u for _, u in corners])
         else:
-            if level > 1:                               # the places on the picture are numbered like the faces
-                q, uv = unwrap.coarser(q), unwrap.coarser(uv)
             points, places = q.ravel(), uv.reshape(-1, 2); i = np.arange(len(points)).reshape(-1, 4); t = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
         _, first, i = np.unique(np.c_[points, np.round(places*1e5)], axis=0, return_index=True, return_inverse=True)
         return points[first], places[first], i.ravel()[t]

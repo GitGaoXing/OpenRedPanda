@@ -62,7 +62,7 @@ The fur is baked from the hairs of the high-quality coat into pictures and shown
 | `red-panda-lod0.glb` | filling the screen (173 MB) | 917,000 |
 | `red-panda-lod1.glb` | the usual distance | 50,000 |
 | `red-panda-lod2.glb` | far away | 19,000 |
-| `red-panda-lod3.glb` | very far, or many at once | 6,400 |
+| `red-panda-lod3.glb` | very far, or many at once | 6,500 |
 
 ```sh
 npm install                                                                 # once: three.js, for the page only
@@ -72,6 +72,7 @@ npm install                                                                 # on
 
 Then open <http://localhost:8793/game.html>. The page draws with WebGPU, and with WebGL 2 where a browser has none (`?webgl` asks for that).
 It adds up the last pictures (`adult/web/steady.js`), so that thin hairs neither break up nor flicker; in an engine, turn on its temporal antialiasing (TSR, TAA).
+Under 自动 (auto) it picks the level by the size of the animal on the screen: below 20, 14 and 6 pixels per centimetre the next lighter one takes over (`NEED` in `adult/web/game.js`); touch devices take the heaviest only when asked.
 
 The files show the right colours with a standard glTF material, but the red fur comes out darker from the front than in the stills, with about half their light. The full look needs the hair lighting in `adult/web/pelt.js`,
 which has to be carried over into the material of the engine; `adult/README.md` describes the data it reads. The files have not been tried in a game engine or on a phone yet.
