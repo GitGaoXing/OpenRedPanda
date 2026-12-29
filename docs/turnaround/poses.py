@@ -13,6 +13,8 @@ SPINE, HIND, FORE = A.SPINE, [np.array(p) for _, p in A.JOINTS['hind']], [np.arr
 length = lambda chain: [float(np.linalg.norm(b-a)) for a, b in zip(chain, chain[1:])]
 SKULL = np.array(A.BALLS['head'][0])                    # the head turns about the middle of its ball
 PIVOT = .05                                             # the shoulder blade turns about a point this far down from its upper edge, as in other small mammals (Fischer et al. 2002, doi 10.1242/jeb.205.9.1315)
+SLACK = dict(fore=.45, hind=0.)                          # see `slack`: chosen by how few folds the bare skin has in all motions, not measured on an animal
+TWIST = .2                                              # what the forearm takes of the turn of the hand; .5 where a hand is turned far to hold something
 
 
 def turn(a, axis='y'):
@@ -38,6 +40,40 @@ def reach(a, c, l1, l2, pole):
     p = np.asarray(pole, float)
     p = p-u*(p@u)
     return a+u*x+p/np.linalg.norm(p)*np.sqrt(max(l1*l1-x*x, 0)), L/(l1+l2)
+
+
+def hinged(rest, now, stiff=None):
+    """Turns of the two bones on either side of an elbow or a knee, from three joints in the size table and the same three in the pose. Both joints are hinges: the lower bone bends only in the plane
+    that goes with the upper one, so the upper bone turns about its own length, in shoulder or hip, until that plane is the plane of the pose. The elbow of a walking rat leaves its plane by about
+    a degree, while its upper arm turns by 54 about itself (Bonnan et al. 2016, doi 10.1371/journal.pone.0149377).
+    `stiff`, the turn of the bone above, gives what was drawn before 2026-12-29: no bone turns about itself, and the joint gives way sideways."""
+    if stiff is not None:
+        first = swing(stiff@(rest[1]-rest[0]), now[1]-now[0])@stiff
+        return first, swing(first@(rest[2]-rest[1]), now[2]-now[1])@first
+
+    def axes(p):
+        u, v = p[1]-p[0], p[2]-p[1]
+        n = np.cross(u, v)/np.linalg.norm(np.cross(u, v))
+        return [np.stack([k/np.linalg.norm(k), n, np.cross(k/np.linalg.norm(k), n)], 1) for k in (u, v)]
+    return tuple(b@a.T for a, b in zip(axes(rest), axes(now)))
+
+
+def twisted(lower, hand, along, share):
+    """The forearm once it has taken a share of the turn of the hand about its length `along`: its two bones cross each other, the wrist turns less."""
+    return about(along, share*spin(hand@lower.T, along))@lower
+
+
+def spin(R, along):
+    """How far R turns about an axis, radians."""
+    a = 2*np.arctan2(np.array([R[2, 1]-R[1, 2], R[0, 2]-R[2, 0], R[1, 0]-R[0, 1]])@along/np.linalg.norm(along), 1+np.trace(R))
+    return (a+np.pi) % (2*np.pi)-np.pi
+
+
+def about(along, a):
+    """A turn by `a` radians about an axis."""
+    x, y, z = along/np.linalg.norm(along)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3)+np.sin(a)*K+(1-np.cos(a))*K@K
 
 
 def angle(a, b, c):
@@ -175,12 +211,13 @@ def hand(q):
     return q
 
 
-def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=None, glide=0., yaw=0.):
+def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=None, glide=0., yaw=0., rolls=True, twist=TWIST):
     """Foreleg from the chest frame. Either `wrist` is a place and the elbow follows, or `aim` gives directions of upper arm and forearm.
-    `blade` turns the shoulder blade (degrees, lower end forward), `glide` shifts it forward on the rib cage. `paw` is the turn of the hand, `yaw` how far it then points outwards."""
+    `blade` turns the shoulder blade (degrees, lower end forward), `glide` shifts it forward on the rib cage. `paw` is the turn of the hand, `yaw` how far it then points outwards.
+    `twist` is the share of the forearm in the turn of the hand. Without `rolls` the upper arm does not turn about itself and the elbow gives way sideways, see `hinged`."""
     m = np.array([1, sign, 1.])
     top, sho, elb, wri, toe = [p*m for p in FORE]
-    g = Leg()
+    g = Leg(); g.rolls, g.share = rolls, twist if rolls else 0.
     B = chest.R@turn(blade)
     pin = top+(sho-top)*PIVOT
     f0 = Frame(pin, chest(pin)+[glide, 0, 0], B)
@@ -193,9 +230,10 @@ def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=
         u, v = [np.asarray(k, float)*m/np.linalg.norm(k) for k in aim]
         E = S+l1*u
         W, g.stretch = E+l2*v, 0
-    R1 = swing(B@(elb-sho), E-S)@B
-    R2 = swing(R1@(wri-elb), W-E)@R1
+    R1, R2 = hinged((sho, elb, wri), (S, E, W), None if rolls else B)
     R3 = turn(yaw*sign, 'z')@(np.eye(3) if paw is None else np.asarray(paw, float))
+    if rolls:
+        R2 = twisted(R2, R3, W-E, twist)
     g.frames = [f0, Frame(sho, S, R1), Frame(elb, E, R2), Frame(wri, W, R3)]
     end = g.frames[3](toe)
     a, b = LEGS['fore']
@@ -205,22 +243,21 @@ def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=
     rise = (S-chest(sho))@chest.R
     skin = Frame(sho, chest(sho)+chest.R@(rise*[1, 1, .3 if rise[2] > 0 else 1]), chest.R@turn(blade/2))
     g.toes = g.frames[3] if toes is None else Frame(TIP['fore'], g.frames[3](TIP['fore']), turn(yaw*sign, 'z')@turn(toes))
-    g.solid = [carry(a, m, w, [skin, *g.frames[1:]]), tread(b if aim is None else hand(b), g.frames[3], TIP['fore'], toes, yaw*sign)]
+    g.solid = [carry(a, m, w, [skin, slack(g, 'fore', sign), *g.frames[2:]]), tread(b if aim is None else hand(b), g.frames[3], TIP['fore'], toes, yaw*sign)]
     g.joints = np.array([f0(top), S, E, W, g.toes(toe)])
     g.angles = dict(shoulder=angle(g.joints[0], S, E), elbow=angle(S, E, W), wrist=angle(E, W, end))
     return g
 
 
-def hind(pelvis, sign, ankle, foot=0., pole=None, yaw=0., toes=None):
-    """Hind leg from the pelvis frame down to an ankle. `foot` turns the foot (degrees, toes up)."""
+def hind(pelvis, sign, ankle, foot=0., pole=None, yaw=0., toes=None, rolls=True):
+    """Hind leg from the pelvis frame down to an ankle. `foot` turns the foot (degrees, toes up), `rolls` is as in `fore`."""
     m = np.array([1, sign, 1.])
     hip, kne, ank, bal, toe = [p*m for p in HIND]
-    g = Leg()
+    g = Leg(); g.rolls = rolls
     H = pelvis(hip)
     l1, l2 = length(HIND)[:2]
     K, g.stretch = reach(H, ankle, l1, l2, bend((hip, kne, ank)) if pole is None else pole)
-    R1 = swing(pelvis.R@(kne-hip), K-H)@pelvis.R
-    R2 = swing(R1@(ank-kne), ankle-K)@R1
+    R1, R2 = hinged((hip, kne, ank), (H, K, ankle), None if rolls else pelvis.R)
     R3 = turn(yaw*sign, 'z')@turn(foot)
     g.frames = [pelvis, Frame(hip, H, R1), Frame(kne, K, R2), Frame(ank, ankle, R3)]
     g.joints = np.array([H, K, ankle, g.frames[3](bal), g.frames[3](toe)])
@@ -228,11 +265,22 @@ def hind(pelvis, sign, ankle, foot=0., pole=None, yaw=0., toes=None):
     b = b*m
     w = leg_weights(a[:, 2], (19.5, 10.4, 4.0), (7, 6, 3))
     g.toes = g.frames[3] if toes is None else Frame(TIP['hind'], g.frames[3](TIP['hind']), turn(yaw*sign, 'z')@turn(toes))
-    g.solid = [carry(a, m, w, g.frames), tread(b, g.frames[3], TIP['hind'], toes, yaw*sign)]
+    g.solid = [carry(a, m, w, [pelvis, slack(g, 'hind', sign), *g.frames[2:]]), tread(b, g.frames[3], TIP['hind'], toes, yaw*sign)]
     back = pelvis.R@np.array([12, 0, 3.6])              # the line of the pelvis, against which the hip angle is counted
     g.angles = dict(hip=angle(H+back, H, K), knee=angle(H, K, ankle), ankle=angle(K, ankle, g.joints[3]))
     g.joints[4] = g.toes(toe)                            # the toes go with their fur, which rolls over the front of the sole
     return g
+
+
+def slack(g, kind, sign):
+    """The upper bone of a leg as flesh and skin follow it. They are tied to ribs and belly as well: of what the bone turns about its own length they take only the share SLACK."""
+    f = g.frames[1]
+    if not g.rolls:
+        return f
+    p = np.array(FORE[1:3] if kind == 'fore' else HIND[:2])*[1, sign, 1]
+    along = p[1]-p[0]
+    R = swing(g.frames[0].R@along, f.R@along)@g.frames[0].R     # the same bone if it did not turn about itself
+    return Frame(f.old, f.new, about(f.R@along, SLACK[kind]*spin(f.R@R.T, f.R@along))@R)
 
 
 def tail(pelvis, course, sway=((0, 0), (40, 0))):
@@ -445,11 +493,11 @@ def idle(back=2., yaw=(-5, 5)):
 
 
 def standing():
-    """The pose of the size table, rebuilt from the bones."""
+    """The pose of the size table, rebuilt from the bones. No bone is turned here: without `rolls` that holds to the last digit."""
     b = Body((HIND[0][0], 0, HIND[0][2]))
     for k, n in ((1, 'L'), (-1, 'R')):
-        b.legs['fore'+n] = fore(b.chest, k, FORE[3]*[1, k, 1])
-        b.legs['hind'+n] = hind(b.pelvis, k, HIND[2]*[1, k, 1])
+        b.legs['fore'+n] = fore(b.chest, k, FORE[3]*[1, k, 1], rolls=False)
+        b.legs['hind'+n] = hind(b.pelvis, k, HIND[2]*[1, k, 1], rolls=False)
     return b
 
 

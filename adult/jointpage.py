@@ -299,7 +299,7 @@ def told(groups, ways, sweep, index):
     return dict(groups=groups, sweep=sweep, arrays=index, muscles=nets, sections=J.SECTIONS,
                 joints=[dict(bone=j.bone, parent=j.parent, at=j.at.tolist(), axes=j.axes.tolist()) for j in J.JOINTS],
                 clips={k: dict(name=CLIPS.get(k) or getattr(c, 'title', k), long=round(c.long, 2)) for k, c in motion.CLIPS.items() if k not in audit.SAME},
-                fore=np.array(P.FORE).tolist(), hind=np.array(P.HIND).tolist(), tip=np.array(P.TIP['fore']).tolist(), helped=[list(h) for h in rig.HELPED],
+                fore=np.array(P.FORE).tolist(), hind=np.array(P.HIND).tolist(), tip=np.array(P.TIP['fore']).tolist(), helped=[list(h) for h in rig.HELPED], slack=P.SLACK,
                 digits=dict(root=np.array(digits.ROOT).tolist(), middle=np.array(digits.MIDDLE).tolist(), go=np.array(digits.GO).tolist(), press=digits.PRESS.tolist(), upper=digits.UPPER, closed=digits.CLOSED, first=digits.FIRST, short=digits.SHORT))
 
 
@@ -310,7 +310,7 @@ def examples(r):
         if k < 3:
             s = numbers(); s['turns'][:, :3] = rng.uniform(-50, 50, (len(J.JOINTS), 3)); s['digits'] = rng.uniform(0, 1, (2, 6, 2))*[[[40, 10]]*5+[[1, 0]]]
         else:
-            s = numbers(motion.CLIPS[('threat', 'sleep', 'wave')[k-3]].at(4.)[0])
+            s = numbers(motion.CLIPS[('threat', 'sleep', 'wave')[k-3]].at((4.9, 20.3, 1.2)[k-3])[0])
         s = {a: np.round(x, 5) for a, x in s.items()}
         b = J.posed.Posed(J.bones(s), s['digits'])
         T = rig.matrices(b, r.rest)

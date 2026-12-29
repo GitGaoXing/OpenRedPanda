@@ -61,7 +61,7 @@ def tail_frames(b):
 
 
 def matrices(b, rest):
-    """All bones of a pose as (n, 3, 4). `rest` is the standing pose of the size table."""
+    """All bones of a pose as (n, 3, 4), as the skin follows them. `rest` is the standing pose of the size table."""
     out = [np.c_[f.R, f.new-f.R@f.old] for f in b.back[1:]]+[np.c_[b.head.R, b.head.new-b.head.R@b.head.old]]
     for k in KINDS:
         g = b.legs[k]
@@ -73,7 +73,7 @@ def matrices(b, rest):
             blade = np.degrees(np.arctan2(q[2, 0], q[0, 0]))
             rise = (g.joints[1]-b.chest(sho))@b.chest.R
             first = P.Frame(sho, b.chest(sho)+b.chest.R@(rise*[1, 1, .3 if rise[2] > 0 else 1]), b.chest.R@P.turn(blade/2))
-        out += [np.c_[f.R, f.new-f.R@f.old] for f in (first, *g.frames[1:], g.toes)]
+        out += [np.c_[f.R, f.new-f.R@f.old] for f in (first, P.slack(g, k[:4], 1 if k[4] == 'L' else -1), *g.frames[2:], g.toes)]
     if hasattr(b, 'tailbones_'):                         # read from a file: posed.py
         return np.concatenate([out, b.tailbones_])
     _, p0, R0 = tail_frames(rest)

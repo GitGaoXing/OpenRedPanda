@@ -37,6 +37,7 @@ In the Blender file the controls (`adult/controls.py`) carry all motions, and th
 The wave (`adult/clips/wave.npz`) was made with these controls only. The side panel (`adult/panel.py`) has been run by script, not yet clicked in a Blender window.
 The owner has not yet judged the sleeping motion as final.
 In the walk the hind sole is planted flat for the first half of its ground time, as in footage of red pandas; dogs and cats are no model here. The bamboo twig lies in the hollow of the closed hand, claws in front.
+Elbows and knees bend like hinges, and upper arms and thighs turn about their own length (`hinged` in `docs/turnaround/poses.py`), in all motions but the bamboo: the owner wants that one left as it is (`limbs=False`), its right elbow still gives way sideways by up to 73 degrees.
 The bare skin has been gone over in all motions against anatomy and hairless cats: muscles (`adult/muscles.py`) swell and shorten under it as the joints bend.
 The faults that remain are listed in `adult/README.md`; the deepest is the right forearm under the chest as the sleeper sits up. The right knee that presses into its belly is accepted as close contact.
 All motions are measured by `adult/audit.py`, which needs no Blender; `adult/audit.json` holds the numbers that later changes must not exceed.
@@ -104,6 +105,8 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - The foot of the ear, the skin below the hollow that carries the lock, moves with the ear (`_pinna` in `adult/rig.py`). Held back, it stands out through the lock when the ear turns.
 - An ear moves three ways (`docs/turnaround/earmove.py`): turned outwards up to 55 degrees, raised or lowered, tip forwards. It is not laid
   back: no clear footage. `lines.json` holds the raised ear and the skin is built from it; the place at rest is the mean of 21 ears of Beiguo.
+- Elbow and knee are hinges. A pose says where hand and foot are, `hinged` turns upper arm and thigh about themselves until the hinge fits, and the forearm takes a share of the turn of the hand. In a new pose keep
+  `rolls` on, and look at how far the bones turn: beyond about 85 degrees nothing has been tried. Skin and flesh follow that turn only in part (`SLACK`): a little under half on the upper arm, nothing on the thigh, which keeps the approved outline of the walk.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
 - Sitting: the haunches are a round cushion pressed flat on the ground, wider than the waist, each thigh one large egg up to the knee; the tail leaves from under them

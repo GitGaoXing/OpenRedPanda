@@ -20,16 +20,16 @@ UP = dict(hips=(0, 0, S.HIPS), pelvis=S.PELVIS, bends=(-4.7, -10.9, -14., -9.4, 
           seat=(1.2, 0., 7.4, 8.3, 8.8, 7.0, 16.5, 5.8), eggs=((S.THIGH[0][2], *S.THIGH[1], S.THIGH[2], 0.),)*2, knees=((.5, .5, 1.), (.5, -.5, 1.)))
 DOWN = dict(hips=(0, 0, 7.2), pelvis=40., bends=(-14, -17, -16, -9, 4, 16), yaws=(-14, -6, 8, 32, 62, 88, 104), rolls=(40, 38, 32, 24, 16, 8, 4), turned=-14., lying=1.,
             course=((0, 210), (6, 190), (14, 181), (40, 180)), sway=((0, -34), (4, -76), (8, -124), (13, -160), (24, -178), (40, -190)),
-            seat=(.5, 0, 6.6, 7.6, 8.6, 6.2, 12., 3.), eggs=((9.6, 7.4, 4.2, 6.4, 8., 30.), (6.0, 7.4, 4.2, 6.4, 8., -20.)), knees=((.5, .55, 1.), (1., -.45, .5)))
+            seat=(.5, 0, 6.6, 7.6, 8.6, 6.2, 12., 3.), eggs=((9.6, 7.4, 4.2, 6.4, 8., 30.), (6.0, 7.4, 4.2, 6.4, 8., -20.)), knees=((.5, .55, 1.), (1., -.42, .6)))
 RING = ((0, -8), (4, -40), (8, -84), (13, -128), (24, -170), (40, -190))        # the tail laid round to the front while the rump still sits upright: its root bends less sharply
 FEET = ((13.6, 7.4, 20.), (13.6, -7.4, 20.))
 # The hands: place of the wrist, turn, degrees of the shoulder blade and pole of the elbow. The inner one goes from the ground onto the tail, the outer one takes a step inwards under the chin.
 STAND = {k: (np.array([S.STAND, 3.6*k, P.FORE[3][2]]), P.turn(-8*k, 'z'), -22., np.array([-1., .25*k, 0])) for k in (1, -1)}
-ONTO = np.array([6.5, 13.6, 11.3]), P.turn(95, 'z')@P.turn(-40), 0., np.array([-.8, .2, .15])
+ONTO = np.array([5.5, 13.1, 11.55]), P.turn(95, 'z')@P.turn(-40), 0., np.array([-.8, .2, .15])
 ALONG = np.array([20., 13.2, 9.2]), P.turn(48, 'z')@P.turn(-14), 0., ONTO[3]      # how far it slides forward on the tail while the chest goes down or comes up over it: lying behind, it would draw the arm through thigh and belly, or force the elbow under the chest and the hand to hang from a bent wrist
 FALL = .3, 1.3
-ELBOW = -22.                                             # degrees by which the elbow hangs below the line from shoulder to wrist while the chest goes down or comes up over the hands: beside the ribs, not under them
-DROPPED = np.array([-.2, .4, -1.])                         # the pole of that elbow once the chest is down: it lies on the ground between belly and tail; behind the hand it would run into the flank
+ELBOW = -45.                                             # degrees by which the elbow hangs below the line from shoulder to wrist while the chest goes down or comes up over the hands: beside the ribs, not under them, and in front of the shin of the folded leg
+DROPPED = np.array([.2, .4, -1.])                         # the pole of that elbow once the chest is down: it lies on the ground between belly and tail, in front of the shin; further back it would run into shin and flank
 UNDER = np.array([16.5, 6., P.FORE[3][2]]), P.turn(50, 'z'), 0., np.array([-1., -.6, .3])
 PROP = np.array([24., -2., P.FORE[3][2]]), P.turn(4, 'z'), 0., STAND[-1][3]      # as it sits up, the outer hand first steps forward and carries the chest, while the inner one still lies on the tail
 CHIN = np.array([-1.5, .6, 2.2])                         # how far the head is drawn onto the tail, away from where the bones of the neck end
@@ -87,10 +87,11 @@ def curled(rump=1., chest=1., tail=1., hand=1., under=1., head=-4., look=45., ti
         if k > 0:
             pole = between(pole, DROPPED, hand*soft((chest-FALL[0])/(FALL[1]-FALL[0])))
         wrist = wrist+np.array([0, 0, above*(k > 0)])
-        g = P.fore(b.chest, k, wrist, paw=R, blade=blade, pole=pole)
+        much = .5 if k > 0 else P.TWIST                 # the hand on the tail is turned far
+        g = P.fore(b.chest, k, wrist, paw=R, blade=blade, pole=pole, twist=much)
         held = low if k > 0 else wide
         if held:
-            g = P.fore(b.chest, k, wrist, paw=R, blade=blade, pole=swung(g.joints[1], wrist, pole, ELBOW, held))
+            g = P.fore(b.chest, k, wrist, paw=R, blade=blade, pole=swung(g.joints[1], wrist, pole, ELBOW, held), twist=much)
         b.legs['fore'+n] = g
     return b
 

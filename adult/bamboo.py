@@ -216,7 +216,7 @@ def browsing(t):
     def body(t, hold=None, down=0.):
         s = .4*wave(t, LONG/5)
         b = seated(head=at['head'](t)+chew*.9*(grind-.5)+s, look=at['look'](t), tilt=at['tilt'](t)+chew*1.*np.sin(np.pi*t/CHEW), lean=at['lean'](t),
-                   chest=at['chest'](t)+.35*wave(t, LONG/5, .4), sway=5*wave(t, LONG/2), hold=hold, down=down)
+                   chest=at['chest'](t)+.35*wave(t, LONG/5, .4), sway=5*wave(t, LONG/2), hold=hold, down=down, limbs=False)          # the owner has approved this motion as it is
         if hold is not None:
             b.holds.digits = FINGERS*closed(t)
         return b
