@@ -29,6 +29,29 @@ Look at `adult/out/three.png`: a furred red panda standing, seen from the front 
 2. `adult/README.md` (Chinese): what each file does, poses and views, known approximations.
 3. `docs/turnaround/README.md` (Chinese): where every measurement comes from, and at the end how certain it is.
 
+## What good looks like
+
+For choices that no rule below settles.
+
+- Real first, then cute. Cuteness comes from the proportions, the big head and the big tail, and from a calm, curious face, never from a pleading one.
+- Of several possible motions, make first the one that bends the body most: it shows faults of form and rig that easy motions hide.
+- Do it the way modellers and animators usually do it. If a shortcut departs from that, say so before building on it.
+- What counts is what the eye sees at the size and speed at which the work is shown. A fault seen there is fixed before the merge; one that
+  shows only enlarged is written down in `adult/TODO.md`. If a limit set beforehand is missed but nobody can see the difference, show both to the owner; do not move the limit.
+
+"Now" is the mark for a change to be delivered; how to check it is under "Checking a change". "Film" is where this is going.
+
+| Part | Now | Film |
+|---|---|---|
+| Likeness | No region is "wrong" against photographs in the six views; a blind judge finds no fault that proves true | Cut together with footage of real red pandas, most people cannot tell which shot was made |
+| Fur | No bald spot, split or skin showing through; black fur shows locks; no flicker when played | Hairs push each other aside, flatten under the body and swing by real physics (today only an approximate swing) |
+| Motion | Nothing worse in `audit.py`; with fur, no part passes through another, no foot slides, no joint snaps | The bare skin passes too; motions join: sit down, stand up, start, stop, turn |
+| Expression | Calm and curious, the eyes look at something | What it wants is clear without words |
+| Light | Black arms and belly stand out from the background; it reads as a red panda at the size of a phone thumbnail | It stands in a real place, with matching shadows and surrounding light |
+| Tools | Faster only where the picture looks no worse | With a set and fur physics, a shot of 10 seconds still renders overnight |
+
+Whether it looks good is for the owner to say; clear away the plain faults first.
+
 ## Where the work stands
 
 Done: the drawings, the body with its hand-laid edge flow (`adult/topo.py`), the coat, the rig, the ten motions, the painted layer, the animator controls, the Blender and glTF exports, the game version and the live page.
