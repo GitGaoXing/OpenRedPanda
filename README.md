@@ -4,7 +4,7 @@
 
 <img src="docs/red-panda.png" width="560" alt="A furred red panda holding a yellow battery. A window in the battery shows the same red panda holding a smaller battery, and so on.">
 
-*Rendered in Blender from this model, without an image generator. The battery scene itself is not in this repository yet.*
+*Rendered in Blender from this model, without an image generator. The battery scene was a one-off and is not part of this repository.*
 
 OpenRedPanda is a furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built from code.
 One size table defines the animal; the drawings, the body, the coat and the rig are computed from it.
