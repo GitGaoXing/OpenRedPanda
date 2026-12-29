@@ -4,7 +4,7 @@
 
 <img src="docs/red-panda.png" width="560" alt="A furred red panda holding a yellow battery. A window in the battery shows the same red panda holding a smaller battery, and so on.">
 
-*Rendered in Blender from this model, without an image generator. The battery scene itself is not in this repository yet.*
+*Rendered in Blender from this model, without an image generator. The battery scene was a one-off and is not part of this repository.*
 
 OpenRedPanda is a furred, animated 3D model of an adult Chinese red panda (*Ailurus styani*), built from code.
 One size table defines the animal; the drawings, the body, the coat and the rig are computed from it.
@@ -14,7 +14,7 @@ A person sets the direction and judges the result, and AI writes the code.
 
 - **Done:** body, fur, rig, ten motions, a live web page, Blender and glTF exports, and a game version with four levels of detail.
 - **Not good enough yet:** as the sleeping animal sits up, its right knee sinks up to 3.4 cm into its belly. The fur hides it; the bare skin does not.
-- **Runs on Windows too:** stills and clips, tried on one laptop with an NVIDIA RTX 4060. The exports, the live page and the game version have not been run there, and AMD and Intel cards are untested.
+- **Runs on Windows too:** stills, clips and the Blender and glTF exports, tried on one laptop with an NVIDIA RTX 4060. The live page and the game version have not been run there, and AMD and Intel cards are untested.
 - **Not tried yet:** a game engine or a phone.
 
 Progress is posted on X: [@RedPandaXing](https://x.com/RedPandaXing). The full list of known faults is in [adult/README.md](adult/README.md) (Chinese).

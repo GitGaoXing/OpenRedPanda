@@ -1,0 +1,52 @@
+# Measures the bare skin in all motions on every pull request that can change it, and looks at every pull request for things that must not be public.
+name: Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Commit messages in English, no private paths, addresses or keys
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bad=0
+          if git log --format='%h %s' "$BASE..HEAD" | grep -P '\p{Han}'; then echo "Write commit messages in English."; bad=1; fi
+          found=$(git diff -U0 "$BASE...HEAD" | grep '^+' | grep -oP '/Users/[A-Za-z]+|[A-Za-z]:\\+Users\\+\w+|\b(192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}\b|BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{4}(?=[A-Za-z0-9]{26})|\bsk-ant-\w{4}(?=[\w-]{16})' || true)
+          if [ -n "$found" ]; then echo "$found"; echo "This must not be in a public repository."; bad=1; fi
+          exit $bad
+
+  skin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: touched
+        run: |
+          git diff --name-only HEAD^1 HEAD | grep -E '^(adult/.*\.(py|npz|json)|docs/turnaround/.*\.(py|json)|requirements\.txt|\.github/)' && echo "yes=1" >> "$GITHUB_OUTPUT" || echo "Nothing here changes the skin."
+      - uses: actions/setup-python@v5
+        if: steps.touched.outputs.yes
+        with:
+          python-version: '3.11'
+      - if: steps.touched.outputs.yes
+        run: grep -v '^bpy' requirements.txt > /tmp/r.txt && pip install -q -r /tmp/r.txt     # Blender is not needed
+      - if: steps.touched.outputs.yes
+        working-directory: adult
+        run: python -W ignore audit.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash                     # with pipefail
