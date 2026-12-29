@@ -61,16 +61,18 @@ def frames(c):
 
 
 class Bare:
-    def __init__(self):
-        skin, coat, s, _ = animal.dress(mesh.PLAIN)
-        self.rig = r = rig.Rig(skin, coat, s.v, s.q, s.n)
-        self.v, self.q = s.v, s.q
+    def __init__(self, r=None, v=None):
+        """`r`, `v`: a rig that is there already and the skin that counts as at rest, for jointed.py."""
+        if r is None:
+            skin, coat, s, _ = animal.dress(mesh.PLAIN)
+            r, v = rig.Rig(skin, coat, s.v, s.q, s.n), s.v
+        self.rig, self.v, self.q, n = r, v, r.q, mesh.normals(v, r.q)[0]
         w = r.w
         share = np.c_[w[:, :7].sum(1), w[:, 7], *(w[:, 8+5*j:13+5*j].sum(1) for j in range(4)), w[:, 28:28+rig.TAILS].sum(1)]
         self.of = {k: np.flatnonzero(share[:, j] > SURE) for j, k in enumerate(PARTS)}
-        self.of['trunk'] = np.setdiff1d(np.arange(len(s.v)), np.concatenate([self.of[k] for k in PARTS[1:]]))
-        t = np.concatenate([s.q[:, [0, 1, 2]], s.q[:, [0, 2, 3]]])
-        whose = np.zeros(len(s.v), int)
+        self.of['trunk'] = np.setdiff1d(np.arange(len(v)), np.concatenate([self.of[k] for k in PARTS[1:]]))
+        t = np.concatenate([self.q[:, [0, 1, 2]], self.q[:, [0, 2, 3]]])
+        whose = np.zeros(len(v), int)
         for j, k in enumerate(PARTS):
             whose[self.of[k]] = j
         self.faces = [t[(whose[t] == j).any(1)] for j in range(len(PARTS))]
@@ -82,7 +84,7 @@ class Bare:
         two = np.flatnonzero((e[1:] == e[:-1]).all(1))
         self.edge, self.sides = e[two], np.c_[f[two], f[two+1]]
         self.long = np.linalg.norm(self.v[self.edge[:, 0]]-self.v[self.edge[:, 1]], axis=1)
-        self.was = {k: x[0] for k, x in self.through(self.v, s.n)}
+        self.was = {k: x[0] for k, x in self.through(v, n)}
         self.lips = (self.v[self.edge[:, 0], 0] > LIPS[0]) & (self.v[self.edge[:, 0], 2] < LIPS[1])
 
     def lay(self, b, look, shift):
@@ -118,13 +120,11 @@ class Bare:
         f = f/(np.linalg.norm(f, axis=1)[:, None]+1e-12)
         return np.flatnonzero(np.einsum('ij,ij->i', f[self.sides[:, 0]], f[self.sides[:, 1]]) < -.3)
 
-    def measure(self, v):
-        """number and place of every fault that one picture shows"""
-        n = mesh.normals(v, self.q)[0]
-        out = {}
+    def deepest(self, v, n):
+        """For every part how deep it lies in another one, at which point of the skin, and in which part."""
         for a, (deep, of) in self.through(v, n):
             new, i = np.where(self.was[a] > 0, 0, deep), self.of[a]      # what touches at rest already is not a fault of the motion
-            worst, where = 0., ''
+            worst, point, other = 0., -1, ''
             for m in np.unique(of[new > max(worst, .1)]):
                 one = np.where(of == m, new, 0)
                 for j in np.argsort(-one)[:160].reshape(-1, 16):
@@ -133,9 +133,14 @@ class Bare:
                     j = j[one[j] > 0]; j = j[self.inside(v, n, i[j], m)]
                     if len(j):
                         if one[j[0]] > worst:
-                            worst, where = float(one[j[0]]), 'in %s (%.0f,%.0f,%.0f)' % (PARTS[m], *v[i[j[0]]])
+                            worst, point, other = float(one[j[0]]), int(i[j[0]]), PARTS[m]
                         break
-            out[f'through {a}'] = worst, where
+            yield a, worst, point, other
+
+    def measure(self, v):
+        """number and place of every fault that one picture shows"""
+        n = mesh.normals(v, self.q)[0]
+        out = {f'through {a}': (worst, 'in %s (%.0f,%.0f,%.0f)' % (other, *v[point]) if other else '') for a, worst, point, other in self.deepest(v, n)}
         i = self.folds(v); i = i[~self.lips[i]]
         out['folded'] = len(i), '(%.0f,%.0f,%.0f)' % tuple(np.median(v[self.edge[i, 0]], 0)) if len(i) else ''
         far = np.linalg.norm(v[self.edge[:, 0]]-v[self.edge[:, 1]], axis=1)/self.long

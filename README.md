@@ -88,6 +88,18 @@ All commands run in `adult/`. Results go to `adult/out/`, which is not part of t
 
 Rendering takes 10-20 GB of memory: run one at a time.
 
+### Page for checking joints
+
+A white model with a checkerboard on its bare skin, and a slider for every way in which a joint can turn (105 of them). The page runs `rig.py` itself in the browser, so any mix of joints gets the skin of the films, about a second after the slider stops.
+Under each slider: where the skin breaks when this joint alone turns (measured beforehand), the limits of the joint, and what the ten motions use. Any second of a motion can be the start.
+
+```sh
+.venv/bin/python -W ignore jointpage.py                                     # about 2 minutes; fetches 30 MB once
+.venv/bin/python -m http.server 8794 --bind 127.0.0.1 --directory out/joints
+```
+
+Open `http://localhost:8794/`.
+
 ### Live page
 
 The page draws the animal with fur in WebGL 2: turn it, zoom, switch motions, scrub.
