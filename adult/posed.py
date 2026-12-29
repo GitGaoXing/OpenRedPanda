@@ -34,7 +34,8 @@ def leg(kind, side, frames, toes, chest=None, raised=0.):
     """A leg of poses.py from the frames of its bones: the same balls of flesh, joints and angles as poses.fore and poses.hind give."""
     m = np.array([1, side, 1.])
     g = P.Leg()
-    g.frames, g.toes = frames, toes
+    g.frames, g.toes, g.rolls = frames, toes, True
+    upper = P.slack(g, kind, side)
     a, b = P.LEGS[kind]
     b = b*m
     if kind == 'fore':
@@ -43,14 +44,14 @@ def leg(kind, side, frames, toes, chest=None, raised=0.):
         rise = (S-chest(sho))@chest.R
         q = chest.R.T@frames[0].R
         skin = P.Frame(sho, chest(sho)+chest.R@(rise*[1, 1, .3 if rise[2] > 0 else 1]), chest.R@P.turn(np.degrees(np.arctan2(q[2, 0], q[0, 0]))/2))
-        on = [skin, *frames[1:]]
+        on = [skin, upper, *frames[2:]]
         b = b*(1-raised)+P.hand(b)*raised
         g.joints = np.array([frames[0](top), S, frames[2](elb), frames[3](wri), toes(toe)])
         g.angles = dict(shoulder=P.angle(g.joints[0], S, g.joints[2]), elbow=P.angle(*g.joints[1:4]), wrist=P.angle(g.joints[2], g.joints[3], frames[3](toe)))
         g.stretch = np.linalg.norm(g.joints[3]-S)/sum(P.length(P.FORE)[1:3])
     else:
         hip, kne, ank, bal, toe = [p*m for p in P.HIND]
-        on = frames
+        on = [frames[0], upper, *frames[2:]]
         g.joints = np.array([frames[1](hip), frames[2](kne), frames[3](ank), frames[3](bal), toes(toe)])
         g.angles = dict(hip=P.angle(g.joints[0]+frames[0].R@np.array([12, 0, 3.6]), g.joints[0], g.joints[1]), knee=P.angle(*g.joints[:3]), ankle=P.angle(*g.joints[1:4]))
         g.stretch = np.linalg.norm(g.joints[2]-g.joints[0])/sum(P.length(P.HIND)[:2])

@@ -49,15 +49,25 @@ class Bones {
     return [Math.atan2(-r(1, 2), r(2, 2)), Math.asin(Math.min(1, Math.max(-1, r(0, 2)))), Math.atan2(-r(0, 1), r(0, 0))].map(x => hand*x/rad);
   }
 
+  // poses.slack: the skin over upper arm and thigh stays behind when the bone turns a little about its own length, and takes a share of a large turn.
+  slack(B, U, sho, elb, [share, late]) {
+    const l = sum(elb, sho, -1), a = way(B, l), b = way(U, l), n = Math.sqrt(dot(a, a)*dot(b, b)), x = b.map(v => v/Math.sqrt(dot(b, b)));
+    const c = [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]].map(v => v/n), s = Math.hypot(...c), swung = mul(by(c.map(v => s < 1e-9 ? 0 : v/s*Math.atan2(s, dot(a, b)/n))), still(B));
+    const a1 = dot(axis(mul(still(U), flip(swung))), x), much = share*a1**3/(a1*a1+(late*rad)**2);
+    const R = mul(by(x.map(v => v*much)), swung), at = go(U, sho), p = way(R, sho);
+    for (let i = 0; i < 3; i++) R[4*i+3] = at[i]-p[i];
+    return R;
+  }
+
   palette(s, T = this.named(s)) {
     const M = this.M, out = ['pelvis', 'loin1', 'loin2', 'chest1', 'chest', 'neck1', 'neck2', 'head'].map(k => T[k]), sides = [[1, 'L'], [-1, 'R']], m = (p, k) => [p[0], k*p[1], p[2]];
     for (const [k, n] of sides) {
       const C = T.chest, B = T['blade.'+n], sho = m(M.fore[1], k), q = mul(flip(C), still(B)), half = Math.atan2(q[8], q[0])/2, on = go(C, sho);
       const rise = back(C, sum(go(B, sho), on, -1)); if (rise[2] > 0) rise[2] *= .3;
       const R = mul(still(C), nose(half)), at = sum(on, way(C, rise)), p = way(R, sho); for (let i = 0; i < 3; i++) R[4*i+3] = at[i]-p[i];
-      out.push(R, ...['upperarm', 'forearm', 'hand', 'fingers'].map(b => T[`${b}.${n}`]));
+      out.push(R, this.slack(B, T['upperarm.'+n], sho, m(M.fore[2], k), M.slack.fore), ...['forearm', 'hand', 'fingers'].map(b => T[`${b}.${n}`]));
     }
-    for (const [, n] of sides) out.push(T.pelvis, ...['thigh', 'shin', 'foot', 'toes'].map(b => T[`${b}.${n}`]));
+    for (const [k, n] of sides) out.push(T.pelvis, this.slack(T.pelvis, T['thigh.'+n], m(M.hind[0], k), m(M.hind[1], k), M.slack.hind), ...['shin', 'foot', 'toes'].map(b => T[`${b}.${n}`]));
     for (let i = 1; i <= 18; i++) out.push(T['tail'+String(i).padStart(2, '0')]);
     sides.forEach(([k], j) => M.helped.forEach(([a, b, p]) => {
       const A = out[8+5*j+a], B = out[8+5*j+b], v = axis(mul(flip(A), still(B))), H = mul(still(A), by(v.map(x => x/2))), at = m(M.fore[p], k), o = sum(go(A, at), go(B, at)).map(x => x/2), q = way(H, at);

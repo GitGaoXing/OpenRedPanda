@@ -212,8 +212,8 @@ def ears(s, carry):
         carry[f'scalp.{n}'], carry[f'ear.{n}'] = f'mch_scalp.{n}', f'mch_ear.{n}'
 
 
-def limb(s, name, n, base, joints, foot, hold):
-    """Two bones that reach from a joint to a foot: they are solved once, then laid onto the solution by the smallest turns, as poses.reach and poses.swing do. Returns the bones to hang the skin on."""
+def limb(s, name, n, base, joints, foot, hold, turns):
+    """Two bones that reach from a joint to a foot: they are solved once, then laid onto the solution by the smallest turns, as poses.reach and poses.hinged do. `turns` is the control that says whether the upper bone turns about itself. Returns the two bones and the one that carries the skin of the upper one."""
     a, b, c = joints
     up, low = (f'mch_{k}.{n}' for k in name)
     s.bone(f'mch_goal_{name[0]}.{n}', c, foot)
@@ -224,11 +224,23 @@ def limb(s, name, n, base, joints, foot, hold):
     s.bone(f'mch_ik_{name[0]}.{n}', a, base, to=b)
     s.bone(f'mch_ik_{name[1]}.{n}', b, f'mch_ik_{name[0]}.{n}', to=c)
     s.con(f'mch_ik_{name[1]}.{n}', 'IK', f'mch_reach_{name[0]}.{n}', pole=hold, chain_count=2, use_stretch=False, iterations=500)
-    s.bone(up, a, base, to=b)
+    # Seen from the bone, x is the hinge at its far end and z the way in which the lower bone bends. So the upper one, once it points at elbow or knee, only has to turn about itself until z faces the far end.
+    u, v = TURN@unit(b-a), TURN@unit(c-b)
+    x = unit(np.cross(u, v)); x = x*np.sign(x[0]); z = np.cross(x, u)
+    s.bone(up, a, base, axes=np.stack([x, u, z], 1), long=float(np.linalg.norm(b-a)))
     s.con(up, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
+    s.con(up, 'LOCKED_TRACK', f'mch_reach_{name[0]}.{n}', driven=('a', dict(a=(turns, 'roll'))), lock_axis='LOCK_Y', track_axis='TRACK_Z' if z@v > 0 else 'TRACK_NEGATIVE_Z')
+    # The skin over the upper bone takes a share of that turn only, see poses.slack.
+    share, late = P.SLACK['fore' if name[0] == 'upperarm' else 'hind']
+    skin = s.bone(f'mch_{name[0]}_skin.{n}', a, base, axes=np.stack([x, u, z], 1), long=float(np.linalg.norm(b-a)))
+    s.con(skin, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
+    if share:
+        plain = s.bone(f'mch_{name[0]}_plain.{n}', a, base, axes=np.stack([x, u, z], 1), long=float(np.linalg.norm(b-a)))      # the bone as it would be without that turn
+        s.con(plain, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
+        s.con(skin, 'LOCKED_TRACK', f'mch_reach_{name[0]}.{n}', driven=(f'{share}*a*b*b/(b*b+{np.radians(late)**2:.6f})', dict(a=(turns, 'roll'), b=(up, f'FROM {plain}'))), lock_axis='LOCK_Y', track_axis='TRACK_Z' if z@v > 0 else 'TRACK_NEGATIVE_Z')
     s.bone(low, b, up, to=c)
     s.con(low, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}', head_tail=1.)
-    return up, low
+    return up, low, skin
 
 
 def aim(s, kind, k, n, base):
@@ -246,6 +258,7 @@ def foot_(s, kind, k, n, base, free=None):
     ctl = f"ctl_{'foot' if kind == 'hind' else 'hand'}.{n}"
     s.prop(ctl, 'heel', 0., -30, 90, '脚跟抬起，脚尖留在地上（度）')
     s.prop(ctl, 'toes', 0., -40, 130, '脚掌前端往下弯（度）')
+    s.prop(ctl, 'roll', 1., 0, 1, '大臂或大腿绕自己的长轴转，让肘或膝只往一个方向弯；0：不转（只有吃竹叶这段用）')
     s.bone(f'mch_roll_{kind}.{n}', at, base)
     s.drive(f'mch_roll_{kind}.{n}', 'rotation_euler', 0, 'radians(a)'+('*(1-b)' if free else ''), a=(ctl, 'heel'), **(dict(b=free) if free else {}))
     s.bone(f'mch_front_{kind}.{n}', at, base)
@@ -257,12 +270,12 @@ def hind(s, carry, k, n):
     joints = [side(p, k) for p in P.HIND[:3]]
     s.bone(f'ctl_foot.{n}', side(GROUND['hind'], k), 'ctl_root', long=3)
     roll, front = foot_(s, 'hind', k, n, f'ctl_foot.{n}')
-    up, low = limb(s, ('thigh', 'shin'), n, 'ctl_hips', joints, roll, aim(s, 'hind', k, n, 'ctl_hips'))
+    up, low, skin = limb(s, ('thigh', 'shin'), n, 'ctl_hips', joints, roll, aim(s, 'hind', k, n, 'ctl_hips'), f'ctl_foot.{n}')
     s.bone(f'mch_foot.{n}', joints[2], low)
     s.con(f'mch_foot.{n}', 'COPY_ROTATION', roll)
     s.bone(f'mch_toes.{n}', side(GROUND['hind'], k), f'mch_foot.{n}')
     s.con(f'mch_toes.{n}', 'COPY_ROTATION', front)
-    carry.update({f'hip.{n}': 'ctl_hips', f'thigh.{n}': up, f'shin.{n}': low, f'foot.{n}': f'mch_foot.{n}', f'toes.{n}': f'mch_toes.{n}'})
+    carry.update({f'hip.{n}': 'ctl_hips', f'thigh.{n}': skin, f'shin.{n}': low, f'foot.{n}': f'mch_foot.{n}', f'toes.{n}': f'mch_toes.{n}'})
 
 
 def fore(s, carry, k, n):
@@ -316,7 +329,7 @@ def fore(s, carry, k, n):
     for b, kind, (one, two, three) in ((f'mch_hold.{n}', 'COPY_TRANSFORMS', (ctl, f'ctl_raised.{n}', f'mch_free_front.{n}')), (f'mch_hold_elbow.{n}', 'COPY_LOCATION', (elbow, f'mch_way_elbow.{n}', f'ctl_free_forearm.{n}'))):
         s.con(b, kind, one); s.con(b, kind, two, driven=into); s.con(b, kind, three, driven=('a', dict(a=free)))
     roll, front = foot_(s, 'fore', k, n, f'mch_hold.{n}', free)
-    up, low = limb(s, ('upperarm', 'forearm'), n, blade, [sho, elb, wri], roll, f'mch_hold_elbow.{n}')
+    up, low, skin = limb(s, ('upperarm', 'forearm'), n, blade, [sho, elb, wri], roll, f'mch_hold_elbow.{n}', ctl)
     # The two bones of the forearm let the hand turn about its length: the skin of the forearm takes a share of that.
     s.bone(f'mch_untwisted.{n}', elb, up, to=wri)
     s.con(f'mch_untwisted.{n}', 'DAMPED_TRACK', f'mch_ik_forearm.{n}', head_tail=1.)
@@ -329,9 +342,9 @@ def fore(s, carry, k, n):
     s.con(f'mch_hand.{n}', 'COPY_ROTATION', roll)
     s.bone(f'mch_fingers.{n}', at, f'mch_hand.{n}')
     s.con(f'mch_fingers.{n}', 'COPY_ROTATION', front)
-    carry.update({f'shoulder.{n}': f'mch_shoulder.{n}', f'upperarm.{n}': up, f'forearm.{n}': low, f'hand.{n}': f'mch_hand.{n}', f'fingers.{n}': f'mch_fingers.{n}'})
+    carry.update({f'shoulder.{n}': f'mch_shoulder.{n}', f'upperarm.{n}': skin, f'forearm.{n}': low, f'hand.{n}': f'mch_hand.{n}', f'fingers.{n}': f'mch_fingers.{n}'})
     # Helper bones that make half of the turn of a joint.
-    for name, a, b, p in (('elbow_half', up, low, elb), ('wrist_half', low, f'mch_hand.{n}', wri)):
+    for name, a, b, p in (('elbow_half', skin, low, elb), ('wrist_half', low, f'mch_hand.{n}', wri)):
         s.bone(f'mch_{name}_full.{n}', p, b)
         s.bone(f'mch_{name}.{n}', p, a)
         s.con(f'mch_{name}.{n}', 'COPY_ROTATION', f'mch_{name}_full.{n}', influence=.5)
@@ -451,7 +464,8 @@ class Values:
         foot, front = (np.array([TURN@R@TURN.T for R in q]) for q in ([g.frames[3].R for g in legs], [g.toes.R for g in legs]))
         rel = foot.transpose(0, 2, 1)@front
         a = np.degrees(np.unwrap(np.arctan2(rel[:, 2, 1], rel[:, 2, 2])))
-        self.put(ctl, location=np.array([TURN@(g.frames[3](p)-p) for g in legs]), rotation=euler(foot if closed else front), heel=np.zeros(len(a)) if closed else -a, toes=a if closed else np.zeros(len(a)))
+        self.put(ctl, location=np.array([TURN@(g.frames[3](p)-p) for g in legs]), rotation=euler(foot if closed else front), heel=np.zeros(len(a)) if closed else -a, toes=a if closed else np.zeros(len(a)),
+                 roll=np.full(len(a), float(getattr(legs[0], 'rolls', True))))
 
     def leg(self, legs, kind, k, s, n):
         self.sole(legs, kind, k, s, False)
@@ -463,7 +477,7 @@ class Values:
         self.sole(legs, 'fore', k, s, any(holds))
         self.aim(legs, 'fore', k, s, 1)
         c = f'ctl_hand.{s}'
-        self.put(c, space=np.zeros(n), free=np.zeros(n), twist=.5*np.array(holds, float), fist=np.zeros(n), thumb=np.zeros(n), blade=np.ones(n), **{'raise': np.zeros(n)})
+        self.put(c, space=np.zeros(n), free=np.zeros(n), twist=np.array([g.share for g in legs]), fist=np.zeros(n), thumb=np.zeros(n), blade=np.ones(n), **{'raise': np.zeros(n)})
         self.put(f'ctl_raised.{s}', location=np.zeros((n, 3)), rotation=np.zeros((n, 3)))
         for q in ('upperarm', 'forearm', 'hand'):
             self.put(f'ctl_free_{q}.{s}', rotation=np.zeros((n, 3)))

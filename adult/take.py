@@ -24,7 +24,7 @@ class Reader:
     def __init__(self, o):
         import bpy
         self.bpy, self.o = bpy, o
-        self.names = [f'ctl_{k}' if k[:5] == 'blade' else k for k in posed.BONES]
+        self.names = [f'ctl_{k}' if k[:5] == 'blade' else f'mch_{k}' if k.split('.')[0] in ('upperarm', 'thigh') else k for k in posed.BONES]         # the skin follows these bones only in part
         self.names += [f'{k}.{s}' for s in 'LR' for k in digits.NAMES]+['eye.L', 'eye.R']
         self.index = {k: i for i, k in enumerate(self.names)}
         self.rest = np.linalg.inv(np.array([np.array(o.data.bones[k].matrix_local) for k in self.names]))

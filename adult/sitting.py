@@ -40,16 +40,19 @@ def grip(g, much):
     axis = unit(g.joints[3]-g.joints[2])
     a = (twist(hand.R@lower.R.T, axis)+np.pi) % (2*np.pi)-np.pi
     g.twist = np.degrees(a)
-    lower.R = Rotation.from_rotvec(axis*a*.5).as_matrix()@lower.R
+    if not g.rolls:                                     # else poses.fore has done it
+        g.share = .5
+        lower.R = Rotation.from_rotvec(axis*a*.5).as_matrix()@lower.R
     tip = P.TIP['fore']
     g.toes = P.Frame(tip, hand(tip), hand.R@P.turn(-much))
     return g
 
 
-def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, sway=0., down=0., rolls=None, yaws=None):
+def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, sway=0., down=0., rolls=None, yaws=None, limbs=True):
     """`head`, `look`, `tilt` turn the head up, to its left, and its left side up. `chest` tips the chest further up. `hold` is the hand that holds: place of the wrist, turn of the hand, how far it is
     closed and the pole of the elbow, all for the animal's left; `prop` is 1 if the left hand holds, -1 if the right one does. `down` is how far that hand stands on the ground.
-    `rolls` and `yaws` turn every bone of the back sideways, as in poses.spine; without them `lean` tips chest and neck."""
+    `rolls` and `yaws` turn every bone of the back sideways, as in poses.spine; without them `lean` tips chest and neck.
+    `limbs`: upper arms and thighs turn about themselves (`rolls` in poses.fore)."""
     c = CHEST+chest
     b1 = np.array([.12, .28, .36, .24])*(c-PELVIS)
     neck = np.array([8., 14.])
@@ -62,17 +65,17 @@ def seated(head=0., look=0., tilt=0., lean=0., chest=0., hold=None, prop=-1, swa
     for k, n in ((1, 'L'), (-1, 'R')):
         toe = np.array([13.6, 7.4*k, 0])
         ankle = toe+P.turn(20*k, 'z')@((P.HIND[2]-P.TIP['hind'])*[1, 0, 1])
-        b.legs['hind'+n] = P.hind(b.pelvis, k, ankle, 0., pole=np.array([.5, .5*k, 1.]), yaw=20)
+        b.legs['hind'+n] = P.hind(b.pelvis, k, ankle, 0., pole=np.array([.5, .5*k, 1.]), yaw=20, rolls=limbs)
         if k == prop and hold is not None:
             wrist, R, closed, pole = hold
             m = np.diag([1., k, 1.])
-            g = P.fore(b.chest, k, np.asarray(wrist, float)*[1, k, 1], paw=m@R@m, blade=5-27*down, pole=np.asarray(pole, float)*[1, k, 1])
+            g = P.fore(b.chest, k, np.asarray(wrist, float)*[1, k, 1], paw=m@R@m, blade=5-27*down, pole=np.asarray(pole, float)*[1, k, 1], rolls=limbs, twist=.5)
             b.legs['fore'+n] = grip(g, closed)
             b.hands[(1-k)//2] = 1.-down
             b.holds = g
         else:
             wrist = np.array([STAND, (1.6 if hold is not None else 3.6)*k, P.FORE[3][2]])
-            b.legs['fore'+n] = P.fore(b.chest, k, wrist, yaw=-8, blade=-22, pole=np.array([-1., .25*k, 0]))
+            b.legs['fore'+n] = P.fore(b.chest, k, wrist, yaw=-8, blade=-22, pole=np.array([-1., .25*k, 0]), rolls=limbs)
     return b
 
 
