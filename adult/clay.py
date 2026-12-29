@@ -2,6 +2,7 @@
 import os
 import numpy as np
 from PIL import Image
+import device
 
 LOOK = dict(side=(0, 0), front=(90, 0), back=(-90, 0), top=(0, 89.9), bottom=(0, -89.9), three=(50, 14), rear=(-45, 20), low=(55, -22), high=(62, 35))      # turn from the left side towards the face, height
 
@@ -19,11 +20,7 @@ def scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     s.render.engine = 'CYCLES'
-    p = bpy.context.preferences.addons['cycles'].preferences
-    p.compute_device_type = 'METAL'; p.get_devices()
-    for d in p.devices:
-        d.use = d.type == 'METAL'
-    s.cycles.device = 'GPU'
+    device.choose(bpy, s)
     s.view_settings.view_transform = 'Standard'
     return bpy, s
 
@@ -86,7 +83,7 @@ def render(parts, out, views, centre=None, wide=None, px=14, samples=24, cols=2,
         s.render.resolution_x, s.render.resolution_y = int(w*px), int(h*px)
         for l, (side, lift) in zip(suns, ((-.8, 1.1), (1., .1))):
             l.rotation_euler = (-Vector((to+side*right+lift*up).tolist())).to_track_quat('-Z', 'Y').to_euler()
-        s.render.filepath = f'{out}.{n}.png'
+        s.render.filepath = os.path.abspath(f'{out}.{n}.png')
         bpy.ops.render.render(write_still=True)
         ims.append(Image.open(f'{out}.{n}.png').convert('RGB'))
         ims[-1].load(); os.remove(f'{out}.{n}.png')

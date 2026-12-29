@@ -240,7 +240,8 @@ def names():
 
 def font(size):
     from PIL import ImageFont
-    for f in ('/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/Hiragino Sans GB.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'):
+    for f in ('/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/Hiragino Sans GB.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+              f'{os.environ.get("WINDIR", "C:/Windows")}/Fonts/msyh.ttc'):
         if Path(f).exists():
             return ImageFont.truetype(f, size)
     return ImageFont.load_default(size)

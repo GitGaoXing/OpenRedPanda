@@ -181,6 +181,7 @@ def along(clips):
         out = np.empty((sum(len(k['off']) for k in d), *d[0]['off'].shape[1:]), 'f')
         for i, k in enumerate(d):
             out[i::WORKERS] = k['off']
+            k.close()                                   # Windows does not delete an open file
     return out
 
 

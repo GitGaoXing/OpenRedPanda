@@ -1,6 +1,7 @@
 """Studio: camera, sky, materials and the picture. Hair, skin and eyes are shaded for Cycles on the graphics chip."""
 import os
 import numpy as np
+import device
 import paint
 from shape import unit as norm
 
@@ -85,7 +86,7 @@ class Studio:
 
     def shoot(self, camera, out, px):
         self.place(camera, px)
-        self.scene.render.filepath = str(out)
+        self.scene.render.filepath = os.path.abspath(out)         # Blender on Windows takes a relative path from the root of the drive
         self.bpy.ops.render.render(write_still=True)
 
     def place(self, camera, px):
@@ -300,11 +301,7 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
     y.max_bounces, y.transmission_bounces, y.glossy_bounces, y.diffuse_bounces = 32, 32, 32, 4
     s.cycles_curves.shape = 'RIBBONS'
     s.view_settings.view_transform = 'Standard'
-    p = bpy.context.preferences.addons['cycles'].preferences
-    p.compute_device_type = 'METAL'; p.get_devices()
-    for d in p.devices:
-        d.use = d.type == 'METAL'
-    y.device = 'GPU'
+    print('rendering on', *device.choose(bpy, s), flush=True)
     r.film_transparent = clear
 
 

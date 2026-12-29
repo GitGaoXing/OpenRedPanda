@@ -1,4 +1,5 @@
 """Draws the four views of panda.py. Usage: sheet.py   writes 1-body.svg/png, 2-structure.svg/png, 3-head.svg/png beside itself."""
+import os
 from pathlib import Path
 from contextlib import contextmanager
 from functools import lru_cache
@@ -13,7 +14,10 @@ if __name__ == '__main__':                       # the drawings show the ears at
     earmove.place()
 
 HERE = Path(__file__).parent
-FONT = '/System/Library/Fonts/Hiragino Sans GB.ttc'
+# Name of the letters and the files that hold them: that of the Mac, or that of Windows with its bold letters in a file of their own.
+FONT, FILES = 'Hiragino Sans GB', ['/System/Library/Fonts/Hiragino Sans GB.ttc']
+if os.name == 'nt':
+    FONT, FILES = 'Microsoft YaHei', [f'{os.environ.get("WINDIR", "C:/Windows")}/Fonts/{k}.ttc' for k in ('msyh', 'msyhbd')]
 INK, SOFT, GUIDE, BUILD, BONE = '#2b2723', '#6d625a', '#9fb4c9', '#3d7fc0', '#c2502e'
 RUST, PALE, DARK, WHITE, RING = '#efc9a6', '#f6e0c6', '#8a807b', '#fffdf8', '#e2ad80'
 FAWN, LID = '#e3bd90', '#bb8a68'          # light brown brow above the eye, fold of the lower lid
@@ -97,15 +101,15 @@ class Sheet:
         look = ' font-weight="bold"' if bold else ''
         edge = ' stroke="#fdfcf9" stroke-width="7" stroke-linejoin="round"'
         for more in ((edge, '') if halo else ('',)):
-            self.out.append(f'<text x="{x:.0f}" y="{y:.0f}" font-family="Hiragino Sans GB" font-size="{size}" fill="{colour}" text-anchor="{anchor}"{look}{more}>{words}</text>')
+            self.out.append(f'<text x="{x:.0f}" y="{y:.0f}" font-family="{FONT}" font-size="{size}" fill="{colour}" text-anchor="{anchor}"{look}{more}>{words}</text>')
 
     def raw(self, x1, y1, x2, y2, colour=GUIDE, width=1.3, dash='7 6'):
         self.out.append(f'<path d="M{x1:.1f} {y1:.1f}L{x2:.1f} {y2:.1f}" stroke="{colour}" stroke-width="{width}"'+(f' stroke-dasharray="{dash}"' if dash else '')+'/>')
 
     def save(self, stem):
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" viewBox="0 0 {self.w} {self.h}"><rect width="100%" height="100%" fill="#fdfcf9"/>'+''.join(self.out)+'</svg>'
-        (HERE/f'{stem}.svg').write_text(svg)
-        (HERE/f'{stem}.png').write_bytes(bytes(resvg_py.svg_to_bytes(svg_string=svg, font_files=[FONT], skip_system_fonts=True)))
+        (HERE/f'{stem}.svg').write_text(svg, encoding='utf-8')
+        (HERE/f'{stem}.png').write_bytes(bytes(resvg_py.svg_to_bytes(svg_string=svg, font_files=FILES, skip_system_fonts=True)))
 
 
 def _point(p):

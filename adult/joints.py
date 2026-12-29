@@ -23,7 +23,7 @@ CLIPS = dict(idle='idle', walk='walk_side', yawn='yawn', threat='threat', eat='e
 HELPERS, ROUNDS, WORKERS, MOMENTS = 24, 15, 6, 210      # new joints; rounds of the fit; processes; poses the fit looks at
 EVERY = dict(walk=1)                                    # every how many frames of a clip are worked out, otherwise 3
 MOST = 4
-SKIP = {'blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'take.py', 'panel.py', 'handles.py', 'correct.py', 'controls.py', 'cards.py', 'baked.py', 'match.py', 'game.py', 'glb.py'}      # these do not move the skin
+SKIP = {'blend.py', 'studio.py', 'device.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'take.py', 'panel.py', 'handles.py', 'correct.py', 'controls.py', 'cards.py', 'baked.py', 'match.py', 'game.py', 'glb.py'}      # these do not move the skin
 
 
 def frames(name):
@@ -58,6 +58,7 @@ def samples():
         X, M = np.empty((n, *d[0]['X'].shape[1:]), 'f'), np.empty((n, *d[0]['M'].shape[1:]), 'f')
         for i, k in enumerate(d):
             X[i::WORKERS], M[i::WORKERS] = k['X'], k['M']
+            k.close()                                   # Windows does not delete an open file
     return X, M
 
 
