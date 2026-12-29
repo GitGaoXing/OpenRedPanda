@@ -13,7 +13,7 @@ A person sets the direction and judges the result, and AI writes the code.
 ## Where it stands
 
 - **Done:** body, fur, rig, ten motions, a live web page, Blender and glTF exports, and a game version with four levels of detail.
-- **Not good enough yet:** as the sleeping animal sits up, its right knee sinks up to 3.4 cm into its belly. The fur hides it; the bare skin does not.
+- **Not good enough yet:** as the sleeping animal wakes, its right knee sinks nearly 2 cm into its belly. The fur hides it; the bare skin does not.
 - **Runs on Windows too:** stills, clips and the Blender and glTF exports, tried on one laptop with an NVIDIA RTX 4060. The live page and the game version have not been run there, and AMD and Intel cards are untested.
 - **Not tried yet:** a game engine or a phone.
 
