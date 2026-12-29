@@ -107,4 +107,4 @@ def dress(bpy, rigged, skin_bones):
     assert not missing, missing
     for k in (HAND, FREE, FINE, HELP, SKIN):
         lists[k].is_visible = False
-    t = bpy.data.texts.new('panda_panel.py'); t.write((Path(__file__).parent/'panel.py').read_text()); t.use_module = True
+    t = bpy.data.texts.new('panda_panel.py'); t.write((Path(__file__).parent/'panel.py').read_text(encoding='utf-8')); t.use_module = True

@@ -14,7 +14,8 @@ A person sets the direction and judges the result, and AI writes the code.
 
 - **Done:** body, fur, rig, ten motions, a live web page, Blender and glTF exports, and a game version with four levels of detail.
 - **Not good enough yet:** as the sleeping animal sits up, its right knee sinks up to 3.4 cm into its belly. The fur hides it; the bare skin does not.
-- **Not tried yet:** a game engine, a phone, or any computer other than an Apple silicon Mac.
+- **Runs on Windows too:** stills and clips, tried on one laptop with an NVIDIA RTX 4060. The exports, the live page and the game version have not been run there, and AMD and Intel cards are untested.
+- **Not tried yet:** a game engine or a phone.
 
 Progress is posted on X: [@RedPandaXing](https://x.com/RedPandaXing). The full list of known faults is in [adult/README.md](adult/README.md) (Chinese).
 
@@ -39,6 +40,37 @@ Needs [uv](https://docs.astral.sh/uv/). Developed on an Apple silicon Mac with 6
 cd adult
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r ../requirements.txt
+```
+
+### Windows
+
+Needs Windows 10 or 11, [uv](https://docs.astral.sh/uv/) and a graphics card with a current driver. The renderer picks the card by itself: OptiX, then CUDA (NVIDIA), HIP (AMD), oneAPI (Intel).
+Without a usable card it stops with an error; it never falls back to the processor.
+On a laptop with an RTX 4060 (8 GB) and 32 GB of memory the small test picture takes about two minutes the first time and one minute after that; a frame of 1228 x 1080 pixels with 64 samples takes about 34 seconds, 13 GB of memory and 3.4 GB of video memory.
+In PowerShell:
+
+```powershell
+cd adult
+uv venv --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe -r ..\requirements.txt
+.venv\Scripts\python.exe -W ignore mesh.py 2
+.venv\Scripts\python.exe -W ignore film.py still out/three.png stand three 12 16
+```
+
+If uv reports `403 Forbidden` for `download.blender.org`, install the same versions from PyPI alone:
+
+```powershell
+(Get-Content ..\requirements.txt) -notmatch 'index-url' | Set-Content $env:TEMP\red-panda.txt
+uv pip install --python .venv\Scripts\python.exe -r $env:TEMP\red-panda.txt
+```
+
+In all commands below write `.venv\Scripts\python.exe` for `.venv/bin/python`. To put a variable such as `LAYER` in front of a command, set it first: `$env:LAYER = 'path\to\picture.png'`.
+The folder of the live page is made like this:
+
+```powershell
+New-Item -ItemType Directory -Force out\live\model
+Copy-Item web\* out\live
+Copy-Item out\web\* out\live\model
 ```
 
 ## Run

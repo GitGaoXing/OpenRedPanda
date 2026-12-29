@@ -521,7 +521,7 @@ def page():
         (OUT/f).write_bytes((HERE/'web'/f).read_bytes())
     (OUT/'lib').mkdir(exist_ok=True)
     for f in ('build/three.webgpu.js', 'build/three.tsl.js', 'build/three.nodes.js', 'build/three.core.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/utils/BufferGeometryUtils.js', 'examples/jsm/utils/SkeletonUtils.js'):
-        (OUT/'lib'/Path(f).name).write_text((three/f).read_text().replace("'../utils/", "'./"))
+        (OUT/'lib'/Path(f).name).write_text((three/f).read_text(encoding='utf-8').replace("'../utils/", "'./"), encoding='utf-8')
 
 
 def main(*levels):

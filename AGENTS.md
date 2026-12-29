@@ -11,7 +11,7 @@ by `adult/take.py` and is then a motion like the others.
 ## Set up a new machine
 
 Needs [uv](https://docs.astral.sh/uv/), Python 3.11 (uv fetches it) and, for rendering, a GPU and 10-20 GB of free memory.
-Everything was developed and run on an Apple silicon Mac; other systems are untested.
+Developed on an Apple silicon Mac. Stills and clips also run on Windows with an NVIDIA card (commands in `README.md`); `adult/device.py` picks the graphics chip. Exports, the live page and the game version have not been run on Windows, and AMD and Intel cards are untested.
 
 ```sh
 cd adult

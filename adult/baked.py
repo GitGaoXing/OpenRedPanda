@@ -8,6 +8,7 @@ lights them, to those of the high quality stills; match.py measures it. It need 
 import hashlib
 import inspect
 import multiprocessing
+import multiprocessing.pool
 import time
 import numpy as np
 from PIL import Image
@@ -53,7 +54,7 @@ def lay(hairs, v, q, n):
         ok = np.linalg.norm(uv[b]-uv[a], axis=2) < np.linalg.norm(p[b]-p[a], axis=2)*190+4                # not across a cut of the map
         parts.append([x[ok].astype('f') for x in (uv[a], uv[b], high[a], high[b], c[a], c[b])])
     A, B, low, high, ca, cb = (np.concatenate(x) for x in zip(*parts)); del parts
-    many = np.maximum(np.ceil(np.abs(B-A).max(1)).astype(int), 1); start = np.r_[0, np.cumsum(many)]
+    many = np.maximum(np.ceil(np.abs(B-A).max(1)).astype(int), 1); start = np.r_[0, np.cumsum(many, dtype='i8')]
     top = np.zeros(W*W, 'u8')                           # height in the upper bits, number of the place on a hair in the lower 40
     cuts = np.r_[np.unique(np.searchsorted(start, np.arange(0, start[-1], 4000000))), len(many)]
     for x, y in zip(cuts[:-1], cuts[1:]):
@@ -81,7 +82,8 @@ def run(a, near, good):
     """Only the highest bit of each hair was kept: colour runs on along the hair, or the tips show as dots."""
     global _run
     _run = a.astype('f'), near, good.astype('f'); cut = np.linspace(0, N, 17).astype(int)
-    with multiprocessing.get_context('fork').Pool(4) as pool:
+    fork = 'fork' in multiprocessing.get_all_start_methods()                # Windows has none: threads share the pictures there
+    with multiprocessing.get_context('fork').Pool(4) if fork else multiprocessing.pool.ThreadPool(4) as pool:
         return np.concatenate(pool.map(_row, list(zip(cut[:-1], cut[1:]))))
 
 
