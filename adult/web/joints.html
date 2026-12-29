@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>小熊猫关节调试台</title>
+<meta name="claude:search" content="小熊猫三维白模的关节调试页：棋盘格皮肤，每个关节的每种转动各有一根滑杆，标出活动范围、动作里用到的范围和皮肤出问题的位置。能看拉伸、骨架和肌肉，能从走路、睡觉等动作的任一秒取姿势再调。A joint and skin deformation test bench for a red panda model.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light; --paper: #fbfbf8; --ink: #20262a; --soft: #5d676c; --line: #d3d8d6; --on: #20262a; --hot: #c4124f; --ok: #c9d0cd; --warn: #e79b1c; --bad: #cf2f22; --use: #2b6f9e; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body { font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: var(--ink); background: var(--paper); display: grid; grid-template-columns: minmax(0, 1fr) 400px; overflow: hidden; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button, select { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; min-height: 34px; cursor: pointer; }
+button:hover, select:hover { border-color: var(--soft); }
+button[aria-pressed=true], button[aria-selected=true] { background: var(--on); border-color: var(--on); color: #fff; }
+button:disabled, select:disabled, input:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+#stage { position: relative; min-height: 0; background: #8f938f; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.bar { position: absolute; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; pointer-events: none; }
+.bar > * { pointer-events: auto; }
+#top { top: 12px; } #low { bottom: 12px; align-items: flex-end; justify-content: space-between; }
+.set { display: flex; } .set button { border-radius: 0; margin-left: -1px; } .set button:first-child { border-radius: 6px 0 0 6px; margin: 0; } .set button:last-child { border-radius: 0 6px 6px 0; }
+#found { background: var(--paper); border-radius: 8px; padding: 9px 13px; width: 310px; font-size: 14px; }
+#found b { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#found b::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; } #found[data-s=exact] b::before { background: #2d8a55; } #found[data-s=wait] b::before { background: var(--warn); } #found[data-s=fail] b::before { background: var(--bad); }
+#found ul { list-style: none; margin: 4px 0 0; padding: 0; } #found li button { border: 0; padding: 2px 0; min-height: 28px; text-align: left; background: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; } #found li button:hover { text-decoration-color: currentcolor; }
+#found progress { width: 100%; height: 6px; display: block; margin: 6px 0 2px; accent-color: var(--ink); } #found progress[hidden] { display: none; }
+#key { font-size: 13px; background: var(--paper); border-radius: 8px; padding: 6px 10px; } #key i { display: block; height: 8px; width: 190px; margin-bottom: 2px; background: linear-gradient(90deg, #1454b3, #e0e0e0 50%, #cc3d14); } #key span { display: flex; justify-content: space-between; } #key[hidden] { display: none; }
+#side { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#head { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 19px; line-height: 1.25; margin: 0 0 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row + .row { margin-top: 8px; }
+#clip { flex: 1; } #time { flex: 1 1 100%; accent-color: var(--ink); } #clock { font-variant-numeric: tabular-nums; }
+#groups { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 16px 0; } #groups button { padding: 3px 9px; }
+#legend { font-size: 13px; color: var(--soft); padding: 8px 16px 0; } #legend span { white-space: nowrap; margin-right: 10px; } #legend i { display: inline-block; width: 18px; height: 6px; vertical-align: middle; margin-right: 4px; }
+#joints { overflow-y: auto; padding: 0 16px 24px; flex: 1; min-height: 0; }
+.joint { padding: 12px 0 6px; border-bottom: 1px solid var(--line); } .joint h2 { font-size: 16px; margin: 0; } .joint h2 button { border: 0; padding: 0; min-height: 28px; font-weight: 600; background: none; } .joint[data-on] h2 button { color: var(--hot); }
+.way { padding: 5px 0 7px; } .name { display: flex; align-items: center; gap: 6px; } .name label { flex: 1; } .name .angle { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.name input { width: 66px; text-align: right; border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; background: #fff; font-variant-numeric: tabular-nums; } .name button { padding: 0 7px; min-height: 28px; border-color: transparent; background: none; color: var(--soft); }
+.out .name input { color: var(--hot); border-color: var(--hot); }
+.track { position: relative; height: 34px; } .track svg { position: absolute; left: 9px; right: 9px; top: 0; width: calc(100% - 18px); height: 34px; overflow: visible; }
+.track input { position: absolute; inset: 0; width: 100%; height: 34px; margin: 0; appearance: none; -webkit-appearance: none; background: none; cursor: pointer; touch-action: pan-y; }
+.track input::-webkit-slider-runnable-track { height: 34px; background: none; } .track input::-moz-range-track { height: 34px; background: none; }
+.track input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 24px; margin-top: 5px; border-radius: 5px; background: var(--ink); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--ink); } .track input::-moz-range-thumb { width: 14px; height: 20px; border-radius: 5px; background: var(--ink); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--ink); }
+.ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); margin-top: -4px; } .note { font-size: 13px; color: var(--soft); margin: 3px 0 0; } .note button { font-size: 13px; min-height: 28px; margin-top: 4px; padding: 2px 8px; color: var(--ink); }
+dialog { border: 0; border-radius: 10px; padding: 18px; width: min(560px, calc(100vw - 32px)); color: var(--ink); background: var(--paper); } dialog::backdrop { background: #0007; } dialog textarea { width: 100%; height: 150px; font: 13px/1.5 ui-monospace, Consolas, monospace; margin: 8px 0; } dialog p { margin: 0; }
+@media (max-width: 900px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 47% minmax(0, 1fr); } #side { border: 0; border-top: 1px solid var(--line); overflow-y: auto; display: block; } #joints { overflow: visible; } #groups { position: sticky; top: 0; background: var(--paper); padding: 8px 12px; z-index: 2; border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; } #groups button { flex: none; min-height: 40px; }
+  #head, #joints { padding-left: 12px; padding-right: 12px; } #legend { padding: 8px 12px 0; } .bar { left: 8px; right: 8px; gap: 5px; } #top { top: 8px; flex-wrap: nowrap; overflow-x: auto; } #top > * { flex: none; } #low { bottom: 8px; } #found { width: 100%; padding: 5px 10px; } #found ul { display: flex; gap: 14px; overflow-x: auto; white-space: nowrap; margin-top: 2px; } #found li { flex: none; } #key { display: none; } .name input { font-size: 16px; width: 72px; } h1 { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" tabindex="0" aria-label="小熊猫白模。拖动旋转，滚轮缩放，右键拖动平移，点身体选关节"></canvas>
+  <div class="bar" id="top">
+    <div class="set" id="looks" role="group" aria-label="皮肤怎么画"></div>
+    <div class="set" id="shows" role="group" aria-label="还要看什么"></div>
+    <div class="set" id="views" role="group" aria-label="从哪里看"></div>
+  </div>
+  <div class="bar" id="low">
+    <div id="found" role="status"><b id="state">正在载入</b><progress id="bar" max="1" value="0"></progress><ul id="list"></ul></div>
+    <div id="key" hidden><i></i><span><em>挤到三分之一</em><em>拉到三倍</em></span></div>
+  </div>
+</div>
+<div id="side">
+  <div id="head">
+    <h1>小熊猫关节调试台</h1>
+    <div class="row"><select id="clip" aria-label="从哪个姿势开始"><option value="">站立（吊在空中，脚不碰地）</option></select><span id="clock"></span><input id="time" type="range" min="0" step="0.05" value="0" aria-label="动作的第几秒" hidden></div>
+    <div class="row"><button id="pair" aria-pressed="false">左右一起动</button><button id="reset">回到起点</button><button id="undo" disabled>撤销</button><button id="copy">姿势代码</button></div>
+  </div>
+  <div id="groups" role="tablist" aria-label="身体部位"></div>
+  <div id="legend"><span><i style="background:var(--ok)"></i>皮肤正常</span><span><i style="background:var(--warn)"></i>开始出问题</span><span><i style="background:var(--bad)"></i>明显出问题</span><br><span><i style="background:var(--use);height:3px"></i>十段动作里用到</span><span>竖线：活动范围（实线有出处，虚线是估的）</span></div>
+  <div id="joints"></div>
+</div>
+<dialog id="code"><p>把这段发给我，我就能摆出同一个姿势。也可以贴一段进来再点“摆出来”。</p><textarea id="text" spellcheck="false" aria-label="姿势代码"></textarea><div class="row"><button id="paste">摆出来</button><button id="take">复制</button><button id="close">关闭</button><span id="said" role="status"></span></div></dialog>
+<script type="module">
+import {Bones, Stage, LOOKS, mul, go, way, still, flip, turned, dot, rad} from './joints.js';
+const $ = id => document.getElementById(id), make = (tag, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; };
+const SOURCE = {cat: '家猫的被动活动范围（量角器，20 只成年猫）', book: '文献或影像里的范围', guess: '估计的范围，没有出处'};
+const PART = {trunk: '躯干', head: '头', foreL: '左前腿', foreR: '右前腿', hindL: '左后腿', hindR: '右后腿', tail: '尾巴'};
+let M, stage, bones, state, first, base = {clip: '', at: 0}, group = 'foreL', chosen = null, ready = false, past = [], bad = null, playing = null, rows = {};
+
+// ---------------------------------------------------------------- what a slider means in the numbers of the pose, as jointpage.value and put
+const spot = id => {
+  const [k, i, side] = id.split('.'), j = side === 'R' ? 1 : 0, n = b => bones.of[b];
+  if (k === 'digit') return [['digits', 12*j+ +i]];
+  if (k === 'mouth') return [['face', 0]];
+  if (k === 'ear') return [['face', 1+3*j+ +i]];
+  if (M.sections[k]) { const [a, b] = M.sections[k], out = []; for (let t = a; t < b; t++) out.push(['turns', 6*n('tail'+String(t+1).padStart(2, '0'))+ +i]); return out; }
+  return [['turns', 6*n(side ? `${k}.${side}` : k)+ +i]];
+};
+const value = (id, s = state) => spot(id).reduce((x, [k, i]) => x+s[k][i], 0);
+const put = (id, x, s = state) => { const at = spot(id), more = (x-value(id, s))/at.length; for (const [k, i] of at) s[k][i] += more; };
+const other = id => id.endsWith('.L') ? id.slice(0, -1)+'R' : id.endsWith('.R') ? id.slice(0, -1)+'L' : null;
+const copy = s => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, Array.from(x)]));
+const zero = () => ({turns: Array(6*M.joints.length).fill(0), pelvis: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], digits: Array(24).fill(0), face: Array(7).fill(0)});
+const ways = () => M.groups.flatMap(g => g.joints.flatMap(j => j.ways));
+const show = (w, x) => w.unit === '' ? x.toFixed(2) : w.unit === 'cm' ? x.toFixed(1) : String(Math.round(x));
+
+// ---------------------------------------------------------------- the worker: one question at a time, and of the poses only the last
+const worker = new Worker('joints-worker.js'), asked = new Map(); let count = 0;
+const ask = (what, more = {}) => new Promise((ok, no) => { asked.set(++count, [ok, no]); worker.postMessage({id: count, ask: what, ...more}); });
+worker.onmessage = ({data}) => { if (data.say) { tell('wait', data.say); $('bar').value = data.part; return; } const [ok, no] = asked.get(data.id); asked.delete(data.id); data.error ? no(Error(data.error)) : ok(data.out); };
+worker.onerror = e => fail(Error(e.message || '计算程序没有启动'));
+let version = 0, busy = false;
+const lay = s => ask('lay', {clip: base.clip, at: base.at, state: s, flesh: stage.flesh.visible});
+
+function tell(s, text, list = []) {
+  $('found').dataset.s = s; $('state').textContent = text;
+  $('list').replaceChildren(...list.map(([t, act]) => make('li', {}, act ? make('button', {textContent: t, onclick: act}) : t)));
+}
+function fail(e) { console.error(e); $('bar').hidden = true; tell('fail', '精确的皮算不出来', [[`${e.message}`.slice(-220)], ['滑杆还能用，但看到的只是骨头带动的部分。刷新页面可以再试。']]); }
+
+// The bones at once, with what the flesh did in the last pose that was worked out.
+function moved() {
+  version++; bad = null; const T = bones.named(state);
+  const only = $('shows').querySelector('[data-k=only]').getAttribute('aria-pressed') === 'true';
+  stage.skin.carry(bones.palette(state, T), only ? stage.A.rest : stage.skin.base, only ? null : stage.skin.over); stage.show(); stage.skeleton(T); point(T);
+  if (ready && !only) { tell('wait', '跟手预览，停下后换成精确的皮'); exact(); } else if (only) tell('', '只有骨头带动的部分，没有肌肉和皱褶的修正');
+}
+async function exact() {
+  if (busy) return; busy = true;
+  try {
+    while (true) {
+      const v = version, s = copy(state), {skin, flesh} = await lay(s), P = bones.palette(s), {from, over} = stage.skin.taken(P, skin);
+      stage.skin.base = from; stage.skin.over = over;
+      if (v !== version) { const T = bones.named(state); stage.skin.carry(bones.palette(state, T)); stage.show(); continue; }
+      stage.skin.now.set(skin); stage.show(); if (flesh) { const a = stage.flesh.geometry.attributes.position; a.array.set(flesh); a.needsUpdate = true; stage.flesh.geometry.computeVertexNormals(); stage.dirty = true; }
+      tell('exact', '精确的皮，正在检查');
+      const f = await ask('faults'); if (v !== version) continue;
+      found(f); break;
+    }
+  } catch (e) { fail(e); } finally { busy = false; }
+}
+function found(f) {
+  const v = stage.skin.now, at = p => [v[3*p], v[3*p+1], v[3*p+2]], out = p => Array.from(stage.skin.normal.slice(3*p, 3*p+3)), see = p => () => { const n = out(p), l = Math.hypot(...n) || 1; stage.look(at(p), n.map(x => x/l)); };
+  const list = f.through.filter(x => x[1] > .2).sort((a, b) => b[1]-a[1]).map(([a, deep, p, b]) => [`${PART[a]}陷进${PART[b]} ${deep.toFixed(1)} 厘米`, see(p)]);
+  if (f.folds.length) { const i = f.folds.map(e => e[0]), c = [0, 1, 2].map(k => i.map(p => v[3*p+k]).sort((x, y) => x-y)[i.length >> 1]), near = i.reduce((a, p) => { const d = Math.hypot(...at(p).map((x, k) => x-c[k])); return d < a[1] ? [p, d] : a; }, [0, 1e9])[0]; list.push([`皮折叠 ${f.folds.length} 处`, see(near)]); }
+  list.push([`拉得最长的地方 ${f.stretched.toFixed(1)} 倍`, see(f.at)]);
+  bad = new Float32Array(stage.skin.n); for (const e of f.folds) for (const p of e) bad[p] = 1;
+  for (const [, deep, p] of f.through) if (deep > .2) { const c = at(p), r = Math.min(1+deep/2, 2.2); for (let i = 0; i < stage.skin.n; i++) { const d = Math.hypot(v[3*i]-c[0], v[3*i+1]-c[1], v[3*i+2]-c[2]); if (d < r) bad[i] = Math.max(bad[i], 1-(d/r)**4); } }
+  stage.show(bad); const worse = list.length > 1;
+  tell('exact', worse ? '精确的皮。粉色是有问题的地方' : '精确的皮，没有穿插和折叠', list);
+}
+
+// ---------------------------------------------------------------- the panel
+const level = ([, deep, folds, long]) => deep > 1 || folds > 40 || long > 3 ? 2 : deep > .2 || folds > 6 || long > 2 ? 1 : 0;
+function bars(w) {
+  const [a, b] = w.range, x = v => 100*(v-a)/(b-a), S = (t, o) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in o) e.setAttribute(k, o[k]); return e; }, svg = S('svg', {'aria-hidden': 'true'});
+  const rows = M.sweep[w.id.endsWith('.R') ? other(w.id) : w.id] || [];
+  rows.forEach((r, i) => { const l = i ? (rows[i-1][0]+r[0])/2 : a, h = i+1 < rows.length ? (r[0]+rows[i+1][0])/2 : b, e = S('rect', {x: x(l)+'%', width: x(h)-x(l)+.2+'%', y: 14, height: 7, fill: `var(--${['ok', 'warn', 'bad'][level(r)]})`}); svg.append(e); });
+  svg.append(S('rect', {x: x(w.used[0])+'%', width: Math.max(x(w.used[1])-x(w.used[0]), .6)+'%', y: 7, height: 3, fill: 'var(--use)'}));
+  for (const v of w.limit) if (v >= a && v <= b) svg.append(S('line', {x1: x(v)+'%', x2: x(v)+'%', y1: 5, y2: 27, stroke: 'var(--ink)', 'stroke-width': 1.5, ...(w.source === 'guess' ? {'stroke-dasharray': '3 3'} : {})}));
+  return svg;
+}
+function panel() {
+  rows = {}; const g = M.groups.find(g => g.id === group);
+  $('groups').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === group));
+  $('joints').replaceChildren(...g.joints.map(j => {
+    const box = make('div', {className: 'joint'}); box.dataset.j = j.id;
+    box.append(make('h2', {}, make('button', {textContent: j.name, title: '看这个关节', onclick: () => { choose(j.id, j.ways[0].id); const p = place(j.id); if (p) stage.look(p); }})));
+    for (const w of j.ways) {
+      const step = w.unit === '' ? .01 : w.unit === 'cm' ? .1 : 1, id = 'w-'+w.id.replace(/\./g, '-'), slide = make('input', {type: 'range', id, min: w.range[0], max: w.range[1], step}), num = make('input', {type: 'number', step, inputMode: 'decimal', ariaLabel: `${j.name}${w.name}`}), angle = make('span', {className: 'angle'});
+      const play = make('button', {textContent: '▶', title: '在整个范围里来回走一遍（先算九个精确姿势）', ariaLabel: `${w.name}来回走一遍`}), home = make('button', {textContent: '↺', title: '回到起点的值', ariaLabel: `${w.name}回到起点`});
+      const line = make('div', {className: 'way'}, make('div', {className: 'name'}, make('label', {htmlFor: id, textContent: w.name}), angle, num, home, play), make('div', {className: 'track', title: `${show(w, w.limit[0])} 到 ${show(w, w.limit[1])}${w.unit ?? '°'}：${SOURCE[w.source]}`}, bars(w), slide), make('div', {className: 'ends'}, make('span', {textContent: w.ends[0]}), make('span', {textContent: w.ends[1]})));
+      if (w.note) line.append(make('p', {className: 'note'}, w.note, ...(w.hinge ? [make('br'), make('button', {textContent: j.id === 'forearm' ? '折算成上臂自转，看看皮会怎样' : '折算成大腿自转，看看皮会怎样', onclick: () => hinge(w.id)})] : [])));
+      const set = x => { stop(); if (!Number.isFinite(x)) return; choose(j.id, w.id); put(w.id, x); if (pair() && other(w.id)) put(other(w.id), x); moved(); refresh(); };
+      slide.onpointerdown = () => remember(); slide.onkeydown = e => { if (/Arrow|Page|Home|End/.test(e.key)) remember(); };
+      slide.oninput = () => set(+slide.value); num.onchange = () => { remember(); set(+num.value); };
+      home.onclick = () => { remember(); set(value(w.id, first)); }; play.onclick = () => playing?.id === w.id ? stop() : walk(w);
+      rows[w.id] = {w, slide, num, angle, play, line}; box.append(line);
+    }
+    return box;
+  }));
+  refresh(); mark();
+}
+function refresh() {
+  for (const [id, r] of Object.entries(rows)) {
+    const x = value(id), {w} = r; r.slide.value = x; if (document.activeElement !== r.num) r.num.value = show(w, x);
+    if (w.angle !== undefined) r.angle.textContent = `夹角 ${Math.round(w.back ? w.angle+x : w.angle-x)}°`;
+    r.line.classList.toggle('out', x < w.limit[0]-.5*(w.unit === undefined) || x > w.limit[1]+.5*(w.unit === undefined));
+  }
+}
+const pair = () => $('pair').getAttribute('aria-pressed') === 'true';
+const bone = id => { const g = M.groups.find(g => g.id === group), s = g.side; if (id === 'digit') return 'fingers.'+s; if (id === 'mouth' || id === 'ear') return 'head'; if (M.sections[id]) return 'tail'+String(M.sections[id][0]+1).padStart(2, '0'); return s ? `${id}.${s}` : id; };
+const place = (id, T = bones.named(state)) => { const j = M.joints[bones.of[bone(id)]]; if (id === 'digit' || id === 'fingers' || id === 'toes') { const k = group.endsWith('R') ? -1 : 1, p = id === 'toes' ? M.hind[4] : M.fore[4]; return go(T[j.bone], [p[0]-2, k*p[1], p[2]]); } return go(T[j.bone], j.at); };
+function choose(j, w) { chosen = {j, w, group}; mark(); }
+function mark() { document.querySelectorAll('.joint').forEach(b => chosen && chosen.group === group && b.dataset.j === chosen.j ? b.dataset.on = '' : delete b.dataset.on); point(); }
+// The ring stands at the joint, the needle is the axis of the slider touched last.
+function point(T = bones.named(state)) {
+  const on = chosen && chosen.group === group; stage.mark.visible = stage.pin.visible = !!on; stage.dirty = true; if (!on) return;
+  const p = place(chosen.j, T), i = +chosen.w.split('.')[1], j = M.joints[bones.of[bone(chosen.j)]]; stage.mark.position.set(...p); stage.pin.position.set(...p);
+  if (i > 2 || ['digit', 'mouth', 'ear'].includes(chosen.j)) { stage.pin.visible = false; return; }
+  let R = still(T[j.parent]); const x = state.turns.slice(6*bones.of[j.bone], 6*bones.of[j.bone]+3); for (let k = 0; k < i; k++) R = mul(R, turned(j.axes[k], x[k]*rad));
+  stage.pin.quaternion.setFromUnitVectors(stage.pin.up.clone().set(0, 1, 0), stage.pin.up.clone().set(...way(R, j.axes[i])).normalize());
+}
+
+// What an elbow bends sideways is taken over by the bone above turning about its own length; the hand stays where it is.
+function hinge(id) {
+  const [k, , s] = id.split('.'), up = {forearm: 'upperarm', shin: 'thigh'}[k], a = bones.of[`${up}.${s}`], b = bones.of[`${k}.${s}`], A = M.joints[a].axes, B = M.joints[b].axes;
+  if (Math.abs(value(id)) < .5) return;
+  remember(); stop();
+  const T = bones.named(state), R = mul(flip(T[`${up}.${s}`]), still(T[`${k}.${s}`])), side = t => bones.read(b, mul(turned(A[2], -t*rad), R))[1];
+  let best = null; for (let t = -120; t < 120; t++) { const x = side(t), y = side(t+1); if (x*y <= 0 && Math.abs(x-y) < 20 && Math.abs(bones.read(b, mul(turned(A[2], -t*rad), R))[0]) < 150 && (best === null || Math.abs(t) < Math.abs(best))) best = t; }
+  if (best === null) { tell('fail', '这个姿势折算不了：肘或膝几乎是直的'); return; }
+  let lo = best, hi = best+1; for (let n = 0; n < 30; n++) { const m = (lo+hi)/2; side(lo)*side(m) <= 0 ? hi = m : lo = m; }
+  state.turns[6*a+2] += lo; const x = bones.read(b, mul(turned(A[2], -lo*rad), R)); for (let n = 0; n < 3; n++) state.turns[6*b+n] = x[n];
+  moved(); refresh();
+}
+
+// A slider through its whole range: nine skins worked out beforehand, and between them the bones as they are and the flesh in between.
+async function walk(w) {
+  if (!ready || playing) return; remember();
+  const me = playing = {id: w.id, was: copy(state)}, r = rows[w.id], [a, b] = w.range, n = 9, kept = []; choose(w.group || r.line.parentElement.dataset.j, w.id); version++; r.play.textContent = '■'; bad = null;
+  while (busy) await new Promise(f => setTimeout(f, 60));
+  busy = true;
+  try {
+    for (let i = 0; i < n && playing === me; i++) { const s = copy(me.was), x = a+(b-a)*i/(n-1); put(w.id, x, s); if (pair() && other(w.id)) put(other(w.id), x, s); tell('wait', `正在算 ${i+1} / ${n} 个精确姿势`); const {skin} = await lay(s), P = bones.palette(s); kept.push(stage.skin.taken(P, skin)); if (playing !== me) break; state = s; stage.skin.now.set(skin); stage.show(); refresh(); stage.skeleton(bones.named(s)); point(); }
+  } catch (e) { fail(e); playing = null; } finally { busy = false; }
+  if (playing !== me) { if (!playing) moved(); return; }
+  tell('exact', '在整个范围里来回走。点 ■ 停下'); const start = performance.now(), from = new Float32Array(3*stage.skin.n), over = new Float32Array(3*stage.skin.n);
+  me.step = () => {
+    const t = ((performance.now()-start)/5000) % 2, u = (t < 1 ? t : 2-t)*(n-1), i = Math.min(Math.floor(u), n-2), f = u-i, p = kept[i], q = kept[i+1], x = a+(b-a)*u/(n-1);
+    for (let k = 0; k < from.length; k++) { from[k] = p.from[k]+(q.from[k]-p.from[k])*f; over[k] = p.over[k]+(q.over[k]-p.over[k])*f; }
+    put(w.id, x); if (pair() && other(w.id)) put(other(w.id), x); const T = bones.named(state); stage.skin.carry(bones.palette(state, T), from, over); stage.show(); stage.skeleton(T); point(T); refresh();
+  };
+}
+function stop() { if (!playing) return; const r = rows[playing.id]; if (r) r.play.textContent = '▶'; const ran = playing.step; playing = null; if (ran) moved(); }
+
+function remember() { past.push({base: {...base}, state: copy(state), first: copy(first)}); if (past.length > 60) past.shift(); $('undo').disabled = false; }
+$('undo').onclick = () => { stop(); const p = past.pop(); if (!p) return; $('undo').disabled = !past.length; const other = p.base.clip !== base.clip; ({base, state, first} = p); clock(); moved(); refresh(); if (other) stage.view('three'); };
+$('reset').onclick = () => { stop(); remember(); state = copy(first); moved(); refresh(); };
+$('pair').onclick = () => $('pair').setAttribute('aria-pressed', !pair());
+
+// ---------------------------------------------------------------- beginning from a motion
+function clock() { const c = M.clips[base.clip]; $('clip').value = base.clip; $('time').hidden = !c; if (c) { $('time').max = c.long; $('time').value = base.at; } $('clock').textContent = c ? `${base.at.toFixed(2)} 秒` : ''; }
+let asking = false, wanted = null;
+async function begin(clip, at) {
+  stop(); base = {clip, at}; clock(); wanted = base; if (asking) return; asking = true;
+  try { while (wanted) { const w = wanted; wanted = null; const s = clip || w.clip ? await ask('start', w) : zero(); if (wanted) continue; base = w; first = s; state = copy(s); stage.skin.over.fill(0); stage.skin.base.set(stage.A.rest); moved(); refresh(); } } catch (e) { fail(e); } finally { asking = false; }
+}
+$('clip').onchange = async () => { remember(); await begin($('clip').value, 0); stage.view('three'); };
+$('time').onpointerdown = () => remember(); $('time').oninput = () => begin(base.clip, +$('time').value);
+
+// ---------------------------------------------------------------- a pose as text
+const code = () => { const at = base.clip ? `${base.clip}@${base.at}` : 'stand', ch = ways().filter(w => Math.abs(value(w.id)-value(w.id, first)) > .004).map(w => `${w.id}=${+value(w.id).toFixed(2)}`); return [at, ...ch].join('; '); };
+$('copy').onclick = () => { $('text').value = code(); $('said').textContent = ''; $('code').showModal(); };
+$('take').onclick = async () => { try { await navigator.clipboard.writeText($('text').value); $('said').textContent = '已复制'; } catch { $('text').select(); $('said').textContent = '浏览器不让自动复制，已选中，请手动复制'; } };
+$('close').onclick = () => $('code').close();
+$('paste').onclick = async () => {
+  const [at, ...rest] = $('text').value.split(/[;\n]/).map(x => x.trim()).filter(Boolean), [clip, t] = (at || 'stand').split('@'), known = new Set(ways().map(w => w.id)), sets = rest.map(x => x.split('=').map(y => y.trim()));
+  const wrong = sets.find(([k, v]) => !known.has(k) || !Number.isFinite(+v)); if ((clip !== 'stand' && !M.clips[clip]) || wrong) { $('said').textContent = `看不懂：${wrong ? wrong.join('=') : at}`; return; }
+  if (clip !== 'stand' && !ready) { $('said').textContent = '还在载入，稍等再试'; return; }
+  remember(); await begin(clip === 'stand' ? '' : clip, +t || 0); for (const [k, v] of sets) put(k, +v); moved(); refresh(); stage.view('three'); $('code').close();
+};
+
+// ---------------------------------------------------------------- begin
+function press(box, items, act, only = true) { box.append(...items.map(([k, text]) => { const b = make('button', {textContent: text}); b.dataset.k = k; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { if (only) box.querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b)); else b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); act(k, b.getAttribute('aria-pressed') === 'true'); }; return b; })); }
+press($('looks'), [['squares', '棋盘格'], ['strain', '拉伸'], ['plain', '素模']], k => { stage.uniforms.look.value = LOOKS[k]; $('key').hidden = k !== 'strain'; stage.dirty = true; });
+press($('shows'), [['bones', '骨架'], ['flesh', '肌肉'], ['only', '只看骨头带动']], (k, on) => {
+  if (k === 'bones') stage.bones.visible = on;
+  if (k === 'flesh') { stage.flesh.visible = on; stage.uniforms.alpha.value = on ? .32 : 1; stage.mesh.material.depthWrite = !on; stage.inside.visible = !on; if (on) moved(); }
+  if (k === 'only') { stop(); moved(); }
+  stage.dirty = true;
+}, false);
+press($('views'), [['three', '斜前'], ['left', '左'], ['right', '右'], ['front', '前'], ['back', '后'], ['top', '上'], ['under', '下']], k => { stage.fly = null; stage.view(k); });
+$('views').addEventListener('click', () => $('views').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')));
+
+try {
+  const get = async (k, how) => { const r = await fetch(k); if (!r.ok) throw Error(`${k}: ${r.status}`); return r[how](); };
+  const [m, packed] = await Promise.all([get('model.json', 'json'), get('skin.json', 'json')]), raw = Uint8Array.from(atob(packed), c => c.charCodeAt(0)).buffer; M = m;
+  const A = {}, KIND = {f4: Float32Array, u4: Uint32Array, u1: Uint8Array}; for (const [k, a] of Object.entries(M.arrays)) A[k] = new KIND[a.type](raw, a.at, a.shape.reduce((x, y) => x*y, 1));
+  bones = new Bones(M); state = zero(); first = zero(); stage = new Stage($('c'), A, M);
+  Object.assign(window, {stage, bones, M, page: {get state() { return state; }, set state(s) { state = s; }, put, value, moved, begin, lay, ask, code, get ready() { return ready; }, get busy() { return busy; }}});
+  $('clip').append(...Object.entries(M.clips).map(([k, c]) => make('option', {value: k, textContent: c.name}))); $('clip').disabled = true;
+  $('groups').append(...M.groups.map(g => { const b = make('button', {textContent: g.name}); b.role = 'tab'; b.dataset.k = g.id; b.onclick = () => { stop(); group = g.id; panel(); $('joints').scrollTop = 0; }; return b; }));
+  $('looks').firstChild.setAttribute('aria-pressed', 'true'); panel(); stage.show(); stage.skeleton(bones.named(state));
+
+  // A click on the skin chooses the joint above it.
+  let down; $('c').addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  $('c').addEventListener('pointerup', async e => {
+    if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 5) return; const {Raycaster, Vector2} = await import('three'), b = $('c').getBoundingClientRect(), ray = new Raycaster(); ray.setFromCamera(new Vector2((e.clientX-b.left)/b.width*2-1, 1-(e.clientY-b.top)/b.height*2), stage.camera);
+    const hit = ray.intersectObject(stage.mesh)[0]; if (!hit) return; const r = A.region[A.point[hit.face.a]]; let g, j;
+    if (r < 8) [g, j] = [['back', 'loin1'], ['back', 'loin1'], ['back', 'loin2'], ['back', 'chest1'], ['back', 'chest'], ['head', 'neck1'], ['head', 'neck2'], ['head', 'head']][r];
+    else if (r < 28) { const q = (r-8)/5 | 0, i = (r-8)%5; g = ['foreL', 'foreR', 'hindL', 'hindR'][q]; j = (q < 2 ? ['blade', 'upperarm', 'forearm', 'hand', 'fingers'] : ['thigh', 'thigh', 'shin', 'foot', 'toes'])[i]; }
+    else { g = 'tail'; j = Object.entries(M.sections).find(([, [a, b]]) => r-28 >= a && r-28 < b)[0]; }
+    stop(); group = g; panel(); choose(j, M.groups.find(x => x.id === g).joints.find(x => x.id === j).ways[0].id); document.querySelector(`.joint[data-j=${j}]`).scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  });
+  (function loop() { playing?.step?.(); stage.frame(); requestAnimationFrame(loop); })();
+  tell('wait', '正在载入精确的皮肤程序，滑杆已经能动');
+  await ask('load', {home: new URL('.', location.href).href}); ready = true; $('clip').disabled = false; $('bar').hidden = true; moved();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
