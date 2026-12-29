@@ -434,7 +434,10 @@ class Actor:
         self.studio.move(*state)
 
     def film(self, clip, todo, out, width, samples, done=lambda i: None):
-        """Frames `todo` of a clip as pictures in `out`. While the graphics chip renders one frame, the processor poses the next."""
+        """Frames `todo` of a clip as pictures in `out`. While the graphics chip renders one frame, the processor poses the next.
+
+        `Rig.place` runs in several threads for this: what it and `Lips` keep for later has to be complete before it is stored. After a change there compare
+        the points of some poses with those of the code before it: they must be the same to the last bit."""
         def posed(i):
             t = i/clip.rate
             now = clip.at(t)
