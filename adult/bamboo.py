@@ -39,6 +39,7 @@ LONG = 16.
 BITES = (1.35, (1,)), (5.05, (2,)), (8.75, (3, 4))        # when the teeth meet, and the leaves they take
 ACROSS_MOUTH = .12, 1., .10                             # the way of the stem behind the teeth, seen from the head
 TEAR = .26                                              # seconds until the leaf comes off
+PART = .04                                              # the teeth let go of the stem so much later, or it springs back through the cheek
 CHEWS = (1.95, 4.35), (5.65, 8.05), (9.35, 12.75)
 NEW = 14.35                                             # the hand has the next twig
 
@@ -69,7 +70,7 @@ def _leaf(start, first, down, long, wide, droop, face, gone=0., twist=0.):
 
 
 def twig(to, pull=None, taken=(), mouth=None, down=(0, 0, -1.), flat=None, bend=None):
-    """Points of a twig. `to` puts places of the standing left forefoot into the world. `pull` = (place on the stem, shift) bends it. `taken` holds for each leaf that has left it (share eaten, how far it is already the mouth's);
+    """Points of a twig. `to` puts places of the standing left forefoot into the world. `pull` = (place on the stem, shift, place from which on the shift grows no more) bends it. `taken` holds for each leaf that has left it (share eaten, how far it is already the mouth's);
     `mouth` = (place, direction out of it, its upper side). `bend` = (place on the stem, slope): beyond that place it turns by the slope, because the teeth hold it there. `flat`: it lies on the ground, and that number makes it differ from the others there."""
     taken = dict(taken)
     s = PLACES
@@ -79,7 +80,7 @@ def twig(to, pull=None, taken=(), mouth=None, down=(0, 0, -1.), flat=None, bend=
         if flat is None:
             p = p-np.array([0, 0, 1.])*(.0055*np.maximum(s, 0)**2)[:, None]
         if pull is not None:
-            p = p+np.asarray(pull[1])*(np.maximum(s, 0)/pull[0])[:, None]**1.5
+            p = p+np.asarray(pull[1])*(np.clip(s, 0, pull[2])/pull[0])[:, None]**1.5
         if bend is not None:
             x = np.maximum(s-bend[0], 0)
             p = p+np.asarray(bend[1])*(x*x/(x+.8))[:, None]
@@ -237,7 +238,7 @@ def browsing(t):
     for c, n in BITES:
         if c <= t:
             now, last = n, c
-    held_on = last is not None and t < last+TEAR
+    held_on = last is not None and t < last+TEAR+PART
     # While the teeth hold the leaf the hand stays where it was, and the stem gives way to the head.
     wrist, R, near, down = hand(t, b0)
     pull = None
@@ -256,10 +257,10 @@ def browsing(t):
         s = np.mean([LEAVES[k][0] for k in now])
         node = lambda to: (to(HOLD+s*WAY)[0]-[0, 0, .0055*s**2])
         if held_on:
-            pull = s, m-node(to)
+            pull = s, m-node(to), s                     # beyond the teeth the stem goes with the head; bent further, its leaves come out through the cheek
         elif t < last+TEAR+1.2:
             x = t-last-TEAR                             # it springs back and trembles
-            pull = s, _torn(last, s, body, hand, f, node)*np.exp(-x/.16)*np.cos(2*np.pi*x/.30)
+            pull = s, _torn(last, s, body, hand, f, node)*np.exp(-x/.16)*np.cos(2*np.pi*x/.30), np.inf
     # Leaves that have left the twig: they hang out of the mouth and go in with every closing of the jaws.
     taken = {}
     if t < NEW:
