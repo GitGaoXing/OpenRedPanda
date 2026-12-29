@@ -46,7 +46,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 
 Needs Windows 10 or 11, [uv](https://docs.astral.sh/uv/) and a graphics card with a current driver. The renderer picks the card by itself: OptiX, then CUDA (NVIDIA), HIP (AMD), oneAPI (Intel).
 Without a usable card it stops with an error; it never falls back to the processor.
-On a laptop with an RTX 4060 (8 GB) and 32 GB of memory the small test picture takes about two minutes the first time and one minute after that; in a clip a frame of 1228 x 1080 pixels with 64 samples takes about 21 seconds, with 14 GB of memory and 4.5 GB of video memory in use.
+On a laptop with an RTX 4060 (8 GB) and 32 GB of memory the small test picture takes about two minutes the first time and one minute after that; in a clip a frame of 1228 x 1080 pixels with 64 samples takes about 18 seconds, with 14 GB of memory and 4.5 GB of video memory in use.
 Windows slows programs without a window in front down to save power, here two to three times. The programs ask it not to, for themselves only; no setting of the computer is changed.
 In PowerShell:
 

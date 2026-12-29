@@ -1,8 +1,10 @@
 """How long pictures take and what that costs, measured on this computer. It writes only into the folder OUT.
 
-    bench.py clip OUT [FRAMES] [SAMPLES] [--code DIR]    neighbouring frames of `leaves`, made by film.py: seconds for each frame, for posing and for rendering, and the memory.
+    bench.py clip OUT [FRAMES] [SAMPLES] [CLIP FROM] [--code DIR]
+                                                         neighbouring frames of a clip, made by film.py: seconds for each frame, for posing and for rendering, and the memory.
                                                          DIR is the folder `adult` of another copy of this repository, to measure other code
-    bench.py same A B                                    do two such folders hold the same pictures? and how restless is the fur from frame to frame in each?
+    bench.py same A B                                    do two such folders hold the same pictures? and how restless is the fur from frame to frame in each: everywhere, in the black fur,
+                                                         and in the square of 32 pixels where B is more restless than A by most
     bench.py settings OUT [SAMPLES]                      one frame with other samples, denoisers and settings, against a picture with SAMPLES samples and no denoiser
     bench.py blend FILE [SAMPLES]                        renders the file OUT/frame.blend that `settings` leaves; needs only bpy, so another version of Blender can do it
 """
@@ -77,7 +79,7 @@ def report(out, name, facts):
     (out/f'{name}.json').write_text(json.dumps(facts, indent=1))
 
 
-def clip(out, frames=10, samples=64):
+def clip(out, frames=10, samples=64, name=CLIP, first=FIRST):
     import film
     import studio
     if any(out.glob('*.png')):
@@ -85,10 +87,10 @@ def clip(out, frames=10, samples=64):
     logs = {k: [] for k in ('pose', 'move', 'shoot')}
     timed(film.Actor, 'pose', logs['pose']); timed(studio.Studio, 'move', logs['move']); timed(studio.Studio, 'shoot', logs['shoot'])
     card = Card()
-    film.main(['', 'clip', str(out), CLIP, str(WIDTH), str(samples), str(FIRST), str(FIRST+frames)])
+    film.main(['', 'clip', str(out), name, str(WIDTH), str(samples), str(first), str(first+frames)])
     ends = [b for _, b in logs['shoot']]
     long = {k: [round(b-a, 2) for a, b in v] for k, v in logs.items()}
-    report(out, 'times', dict(code=str(Path(film.__file__).parent.parent.name), frames=frames, samples=samples, seconds_per_frame=round((ends[-1]-ends[0])/max(len(ends)-1, 1), 2),
+    report(out, 'times', dict(code=str(Path(film.__file__).parent.parent.name), clip=name, first=first, frames=frames, samples=samples, seconds_per_frame=round((ends[-1]-ends[0])/max(len(ends)-1, 1), 2),
                               **{k: round(median(v), 2) for k, v in long.items()}, memory_GB=round(memory(), 2), card_GB=card.stop(), every=long))
 
 
@@ -103,11 +105,21 @@ def same(a, b):
         raise SystemExit('no picture is in both folders')
     for n in names:
         d = np.abs(picture(a/n)-picture(b/n))*255
-        print(f'{n}  most {d.max():.0f} of 255, mean {d.mean():.4f}, pixels that differ {100*(d.max(2) > 0).mean():.3f} %')
+        light = (picture(b/n)-picture(a/n)).mean()*255
+        print(f'{n}  most {d.max():.0f} of 255, mean {d.mean():.4f}, B lighter by {light:.4f}, pixels that differ {100*(d.max(2) > 0).mean():.3f} %, by more than 2 {100*(d.max(2) > 2.5).mean():.3f} %')
+    if len(names) < 3:
+        return
+    squares = []
     for f in (a, b):                                    # steady motion drops out of the second difference; what flickers stays
         p = [picture(f/n) for n in names]
-        if len(p) > 2:
-            print(f'{f.name}: restless {255*np.mean([np.abs(x-2*y+z).mean() for x, y, z in zip(p, p[1:], p[2:])]):.3f}')
+        off = np.array([np.abs(x-2*y+z).mean(2) for x, y, z in zip(p, p[1:], p[2:])])*255
+        black = np.array([y.max(2) < .22 for y in p[1:-1]])
+        print(f'{f.name}: restless {off.mean():.3f}, in the black fur {off[black].mean():.3f}')
+        h, w = (k//32*32 for k in off.shape[1:])
+        squares.append(off[:, :h, :w].reshape(len(off), h//32, 32, w//32, 32).mean((2, 4)))
+    more = squares[1]-squares[0]
+    i, y, x = np.unravel_index(more.argmax(), more.shape)
+    print(f'worst square: B {squares[1][i, y, x]:.3f}, A {squares[0][i, y, x]:.3f}, around {names[i+1]} at {x*32}, {y*32}')
 
 
 def settings(out, most=1024):
@@ -205,7 +217,7 @@ def main(a):
         return same(where, Path(more[0]).resolve())
     if a[1] in ('clip', 'settings'):
         where.mkdir(parents=True, exist_ok=True)
-    dict(clip=clip, settings=settings, blend=blend)[a[1]](where, *map(int, more))
+    dict(clip=clip, settings=settings, blend=blend)[a[1]](where, *(int(k) if k.isdigit() else k for k in more))
 
 
 if __name__ == '__main__':

@@ -301,7 +301,9 @@ def build(self, skin_, coat, hairs, solids, balls, samples, ground, clear, light
     y.max_bounces, y.transmission_bounces, y.glossy_bounces, y.diffuse_bounces = 32, 32, 32, 4
     s.cycles_curves.shape = 'RIBBONS'
     s.view_settings.view_transform = 'Standard'
-    print('rendering on', *device.choose(bpy, s), flush=True)
+    kind, names = device.choose(bpy, s)
+    y.denoising_use_gpu = kind == 'OPTIX'               # the same denoiser, sooner than on the processor; measured on an NVIDIA card only
+    print('rendering on', kind, names, flush=True)
     r.film_transparent = clear
 
 
