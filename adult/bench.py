@@ -176,6 +176,7 @@ def settings(out, most=1024):
 def blend(file, samples=64):
     import bpy
     import device
+    device.full_speed()
     bpy.ops.wm.open_mainfile(filepath=str(file))
     s = bpy.context.scene
     print(*device.choose(bpy, s))

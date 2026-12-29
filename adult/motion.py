@@ -13,10 +13,12 @@ import bamboo
 import sitting
 import sleeping
 import glancing
+import device
 import made
 import animal
 from rig import Face
 
+device.full_speed()                                      # here, because every long program and its helper processes import this file
 HIP, TIP = P.HIND[0], P.TIP['hind']
 
 
