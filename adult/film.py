@@ -5,6 +5,7 @@
 """
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -357,7 +358,6 @@ class Actor:
             out[k] = v@m[:, :3].T+m[:, 3]
         for k, p in props(b).items():
             out[k] = p+shift
-        self.shut = look.shut
         head = self.rig.head(b)
         for k, (v, _) in self.mouth(max(look.mouth, OPEN), look.tongue, look.lick).items():
             out[k] = head(back(v))+shift if look.mouth > OPEN else None
@@ -376,11 +376,12 @@ class Actor:
     def pose(self, b, look, shift=(0, 0, 0), before=None):
         """Everything that moves, in this pose. `before` is the same one and two moments earlier: [(body, face, shift), ...]."""
         shift = np.asarray(shift, float)
-        v, maps = self.rig.place(b, look)
+        with ThreadPoolExecutor(3) as pool:
+            (v, maps), *was = pool.map(lambda x: self.rig.place(*x[:2]), [(b, look), *(before or ())])
         maps[:, :, 3] += shift.astype('f')
         old = None
         if before is not None:
-            one, two = (self.rig.place(*x[:2])[1] for x in before)
+            one, two = (m for _, m in was)
             one[:, :, 3] += np.asarray(before[0][2], 'f'); two[:, :, 3] += np.asarray(before[1][2], 'f')
             old = 2*one-two                             # where steady motion would have brought the skin: hair lags only behind a change
         hairs = {}
@@ -420,7 +421,8 @@ class Actor:
         solids = self.solids(b, look, shift, maps)
         return v+shift, hairs, solids, self.eyes(b, look, shift)
 
-    def shoot(self, state, camera, out, px, samples, **k):
+    def stage(self, state, shut, samples, **k):
+        """Puts a pose into the studio, which is built the first time. `shut`: how far the lids are shut in it. The arrays of the pose are not needed afterwards."""
         from studio import Studio
         v, hairs, solids, balls = state
         if self.studio is None:
@@ -428,9 +430,27 @@ class Actor:
             first.update({k: (w*0-[0, 0, 50], *more) for k, (w, *more) in self.within_mouth().items()})
             first.update({k: (v_, *looks(k)) for k, v_ in solids.items() if k[:-1] in PROPS})
             self.studio = Studio(self.s, self.coat, self.hairs, first, balls, samples, **k)
-        self.studio.lids(self.shut)
+        self.studio.lids(shut)
         self.studio.move(*state)
-        self.studio.shoot(camera, out, px)
+
+    def film(self, clip, todo, out, width, samples, done=lambda i: None):
+        """Frames `todo` of a clip as pictures in `out`. While the graphics chip renders one frame, the processor poses the next."""
+        def posed(i):
+            t = i/clip.rate
+            now = clip.at(t)
+            return self.pose(*now, [clip.at(t-LAG), clip.at(t-2*LAG)]), now[1].shut
+        with ThreadPoolExecutor(1) as ahead:
+            state = posed(todo[0]) if todo else None
+            for i, following in zip(todo, [*todo[1:], None]):
+                self.stage(*state, samples, ground=0.)
+                state = None                            # Blender has its own copy: without this one there is room to pose the next frame
+                coming = ahead.submit(posed, following) if following is not None else None
+                cam = clip.camera(i/clip.rate)
+                part = out/f'{i:04}.part.png'
+                self.studio.shoot(cam, part, width/cam[4])
+                part.rename(out/f'{i:04}.png')
+                done(i)
+                state = coming.result() if coming else None
 
 
 PROPS = 'apple', 'twig'
@@ -495,7 +515,8 @@ def main(a):
             cam = animal.look(f'{az},{el},{c[0]},{c[1]},{c[2]},{w},{w*.84}', None)
         else:
             cam = animal.look(view, state[0])
-        x.shoot(state, cam, out, px, samples, ground=0. if cam[2][2] > -.02 else None)
+        x.stage(state, now[1].shut, samples, ground=0. if cam[2][2] > -.02 else None)
+        x.studio.shoot(cam, out, px)
         say('done')
         return
     out, name = Path(a[2]), a[3]
@@ -506,14 +527,7 @@ def main(a):
     todo = [i for i in range(lo, min(hi, n), int(a[8]) if len(a) > 8 else 1) if not (out/f'{i:04}.png').exists()]
     out.mkdir(parents=True, exist_ok=True)
     x = Actor(width/clip.camera(0.)[4], near=clip.near); say('dressed', len(todo), 'frames')
-    for i in todo:
-        t = i/clip.rate
-        cam = clip.camera(t)
-        part = out/f'{i:04}.part.png'
-        x.shoot(x.pose(*clip.at(t), [clip.at(t-LAG), clip.at(t-2*LAG)]), cam, part, width/cam[4], samples, ground=0.)
-        part.rename(out/f'{i:04}.png')
-        if i % 10 == 0:
-            say('frame', i)
+    x.film(clip, todo, out, width, samples, lambda i: i % 10 or say('frame', i))
     say('done')
 
 

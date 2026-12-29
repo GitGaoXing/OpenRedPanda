@@ -134,5 +134,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - When a fault has a cause in the code, look for the same cause in all other poses.
 - After a change of the head, run `agree_head.py` in `docs/turnaround/`: surface and drawings agree within about 2 mm.
 - Look at motion on the live page. Render stills only once the look is settled; do not render long clips.
+- `film.py clip` poses the next frame in a second thread while the chip renders the present one, and `pose` lays the skin of three moments in three threads. What `Rig.place` and `Lips` keep for later has to be complete before it is stored;
+  after a change there compare the points of some poses with those of the code before it: they must be the same to the last bit.
 - One render at a time, and no code edits while a clip is rendering. `film.py clip` skips frames that exist: delete a
   clip's old frames after a change.

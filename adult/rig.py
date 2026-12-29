@@ -798,10 +798,10 @@ class Rig:
         m = (line[:, 1].max()+line[:, 1].min())/2
         top, low = line[line[:, 1] >= m], line[line[:, 1] < m]
         f = lambda q: (lambda q: (q[:, 0], q[:, 1]))(q[np.argsort(q[:, 0])])
-        self._gap = f(top), f(low)
         s = ((F.seam()-Y.c)@Y.m.T)[:, 1:]
         s = s[np.argsort(s[:, 0])]
         self._seam = s[:, 0], s[:, 1]
+        self._gap = f(top), f(low)                      # the last of them: `face` looks for it, and runs in several threads at once
 
     @staticmethod
     def gesture(h, look):
@@ -879,8 +879,9 @@ class Rig:
         moving = look.mouth or any(look.shut) or any(tuple(e) != (0, 1, 0) for e in look.ears) or small
         if moving:
             if not hasattr(self, 'above'):
-                self.above = np.full(len(v), 9., 'f')
-                self.above[self.jaws] = M.above(self.h[self.jaws])
+                above = np.full(len(v), 9., 'f')
+                above[self.jaws] = M.above(self.h[self.jaws])
+                self.above = above                      # set when it is complete: `place` runs in several threads at once
             ids = np.unique(np.concatenate([self.jaws if look.mouth else [], self.mimic if small else [], *[self.lids[s] for s, k in zip((1, -1), look.shut) if k], self.nape if any(tuple(e) != (0, 1, 0) for e in look.ears) else []]).astype(int))
             h = self.h[ids]
             new = self.face(h, ids, look)

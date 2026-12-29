@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 ```sh
 .venv/bin/python -W ignore film.py still out/three.png stand three 22 64     # 一张图：姿势、视角、每厘米像素、采样数
 .venv/bin/python -W ignore film.py still out/face.png yawn@2.6 head:58,-2 40 64   # 某段动作第 2.6 秒的头部特写：转角、仰角
-.venv/bin/python -W ignore film.py clip out/clips/walk walk_side 1600 64     # 一段动画，逐帧存图；已有的帧会跳过，改过代码要先删旧帧
+.venv/bin/python -W ignore film.py clip out/clips/walk walk_side 1600 64     # 一段动画，逐帧存图；显卡渲染一帧时，处理器同时摆下一帧；已有的帧会跳过，改过代码要先删旧帧
 .venv/bin/python -W ignore blend.py out/red-panda.blend                      # 重写 Blender 文件
 .venv/bin/python -W ignore blend.py out/red-panda.glb                        # 通用格式，不带毛
 .venv/bin/python -W ignore web.py out/web                                    # 网页实时模型：形体、毛和全部动作，约 12 分钟

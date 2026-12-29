@@ -231,7 +231,8 @@ class Lips:
     def way(self, kind, angle):
         """How far each point of the grid moves beyond `follow` when the mouth is open by `angle`, and how its normal turns beyond it (six numbers)."""
         key = kind, round(float(angle), 4)
-        if key not in self._ways:
+        found = self._ways.get(key)                     # looked up once: another thread may clear the store in between
+        if found is None:
             if len(self._ways) > 600: self._ways.clear()
             both = {k: self._way(k, angle) for k in WIDE}
             # Behind the corners the skin is whole: there both sides have to bring the line to the same place.
@@ -240,8 +241,10 @@ class Lips:
             for k, (whole, d) in both.items():
                 gap = ((edge['low']+edge['high'])/2-edge[k])*shut
                 d = d+gap[None]*(1-step(np.arange(ROWS)/6))[:, None, None]
-                self._ways[k, key[1]] = np.concatenate([d, across(whole+d)-across(whole)], 2)
-        return self._ways[key]
+                self._ways[k, key[1]] = new = np.concatenate([d, across(whole+d)-across(whole)], 2)
+                if k == kind:
+                    found = new
+        return found
 
     def _way(self, kind, angle):
         """Where `follow` puts the grid of one lip, and how far it moves beyond that."""
@@ -272,7 +275,8 @@ class Lips:
     def place(self, kind, p):
         """Which points of the skin lie near the grid, their row and column, and how far they stand off it."""
         key = kind, len(p), hash(p.tobytes())
-        if key not in self._places:
+        found = self._places.get(key)
+        if found is None:
             if len(self._places) > 60: self._places.clear()
             g = self.rest[kind]; T, S = self.slope[kind]
             gap, i = self.tree[kind].query(p, workers=8)
@@ -286,8 +290,8 @@ class Lips:
                 det = np.maximum(tt*ss-ts*ts, 1e-12)
                 at[0] = np.clip(at[0]+np.clip((dt*ss-ds*ts)/det, -2, 2), 0, g.shape[0]-1)
                 at[1] = np.clip(at[1]+np.clip((ds*tt-dt*ts)/det, -3, 3), 0, g.shape[1]-1)
-            self._places[key] = near, at, ((p[near]-some(g))*some(self.normal[kind])).sum(1)
-        return self._places[key]
+            self._places[key] = found = near, at, ((p[near]-some(g))*some(self.normal[kind])).sum(1)
+        return found
 
     def __call__(self, p, angle, low):
         """Where points of the skin of the shut mouth go. `low` marks those below the cut."""
