@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -r ../requirements.txt
 ```sh
 .venv/bin/python -W ignore film.py still out/three.png stand three 22 64     # 一张图：姿势、视角、每厘米像素、采样数
 .venv/bin/python -W ignore film.py still out/face.png yawn@2.6 head:58,-2 40 64   # 某段动作第 2.6 秒的头部特写：转角、仰角
-.venv/bin/python -W ignore film.py clip out/clips/walk walk_side 1600 64     # 一段动画，逐帧存图；已有的帧会跳过，改过代码要先删旧帧
+.venv/bin/python -W ignore film.py clip out/clips/walk walk_side 1600 64     # 一段动画，逐帧存图；显卡渲染一帧时，处理器同时摆下一帧；已有的帧会跳过，改过代码要先删旧帧
 .venv/bin/python -W ignore blend.py out/red-panda.blend                      # 重写 Blender 文件
 .venv/bin/python -W ignore blend.py out/red-panda.glb                        # 通用格式，不带毛
 .venv/bin/python -W ignore web.py out/web                                    # 网页实时模型：形体、毛和全部动作，约 12 分钟
@@ -138,6 +138,7 @@ npm install                                                                  # �
 | `sleeping.py` | “抱着尾巴睡觉”（24 秒，首尾相接）：坐着打瞌睡、点头惊醒、打哈欠，尾巴绕到身边，左手搭上去，蜷下去睡 8 秒多（3 秒一口气，耳朵抖两下，咂一次嘴），醒来坐起。照成年小熊猫的画面：趴下去的过程看 BV1cfeHekEwL（1–8 秒、21–26 秒），睡姿看 BV1EJ4m1V75K（1–20 秒、78–166 秒）和 BV1LSUsY4EsC。它不是趴着侧弯腰，而是骨盆向外侧倾 40°，坐在外侧的胯上，肚子朝着尾巴，里侧的大腿立成一团黑；尾巴从屁股下面绕半圈贴着身体。头枕在尾巴上，不枕爪子：尾巴从整张脸底下穿过，尾尖在另一侧脸颊外露出来；为此胸口相对骨盆转回约 90°，尾巴长度不变。左手搭在头后面的一段尾巴上，趴下时随胸口往后滑到那里，醒来时先往前滑再落地（`ALONG`），肘压在手臂下方（`ELBOW`）：手留在后面不动，手臂就会穿过大腿和肚子。`UP` 是坐姿，`DOWN` 是睡姿，中间按骨盆、胸、尾巴、手各自的时间过渡；两只后脚全程踩在原地。`rig.py` 里：`Flesh.seated` 的 `turned` 让屁股和大腿跟着骨盆转，`lying` 让肚子贴地、把侧腰的褶子抹平，后颈凡是低于“背到头顶”连线的地方都垫起来（`NAPE`），背和头连成一道弧；尾巴可以绕到身前 |
 | `glancing.py` | “歪头”和“回头看”（各 12 秒，首尾相接）。歪头用 `sitting.py` 的坐姿、两手着地，照 BV1PU4y1b7zE（10–22 秒）：眼睛的连线斜 20° 左右，换边 0.3–0.5 秒，停 1–2 秒；头往低的一侧移，脖子和胸跟着偏（`LEANS`），胸口略低（`LOW`），这样前腿不会被拉直。回头是四脚站着往左后看，照 BV1qZyZzREGy（53–58、80–82 秒）和 BV1K3AQzmEd1（0–5 秒）：耳朵先往后转，眼睛先到，头 1 秒内转到约 108°；转动按 `TURNS` 分给脖子、胸和腰，内侧耳朵下的白毛正好不碰肩，髋往另一侧让 1.5 厘米，脚不动 |
 | `device.py` | 选渲染用的显卡：Mac 用 Metal；其他系统依次找 OptiX、CUDA（NVIDIA）、HIP（AMD）、oneAPI（Intel）。都没有就报错，不改用 CPU |
+| `bench.py` | 量出图要多久、占多少内存；比两套代码出的图是否一样；比采样数、降噪和 Blender 版本 |
 | `film.py` `studio.py` `clay.py` | 出图、出片，嘴里（黑唇边、牙、口腔，和一条能伸出来舔到鼻子的舌头）；灯光和材质；白模快速预览 |
 | `blend.py` | 导出能打开播放的 Blender 文件，或不带毛的 `.glb`。每只耳朵两根骨骼：`scalp` 管耳根周围的头皮，`ear` 管耳朵自己；没有动作时（绑定姿势）耳朵是竖起的。走路、坐、睡和回头的皮每隔两帧算一次，提炼成 40 个滑块（`laid…`，数值只用 0 到 1，有的软件读 `.glb` 时会把负数截掉），算好的存在 `out/`，姿势没改就不重算；苹果的缺口和叶子的摆动也是滑块 |
 | `web.py` | 导出网页实时模型：每帧的形体跟成片同一套代码，压成“平均形状加几种变化”；每根毛记在它长出来的那块皮上，跟着皮走 |
