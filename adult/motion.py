@@ -226,7 +226,7 @@ def rearing(u, arms, feet=(None, None), sway=0., bob=(0., 0.), head=None, look=0
         pole = unit(E-(S+q)/2)
         paw = slerp(np.eye(3), P.turn(-P.LEAN*k, 'x')@P.turn(88), soft(a*1.1-.1))
         droop = -42*np.sin(np.pi*np.clip(a, 0, 1))**2   # the hand hangs from the wrist on its way
-        b.legs['fore'+n] = P.fore(b.chest, k, q, paw@P.turn(droop), blade=blade, pole=pole, yaw=-5*(1-way))
+        b.legs['fore'+n] = P.fore(b.chest, k, q, paw@P.turn(droop), blade=blade, pole=pole, yaw=-5*(1-way), twist=P.TWIST*way)
     return b
 
 

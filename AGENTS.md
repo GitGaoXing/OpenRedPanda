@@ -106,7 +106,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 - An ear moves three ways (`docs/turnaround/earmove.py`): turned outwards up to 55 degrees, raised or lowered, tip forwards. It is not laid
   back: no clear footage. `lines.json` holds the raised ear and the skin is built from it; the place at rest is the mean of 21 ears of Beiguo.
 - Elbow and knee are hinges. A pose says where hand and foot are, `hinged` turns upper arm and thigh about themselves until the hinge fits, and the forearm takes a share of the turn of the hand. In a new pose keep
-  `rolls` on, and look at how far the bones turn: beyond about 85 degrees nothing has been tried. Skin and flesh follow that turn only in part (`SLACK`): a little under half on the upper arm, nothing on the thigh, which keeps the approved outline of the walk.
+  `rolls` on, and look at how far the bones turn: beyond about 85 degrees nothing has been tried. The skin is loose (`SLACK`): on the upper arm it hardly follows a small turn and takes up to a little under half of a large one, on the thigh nothing, which keeps the approved outline of the walk. The net of the skin comes out a little different on every machine: count folds on several nets before calling a change no worse.
 - Raised hands stay beside the ears: elbow low at the ribs, forearm upright from the side and about 30 degrees outwards from
   the front. The upper arm stays inside the skin of the trunk.
 - Sitting: the haunches are a round cushion pressed flat on the ground, wider than the waist, each thigh one large egg up to the knee; the tail leaves from under them

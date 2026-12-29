@@ -25,7 +25,7 @@ RING = ((0, -8), (4, -40), (8, -84), (13, -128), (24, -170), (40, -190))        
 FEET = ((13.6, 7.4, 20.), (13.6, -7.4, 20.))
 # The hands: place of the wrist, turn, degrees of the shoulder blade and pole of the elbow. The inner one goes from the ground onto the tail, the outer one takes a step inwards under the chin.
 STAND = {k: (np.array([S.STAND, 3.6*k, P.FORE[3][2]]), P.turn(-8*k, 'z'), -22., np.array([-1., .25*k, 0])) for k in (1, -1)}
-ONTO = np.array([5.5, 13.1, 11.55]), P.turn(95, 'z')@P.turn(-40), 0., np.array([-.8, .2, .15])
+ONTO = np.array([5.5, 13.1, 11.75]), P.turn(95, 'z')@P.turn(-40), 0., np.array([-.8, .2, .15])
 ALONG = np.array([20., 13.2, 9.2]), P.turn(48, 'z')@P.turn(-14), 0., ONTO[3]      # how far it slides forward on the tail while the chest goes down or comes up over it: lying behind, it would draw the arm through thigh and belly, or force the elbow under the chest and the hand to hang from a bent wrist
 FALL = .3, 1.3
 ELBOW = -45.                                             # degrees by which the elbow hangs below the line from shoulder to wrist while the chest goes down or comes up over the hands: beside the ribs, not under them, and in front of the shin of the folded leg

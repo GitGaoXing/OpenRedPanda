@@ -49,11 +49,12 @@ class Bones {
     return [Math.atan2(-r(1, 2), r(2, 2)), Math.asin(Math.min(1, Math.max(-1, r(0, 2)))), Math.atan2(-r(0, 1), r(0, 0))].map(x => hand*x/rad);
   }
 
-  // poses.slack: the skin over upper arm and thigh takes only a share of what the bone turns about its own length.
-  slack(B, U, sho, elb, share) {
+  // poses.slack: the skin over upper arm and thigh stays behind when the bone turns a little about its own length, and takes a share of a large turn.
+  slack(B, U, sho, elb, [share, late]) {
     const l = sum(elb, sho, -1), a = way(B, l), b = way(U, l), n = Math.sqrt(dot(a, a)*dot(b, b)), x = b.map(v => v/Math.sqrt(dot(b, b)));
     const c = [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]].map(v => v/n), s = Math.hypot(...c), swung = mul(by(c.map(v => s < 1e-9 ? 0 : v/s*Math.atan2(s, dot(a, b)/n))), still(B));
-    const R = mul(by(x.map(v => v*share*dot(axis(mul(still(U), flip(swung))), x))), swung), at = go(U, sho), p = way(R, sho);
+    const a1 = dot(axis(mul(still(U), flip(swung))), x), much = share*a1**3/(a1*a1+(late*rad)**2);
+    const R = mul(by(x.map(v => v*much)), swung), at = go(U, sho), p = way(R, sho);
     for (let i = 0; i < 3; i++) R[4*i+3] = at[i]-p[i];
     return R;
   }

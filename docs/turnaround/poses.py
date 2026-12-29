@@ -13,8 +13,8 @@ SPINE, HIND, FORE = A.SPINE, [np.array(p) for _, p in A.JOINTS['hind']], [np.arr
 length = lambda chain: [float(np.linalg.norm(b-a)) for a, b in zip(chain, chain[1:])]
 SKULL = np.array(A.BALLS['head'][0])                    # the head turns about the middle of its ball
 PIVOT = .05                                             # the shoulder blade turns about a point this far down from its upper edge, as in other small mammals (Fischer et al. 2002, doi 10.1242/jeb.205.9.1315)
-SLACK = dict(fore=.45, hind=0.)                          # see `slack`: chosen by how few folds the bare skin has in all motions, not measured on an animal
-TWIST = .2                                              # what the forearm takes of the turn of the hand; .5 where a hand is turned far to hold something
+SLACK = dict(fore=(.45, 20.), hind=(0., 20.))           # see `slack`: chosen by how few folds the bare skin has in all motions, not measured on an animal
+TWIST = .2                                              # what the forearm of a raised arm takes of the turn of the hand: nothing where the hand stands on the ground, .5 where it is turned far to hold something
 
 
 def turn(a, axis='y'):
@@ -211,7 +211,7 @@ def hand(q):
     return q
 
 
-def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=None, glide=0., yaw=0., rolls=True, twist=TWIST):
+def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=None, glide=0., yaw=0., rolls=True, twist=0.):
     """Foreleg from the chest frame. Either `wrist` is a place and the elbow follows, or `aim` gives directions of upper arm and forearm.
     `blade` turns the shoulder blade (degrees, lower end forward), `glide` shifts it forward on the rib cage. `paw` is the turn of the hand, `yaw` how far it then points outwards.
     `twist` is the share of the forearm in the turn of the hand. Without `rolls` the upper arm does not turn about itself and the elbow gives way sideways, see `hinged`."""
@@ -273,14 +273,16 @@ def hind(pelvis, sign, ankle, foot=0., pole=None, yaw=0., toes=None, rolls=True)
 
 
 def slack(g, kind, sign):
-    """The upper bone of a leg as flesh and skin follow it. They are tied to ribs and belly as well: of what the bone turns about its own length they take only the share SLACK."""
+    """The upper bone of a leg as flesh and skin follow it. They are tied to ribs and belly as well, and the skin is loose: a small turn of the bone about its own length
+    leaves them behind, of a large one they take a share. SLACK holds that share and the turn, in degrees, at which they take half of it."""
     f = g.frames[1]
     if not g.rolls:
         return f
     p = np.array(FORE[1:3] if kind == 'fore' else HIND[:2])*[1, sign, 1]
     along = p[1]-p[0]
     R = swing(g.frames[0].R@along, f.R@along)@g.frames[0].R     # the same bone if it did not turn about itself
-    return Frame(f.old, f.new, about(f.R@along, SLACK[kind]*spin(f.R@R.T, f.R@along))@R)
+    a, (share, late) = spin(f.R@R.T, f.R@along), SLACK[kind]
+    return Frame(f.old, f.new, about(f.R@along, share*a**3/(a*a+np.radians(late)**2))@R)
 
 
 def tail(pelvis, course, sway=((0, 0), (40, 0))):
@@ -470,7 +472,7 @@ def threat(heel=0, toe_x=6.84, hip=23.2, apart=20, wide=6.6, out=12, blade=20):
         toe = np.array([toe_x, wide*k, 0])
         ankle = toe+turn(out*k, 'z')@turn(heel)@((HIND[2]-TIP['hind'])*[1, 0, 1])
         b.legs['hind'+n] = hind(b.pelvis, k, ankle, heel, pole=b.pelvis.R@turn(apart*k, 'x')@np.array([.3, 0, -1.]), yaw=out, toes=0.)
-        b.legs['fore'+n] = fore(b.chest, k, paw=turn(-LEAN*k, 'x')@turn(88), blade=blade, aim=RAISED)
+        b.legs['fore'+n] = fore(b.chest, k, paw=turn(-LEAN*k, 'x')@turn(88), blade=blade, aim=RAISED, twist=TWIST)
     lo, hi = -30., 30.                              # the shape of the tail in the photo, turned until it touches the ground
     for _ in range(30):
         a = (lo+hi)/2

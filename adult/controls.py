@@ -231,11 +231,13 @@ def limb(s, name, n, base, joints, foot, hold, turns):
     s.con(up, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
     s.con(up, 'LOCKED_TRACK', f'mch_reach_{name[0]}.{n}', driven=('a', dict(a=(turns, 'roll'))), lock_axis='LOCK_Y', track_axis='TRACK_Z' if z@v > 0 else 'TRACK_NEGATIVE_Z')
     # The skin over the upper bone takes a share of that turn only, see poses.slack.
-    share = P.SLACK['fore' if name[0] == 'upperarm' else 'hind']
+    share, late = P.SLACK['fore' if name[0] == 'upperarm' else 'hind']
     skin = s.bone(f'mch_{name[0]}_skin.{n}', a, base, axes=np.stack([x, u, z], 1), long=float(np.linalg.norm(b-a)))
     s.con(skin, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
     if share:
-        s.con(skin, 'LOCKED_TRACK', f'mch_reach_{name[0]}.{n}', driven=(f'{share}*a', dict(a=(turns, 'roll'))), lock_axis='LOCK_Y', track_axis='TRACK_Z' if z@v > 0 else 'TRACK_NEGATIVE_Z')
+        plain = s.bone(f'mch_{name[0]}_plain.{n}', a, base, axes=np.stack([x, u, z], 1), long=float(np.linalg.norm(b-a)))      # the bone as it would be without that turn
+        s.con(plain, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}')
+        s.con(skin, 'LOCKED_TRACK', f'mch_reach_{name[0]}.{n}', driven=(f'{share}*a*b*b/(b*b+{np.radians(late)**2:.6f})', dict(a=(turns, 'roll'), b=(up, f'FROM {plain}'))), lock_axis='LOCK_Y', track_axis='TRACK_Z' if z@v > 0 else 'TRACK_NEGATIVE_Z')
     s.bone(low, b, up, to=c)
     s.con(low, 'DAMPED_TRACK', f'mch_ik_{name[1]}.{n}', head_tail=1.)
     return up, low, skin
