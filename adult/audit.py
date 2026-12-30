@@ -196,7 +196,7 @@ def work(part, path, names):
 
 
 def measured(names):
-    mesh.build(mesh.PLAIN, True); Bare()                 # what is kept in out/ is there before the workers look for it
+    mesh.build(mesh.PLAIN, True); Bare().lay(*motion.CLIPS['idle'].at(0.))      # what is kept in out/, also bones and muscles, is there before the workers look for it
     env = {**os.environ, **dict.fromkeys(('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'), '1')}
     with tempfile.TemporaryDirectory() as t:
         ps = [subprocess.Popen([sys.executable, '-W', 'ignore', __file__, 'part', str(i), f'{t}/{i}.json', *names], stdin=subprocess.DEVNULL, cwd=HERE, env=env) for i in range(WORKERS)]

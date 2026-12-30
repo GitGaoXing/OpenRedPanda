@@ -176,7 +176,7 @@ def main(a):
     wrong = set(a)-set(LARGE)-set(audit.clips())
     if wrong:
         sys.exit(f'no such motion or pose: {", ".join(sorted(wrong))}')
-    B.bones(); mesh.build(mesh.PLAIN, True); audit.Bare()
+    mesh.build(mesh.PLAIN, True); audit.Bare().lay(*motion.CLIPS['idle'].at(0.))          # what is kept in out/ is there before the workers look for it
     env = {**os.environ, **dict.fromkeys(('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'), '1')}
     with tempfile.TemporaryDirectory() as t:
         ps = [subprocess.Popen([sys.executable, '-W', 'ignore', __file__, 'part', str(i), f'{t}/{i}.json', *a], stdin=subprocess.DEVNULL, cwd=HERE, env=env) for i in range(audit.WORKERS)]
