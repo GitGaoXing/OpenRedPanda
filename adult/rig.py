@@ -139,6 +139,14 @@ LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
 HAUNCH = 2.4, 5., np.array([.95, .95, 1.06]), 1., 14, 24, .6       # a bare animal that sits: cm that the thigh is thick at knee and hip, how large its cushion is beside that of the fur, how softly they run into each other,
                                                         # in how many turns the skin comes out to them, and rounds of smoothing at the end
 HEEL = np.array([-1.5, 0, -.5]), 3.5, 12                 # where the back of the heel lies beside the ankle, how far round about the skin is evened out, cm, and in how many rounds
+GIRTH = (.95, 1.05), .1, 5, (1., .92), (2.2, 3.2), (0., .2), .6 # share of its thickness at rest that a leg keeps between two joints (fore, hind), how far beyond the joints that reaches, in how many turns;
+                                                        # how much less of that there is where the leg lies folded against itself (fore, hind), up to how far from the bone (fore, hind), cm;
+                                                        # how much more there is beside that (fore, hind); how far the bend behind the knee of a sitting animal is bridged
+FOLDED = 45, 80                                         # degrees: an elbow folded altogether, and one that is not
+SHANK = 1.6, 1.5, .7                                   # cm: least distance of the skin from the shin bone of an animal that sits, at the knee and at the ankle; how much less of that there is on the side of the thigh
+ELBOW = 4.2, .4, 1.25, 10, 1.7, .35, .3                 # cm round the point of the elbow where the skin is made round, share of the forearm down which that goes, how thick the round end is; in how many turns the skin is evened out;
+                                                        # how thick the round end becomes at the joint, how much thicker it is in a folded elbow, and what share of the evening out is left there
+WAIST = -.3, .95, 1.2, 60                               # the forearm of a folded arm: between which parts of its length no waist stays, how strongly it is filled, and in how many rounds small waves are taken out
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -218,7 +226,7 @@ class Flesh:
 
     def __init__(self, rig):
         self.lean, self.k = rig.skin.lean, SimpleNamespace(**(LEAN if rig.skin.lean else FURRED))
-        self.fine, self.laid, self.fat = (rig.v, rig.q), None, None
+        self.fine, self.laid, self.fat, self.girth = (rig.v, rig.q), None, None, None
         v, q = mesh.even(self.STEP, self.STEP, self.lean)
         n, _ = mesh.normals(v, q)
         reads = read(rig.v, rig.n, v, n)
@@ -339,11 +347,18 @@ class Flesh:
     def shape(self, b, T, plain=False):
         """The coarse skin in a pose, and the turn of every point."""
         sits, lying = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0., getattr(b, 'lying', 0.)
-        if self.lean and sits and lying < 1 and not plain:       # the round cushion of the fur would bury thigh, knee and shank of a bare animal: its legs follow the bones, and flesh is laid on after that
-            legs = copy.copy(b); legs.sits = legs.lying = 0.
-            new, turn = self.shape(legs, T, True)
-            new = self.fleshed(new, b, sits)
-            return (new+(self.shape(b, T, True)[0]-new)*step(lying) if lying else new), turn
+        if self.lean and not plain:
+            if sits and lying < 1:                       # the round cushion of the fur would bury thigh, knee and shank of a bare animal: its legs follow the bones, and flesh is laid on after that
+                legs = copy.copy(b); legs.sits = legs.lying = 0.
+                new, turn = self.shape(legs, T, True)
+                new = self.fleshed(new, b, sits)
+                new = new+(self.shape(b, T, True)[0]-new)*step(lying) if lying else new
+            else:
+                new, turn = self.shape(b, T, True)
+            new = self.limbed(new, b)
+            if sits:
+                new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
+            return self.elbowed(new, b), turn
         G = blend(self.led, T, digits.bones(b))
         p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
         U, _, V = np.linalg.svd(G[:, :, :3])
@@ -428,7 +443,7 @@ class Flesh:
         """The bare skin over bones and muscles (laid.py)."""
         if self.laid is None:
             import laid
-            self.laid = laid.Laid(self, *self.fine)
+            self.laid = laid.Laid(self, *self.fine); rest = self.laid.s.lay(P.standing()); up = [rest[f'ulna.{s}'][0][:, 2] for s in 'LR']; self.tips = [np.flatnonzero(z > z.max()-.35) for z in up]
         return self.laid(new, b)
 
     def evener(self, place, times):
@@ -688,6 +703,79 @@ class Flesh:
         new = new+(self.smooth(new, HAUNCH[5])-new)*self.smooth(near[:, None], 6)
         new[:, 2] = np.maximum(new[:, 2], .5*GROUND)
         return bare+(new@Z.T+o-bare)*much
+
+    def limbed(self, new, b):
+        """Legs keep the thickness they have in the standing animal: bent far, the skin between two joints would shrink to a stalk. Flesh that is pressed flat on one side stands out on the others."""
+        if self.girth is None:
+            v, rest, self.girth = self.v.astype(float), P.standing(), []
+            for j, k in enumerate(KINDS):
+                g, own = rest.legs[k].joints, self.w[:, 8+5*j:13+5*j].sum(1)+(self.w[:, 46+2*j:48+2*j].sum(1) if j < 2 else 0); at = (1, 2, 3) if j < 2 else (0, 1, 2); off = []
+                for m, n in zip(at, at[1:]):
+                    d = g[n]-g[m]; s = (v-g[m])@d/(d@d); off.append((s, np.linalg.norm(v-g[m]-np.clip(s, 0, 1)[:, None]*d, axis=1)))
+                for a, (m, n) in enumerate(zip(at, at[1:])):
+                    if j > 1 and a == 0:                  # the thigh has flesh of its own
+                        continue
+                    s, r = off[a]; on = step((own-.5)/.4)*step((off[1-a][1]-r+1.5)/1.5)*step((s+GIRTH[1])/.2)*step(((GIRTH[1] if a == 0 or j > 1 else 0)+1-s)/.2)*step((GIRTH[4][j > 1]+1-r)/.6)*self.free
+                    i = np.flatnonzero(on > .02); self.girth.append((k, m, n, at[0] if a else at[2], i, np.minimum(r[i], GIRTH[4][j > 1]), on[i], step((np.clip(s[i] if a else 1-s[i], 0, 1)-.3)/.3)))
+        for _ in range(GIRTH[2]):
+            push = np.zeros_like(new)
+            for k, m, n, o, i, r, on, away in self.girth:
+                g = b.legs[k].joints; d = g[n]-g[m]; e = new[i]-g[m]; e -= np.clip(e@d/(d@d), 0, 1)[:, None]*d; far = np.linalg.norm(e, axis=1)+1e-6
+                u = d/np.linalg.norm(d); to = unit((g[o]-g[m if o < m else n])[None])[0]; bent = step((to@u*(1 if o < m else -1)+.3)/.8); to = unit((to-to@u*u)[None])[0]
+                at = e@to/far; on = on*(1-GIRTH[3][k in KINDS[2:]]*bent*step((at+.2)/.7)); r = r*(1+GIRTH[5][k in KINDS[2:]]*bent*np.clip(1-at**2, 0, 1))              # less on the side where it lies against the next part of a folded leg, more beside that
+                if k in KINDS[:2]:                       # nor close to an elbow that is folded altogether
+                    open_ = float(step((b.legs[k].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); on = on*(open_+(1-open_)*away)
+                else:                                    # curled up asleep the hind legs lie under the body
+                    on = on*(1-getattr(b, 'lying', 0.))
+                push[i] += (np.clip(GIRTH[0][k in KINDS[2:]]*r-far, 0, 1.5)*on/far)[:, None]*e
+            new = new+self.smooth(push, 6)*.7; new[:, 2] = np.maximum(new[:, 2], .02)
+        return new
+
+    def shanked(self, new, b, much):
+        """The shank of an animal that sits does not become thinner than this towards the ankle."""
+        for _ in range(4):
+            push = np.zeros_like(new)
+            for k, m, n, o, i, _, on, _ in self.girth:
+                if k in KINDS[2:]:
+                    g = b.legs[k].joints; d = g[n]-g[m]; e = new[i]-g[m]; s = np.clip(e@d/(d@d), 0, 1); e -= s[:, None]*d; far = np.linalg.norm(e, axis=1)+1e-6
+                    u = d/np.linalg.norm(d); to = g[o]-g[m]; to = unit((to-to@u*u)[None])[0]; on = on*(1-SHANK[2]*step((e@to/far+.2)/.7))        # there it would be pushed into the thigh
+                    push[i] += (np.clip(SHANK[0]+(SHANK[1]-SHANK[0])*s-far, 0, 1)*on*much/far)[:, None]*e
+            new = new+self.smooth(push, 3)
+        return new
+
+    def elbowed(self, new, b):
+        """The point of the elbow is round: skin slides over the end of the ulna and does not follow its edges."""
+        s = self.laid.s; bones = s.lay(b)
+        for j, side in enumerate('LR'):
+            tip = bones[f'ulna.{side}'][0][self.tips[j]].mean(0); g = b.legs[KINDS[j]].joints
+            open_ = float(step((b.legs[KINDS[j]].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); thick = ELBOW[2]+(1-open_)*ELBOW[5]
+            c = tip+unit((g[2]-tip)[None])[0]*(thick-.05); near = step((ELBOW[0]-np.linalg.norm(new-tip, axis=1))/1.5)*step((self.w[:, 8+5*j:13+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1)-.3)/.3)
+            for turn in range(ELBOW[3]+4):               # little by little: evened out at once, the skin would shrink off the bone
+                new = new+(self.smooth(new, 3)-new)*near[:, None]*(turn < ELBOW[3])*(ELBOW[6]+(1-ELBOW[6])*open_)
+                for a in (g[2]-c, g[2]+ELBOW[1]*(g[3]-g[2])-c):          # to the joint, and down the ulna
+                    m = np.clip((new-c)@a/(a@a), 0, 1); d = new-c-m[:, None]*a; r = np.linalg.norm(d, axis=1)+1e-6
+                    new = new+self.smooth((np.maximum(thick+(ELBOW[4]-thick)*m-r, 0)*near/r)[:, None]*d, 2)
+            if open_ < 1:
+                new = self.unwaisted(new, g, j, 1-open_)
+        return new
+
+    def unwaisted(self, new, g, j, much):
+        """Between the round end of a folded elbow and the flesh of the forearm no waist stays: seen from any side the skin runs straight from one to the other."""
+        long = np.linalg.norm(g[3]-g[2]); u = (g[3]-g[2])/long; to = g[1]-g[2]; to = unit((to-to@u*u)[None])[0]; side = np.cross(u, to)
+        own = self.w[:, 8+5*j:13+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1); e = new-g[2]; s = e@u/long; x, y = e@to, e@side; r = np.hypot(x, y)+1e-6; round_ = np.arctan2(y, x)
+        i = np.flatnonzero((own > .5) & (s > WAIST[0]-.1) & (s < WAIST[1]+.1) & (r < 3.2)); at = np.linspace(*WAIST[:2], 16); ways = np.linspace(-np.pi, np.pi, 24, endpoint=False)
+        near = np.exp(-((s[i, None]-at)/.05)**2/2)[:, :, None]*np.exp((np.cos(round_[i, None]-ways)-1)/.06)[:, None]             # how far the skin lies from the bone, along the forearm and round about it
+        far = (near*r[i, None, None]).sum(0)/(near.sum(0)+1e-9); full = far.copy()
+        for a in range(16):
+            for b in range(a+2, 16):
+                f = np.arange(1, b-a)[:, None]/(b-a); full[a+1:b] = np.maximum(full[a+1:b], far[a]*(1-f)+far[b]*f)
+        lack = (near*(full-far)).sum((1, 2))/(near.sum((1, 2))+1e-9)*step((own[i]-.5)/.4)*(1-step((x[i]/r[i]-.1)/.5))*much             # not where it lies against the upper arm
+        push = np.zeros_like(new); push[i] = (lack/r[i])[:, None]*(x[i, None]*to+y[i, None]*side)
+        new = new+self.smooth(push, 3)*WAIST[2]; on = (much*step((own-.5)/.4)*step((s-WAIST[0]+.2)/.25)*step((1.3-s)/.25))[:, None]
+        for _ in range(WAIST[3]):                        # small waves are taken out, the thickness stays
+            for share in (.5, -.515):
+                new = new+share*on*(self.g@new-new)
+        return new
 
     def haunches(self, new, b, turns=(0, 1, 2), wide=5):
         """The thighs of an animal that sits: each is one large egg from the rump to the knee, with the shank folded against it. The bones alone leave a knob of a knee on the flank and a deep cleft
