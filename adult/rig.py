@@ -387,7 +387,7 @@ class Flesh:
             swing = np.degrees(np.arctan2(to[0], -to[2])-np.arctan2(rest[0], -rest[2]))*(-1 if j < 2 else 1)
             much = float(step(np.clip((swing-3)/15, 0, 1)))*(1-(up[j] if j < 2 else 0))
             for _ in range(3 if much else 0):
-                new = new+(self.smooth(new, 200)-new)*(much*self.slack[j])[:, None]
+                new = new+(self.smooth(new, 200 if self.lean else 60)-new)*(much*self.slack[j])[:, None]
         new = self.lay(new, self.straight(b, KINDS[0]), self.straight(b, KINDS[1]), self.heel)
         sits = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.       # between the two while an animal sits down
         down = self.seated(new, b, T) if sits else new
