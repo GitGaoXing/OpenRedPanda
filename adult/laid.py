@@ -30,6 +30,7 @@ SOFT, GIVE = ('splenius', 'semispinalis', 'longissimus', 'longissimus of the nec
 ARMPIT = (33., 2., 14.5), 5.2                           # middle and radius, at rest, of the skin of the armpit: it hangs in its own way too, or it is pressed into creases as the arm goes up
 POINT, NEAR = (30.2, 4.5, 11.5), .8                    # but not the point of the elbow
 THROAT = 41., 20.                                       # in front of and below this, at rest, the skin of the throat hangs in its own way: it folds under the jaw
+BROAD = 16, 4.                                          # on the trunk, under fat, the skin rises over the end of a rib in a wide slope instead of a knob: rounds of smoothing, and how much more it is lifted for that
 ENDS = 2                                                # turns at the end in which nothing is drawn tight any more
 DEEP = 1.                                               # cm below the skin; flesh that lies deeper is not looked at in every turn
 step = lambda t: np.clip(t, 0, 1)**2*(3-2*np.clip(t, 0, 1))
@@ -92,7 +93,7 @@ class Laid:
         self.place = step(flesh.free/.6)*(1-step(far/.5))*(1-step((tail-.3)/.5))*(1-step((v[:, 0]-THROAT[0])/3)*step((THROAT[1]-v[:, 2])/3))*(1-pit); self.i = np.flatnonzero(self.place > .05)
         legs = np.c_[0*tail, *(w[:, 8+5*j:13+5*j].sum(1)+(w[:, 46+2*j:48+2*j].sum(1) if j < 2 else 0) for j in range(4))][self.i]; mine = np.where(legs.max(1) > .5, legs.argmax(1), 0); left = v[self.i, 1] > 0
         self.may = [self.i[[g in (0, m) or (m == 0 and (g % 2 == 1) == s) for m, s in zip(mine, left)]] for g in range(5)]+[self.i[mine == g] for g in range(1, 5)]
-        self.own = [self.i[mine == g] for g in (0, 1, 2, 3, 4, 1, 2, 3, 4)]; self.hull = Hull(v, flesh.q)
+        self.own = [self.i[mine == g] for g in (0, 1, 2, 3, 4, 1, 2, 3, 4)]; self.hull = Hull(v, flesh.q); self.wide = w[:, :7].sum(1) > .7
 
     def points(self, b):
         laid = self.s.lay(b); m = self.m.lay(b).reshape(-1, 3)
@@ -143,7 +144,7 @@ class Laid:
 
     def covered(self, new):
         """What is still bare at the very end is a point of a bone, a few millimetres of it."""
-        (p, hidden), new = self.last, new.copy(); deep = np.arange(len(p)) >= sum(map(len, self.pick))          # the bones alone
+        p, new = self.last[0], new.copy(); hidden = np.zeros(len(p), bool); deep = np.arange(len(p)) >= sum(map(len, self.pick))          # the bones alone
         for _ in range(ENDS):
-            n = self.up(new); add = np.minimum(self.f.smooth(self.lack(new, n, p, hidden, deep), 1)*1.5, .3); new += add[:, None]*n; new[:, 2] = np.maximum(new[:, 2], np.minimum(.02, new[:, 2]-add*n[:, 2]))
+            n = self.up(new); push = self.lack(new, n, p, hidden, deep); add = np.minimum(np.where(self.wide, self.f.smooth(push, BROAD[0])*BROAD[1], self.f.smooth(push, 1)*1.5), .3); new += add[:, None]*n; new[:, 2] = np.maximum(new[:, 2], np.minimum(.02, new[:, 2]-add*n[:, 2]))
         return new

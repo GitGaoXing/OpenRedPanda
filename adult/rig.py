@@ -130,7 +130,9 @@ BOW = 25, 60                                            # degrees between chest 
 LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
             plate=np.array([3.1, 1.2, 1.1]), taut=.5,    # half thickness of a folded hind leg, and how far the skin over it is drawn tight: knee and shank show a little, as on a cat without fur
             hock=((6., 6.2, 5.), (7., 4.6, 9.2), 3.8), ham=12.2, full=1., throat=.4,      # the throat in its full form would push the lean neck against the open jaw
-            seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, .2]), np.array([.5, .4, .3])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
+            seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, -.6]), np.array([-.3, .3, -.9])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
+SHIN = 1.9, 1.5, .3, .5                                  # cm: how thick the ridge from shin to kneecap is at the knee and farther down, how far the kneecap stands before the joint, and how softly the ridge runs out
+COVERED = 1.                                             # how far out in the egg of the thigh the knee of a bare animal that sits may lie
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
 
@@ -209,7 +211,7 @@ class Flesh:
 
     def __init__(self, rig):
         self.lean, self.k = rig.skin.lean, SimpleNamespace(**(LEAN if rig.skin.lean else FURRED))
-        self.fine, self.laid = (rig.v, rig.q), None
+        self.fine, self.laid, self.fat = (rig.v, rig.q), None, None
         v, q = mesh.even(self.STEP, self.STEP, self.lean)
         n, _ = mesh.normals(v, q)
         reads = read(rig.v, rig.n, v, n)
@@ -402,7 +404,13 @@ class Flesh:
             if any(up):                                  # and across the bend of a raised arm once more: the muscles press skin against skin there
                 new = self.lay(new, *(WEBBED*u for u in up), self.web)
                 new = self.bridged(new, 'crook', np.where(self.v[:, 1:2] > 0, *up))
-            new = self.laid.covered(new)
+            if self.fat is None:
+                import fat
+                self.fat = fat.Fat(self)
+            new = self.fat(new, 1-getattr(b, 'lying', 0.))
+            if sits:
+                new = self.shins(new, b, sits*(1-getattr(b, 'lying', 0.)))
+            new = self.fat.even(self.laid.covered(new))
         return new, U@V
 
     def over_flesh(self, new, b):
@@ -616,7 +624,13 @@ class Flesh:
     def thigh(self, b, j):
         """The egg of a thigh of an animal that sits, as `b.thighs` gives it (see `haunches`), for this skin."""
         c, half, *more = b.thighs[j-2] if len(b.thighs) == 2 else (*b.thighs, 0., 0.)
-        return c-self.k.thigh[0], half-self.k.thigh[1], *more
+        c, half = c-self.k.thigh[0], half-self.k.thigh[1]
+        if self.lean:                                    # fat and loose skin lie over the knee too: it is a soft corner of the haunch, not a stick beside it
+            tip, out, roll = more; E = P.turn(out, 'z')@P.turn(roll, 'x')@P.turn(tip)
+            d = (((b.legs[KINDS[j]].joints[1]-b.pelvis.new*[1, 1, 0])@P.turn(getattr(b, 'turned', 0.), 'z'))*[1, 1 if j == 2 else -1, 1]-c)@E
+            much = max(1-COVERED/np.linalg.norm(d/half), 0)/2*(1-getattr(b, 'lying', 0.))
+            c, half = c+E@(d*much), half+np.abs(d)*much
+        return c, half, *more
 
     def calved(self, new, b, much):
         """The shank of an animal that sits. Haunch, belly and the hollow of the knee are laid over the folded leg one after the other, and each presses the shank a little flatter from both sides,
@@ -640,6 +654,24 @@ class Flesh:
             push = np.zeros_like(new)
             push[i] = (now*(np.clip(1/(thin+.05), 1, 2.6)-1)*on[i]*much)[:, None]*side_
             new = new+self.smooth(push, 1)
+        return new
+
+    def shins(self, new, b, much):
+        """The shank of a bare animal that sits runs up to the kneecap. The skin that lay over the knee has slipped down the shank and ends there in a pinched cap, and the knee stands under the skin of the flank:
+        both are drawn over one ridge from the middle of the shank to the knee."""
+        for j, s in ((2, 1), (3, -1)):
+            knee, ankle = (np.asarray(x, float) for x in b.legs[KINDS[j]].joints[1:3]); d = ankle-knee
+            fore = unit(np.cross(np.cross(d, knee-b.legs[KINDS[j]].joints[0]), d))          # the way the kneecap looks
+            knee = knee+fore*SHIN[2]; d = ankle-knee
+            def ridge(v):
+                t = np.clip((v-knee)@d/(d@d), 0, 1); e = v-knee-t[:, None]*d; far = np.linalg.norm(e, axis=1)
+                return t, e/np.maximum(far, .4)[:, None], far, SHIN[0]+(SHIN[1]-SHIN[0])*step(t/.6)
+            side = step(new[:, 1]*s/1.5)*step((self.w[:, :7].sum(1)+self.w[:, 8+5*j:11+5*j].sum(1)-.5)/.4)
+            t, e, far, r = ridge(new); place = step((3.2-(far-r))/2.5)*step((.75-t)/.3)*side*much
+            new = new+(self.smooth(new, 70)-new)*self.smooth(place[:, None], 6)
+            for _ in range(3):
+                t, e, far, r = ridge(new); out = SHIN[3]*np.log1p(np.exp(np.clip((r-far)/SHIN[3], -30, 30)))*step((1-t)/.3)
+                new = new+self.smooth((out*side*much)[:, None]*e, 6)
         return new
 
     def haunches(self, new, b, turns=(0, 1, 2), wide=5):

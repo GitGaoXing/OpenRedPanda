@@ -20,7 +20,7 @@ UP = dict(hips=(0, 0, S.HIPS), pelvis=S.PELVIS, bends=(-4.7, -10.9, -14., -9.4, 
           seat=(1.2, 0., 7.4, 8.3, 8.8, 7.0, 16.5, 5.8), eggs=((S.THIGH[0][2], *S.THIGH[1], S.THIGH[2], 0.),)*2, knees=((.5, .5, 1.), (.5, -.5, 1.)))
 DOWN = dict(hips=(0, 0, 7.2), pelvis=40., bends=(-14, -17, -16, -9, 4, 16), yaws=(-14, -6, 8, 32, 62, 88, 104), rolls=(40, 38, 32, 24, 16, 8, 4), turned=-14., lying=1.,
             course=((0, 210), (6, 190), (14, 181), (40, 180)), sway=((0, -34), (4, -76), (8, -124), (13, -160), (24, -178), (40, -190)),
-            seat=(.5, 0, 6.6, 7.6, 8.6, 6.2, 12., 3.), eggs=((9.6, 7.4, 4.2, 6.4, 8., 30.), (6.0, 7.4, 4.2, 6.4, 8., -20.)), knees=((.5, .55, 1.), (1., -.42, .6)))
+            seat=(.5, 0, 6.6, 7.6, 8.6, 6.2, 12., 3.), eggs=((9.6, 7.4, 4.2, 6.4, 8., 30.), (6.0, 7.4, 4.2, 6.4, 8., -20.)), knees=((.5, .55, 1.), (.4, .24, .97)))
 RING = ((0, -8), (4, -40), (8, -84), (13, -128), (24, -170), (40, -190))        # the tail laid round to the front while the rump still sits upright: its root bends less sharply
 FEET = ((13.6, 7.4, 20.), (13.6, -7.4, 20.))
 # The hands: place of the wrist, turn, degrees of the shoulder blade and pole of the elbow. The inner one goes from the ground onto the tail, the outer one takes a step inwards under the chin.
@@ -32,6 +32,7 @@ ELBOW = -45.                                             # degrees by which the 
 DROPPED = np.array([.2, .4, -1.])                         # the pole of that elbow once the chest is down: it lies on the ground between belly and tail, in front of the shin; further back it would run into shin and flank
 UNDER = np.array([16.5, 6., P.FORE[3][2]]), P.turn(50, 'z'), 0., np.array([-1., -.6, .3])
 PROP = np.array([24., -2., P.FORE[3][2]]), P.turn(4, 'z'), 0., STAND[-1][3]      # as it sits up, the outer hand first steps forward and carries the chest, while the inner one still lies on the tail
+REACH = 32.                                             # degrees by which the lower end of the inner shoulder blade then swings forward: the arm lies over the tail in front of the head, and with the blade left behind the shoulder would bend backwards
 CHIN = np.array([-1.5, .6, 2.2])                         # how far the head is drawn onto the tail, away from where the bones of the neck end
 
 
@@ -54,9 +55,10 @@ def swung(shoulder, wrist, pole, angle, u):
     return np.cos(a)*back+np.sin(a)*side
 
 
-def curled(rump=1., chest=1., tail=1., hand=1., under=1., head=-4., look=45., tilt=25., chin=1., rise=0., swing=0., above=0., along=0., low=0., wide=0., prop=0.):
+def curled(rump=1., chest=1., tail=1., hand=1., under=1., head=-4., look=45., tilt=25., chin=1., rise=0., swing=0., above=0., along=0., low=0., wide=0., prop=0., tuck=None, reach=0.):
     """Between sitting, all 0, and curled up, all 1: `rump` tips onto the outer hip, `chest` goes down and round, `tail` closes the ring, `hand` lies on the tail, `under` is the step of the other hand.
     `head`, `look` and `tilt` are the turn of the head in the world, `chin` how far it is drawn onto the tail, `rise` tips the chest up by some degrees, `swing` moves the end of the tail, `above` holds the hand higher by so many cm, `along` is how far it has slid forward on the tail, `low` and `wide` how far the elbow of the inner and of the outer arm is held as in ELBOW, `prop` how far the outer hand stands forward."""
+    tuck = rump if tuck is None else tuck
     back = lambda k, n: [float(between(UP[k][i], DOWN[k][i], rump if i < n else chest)) for i in range(len(UP[k]))]
     bends, yaws, rolls = back('bends', 1), back('yaws', 2), back('rolls', 2)
     bends[2] += rise/2; bends[3] += rise/2; bends[4] -= rise
@@ -77,7 +79,7 @@ def curled(rump=1., chest=1., tail=1., hand=1., under=1., head=-4., look=45., ti
     for j, (k, n) in enumerate(((1, 'L'), (-1, 'R'))):
         x, y, out = FEET[j]
         ankle = np.array([x, y, 0])+P.turn(out*k, 'z')@((P.HIND[2]-P.TIP['hind'])*[1, 0, 1])
-        g = b.legs['hind'+n] = P.hind(b.pelvis, k, ankle, 0., pole=between(UP['knees'][j], DOWN['knees'][j], rump), yaw=out)
+        g = b.legs['hind'+n] = P.hind(b.pelvis, k, ankle, 0., pole=between(UP['knees'][j], DOWN['knees'][j], rump if k > 0 else tuck), yaw=out)
         # The flesh of the thigh lies along its bone, seen from above.
         h, q = ((g.joints[i]-b.pelvis.new*[1, 1, 0])@Z*[1, k, 1] for i in (0, 1))
         c = h+float(between(.46, .57, rump))*(q-h)
@@ -87,6 +89,7 @@ def curled(rump=1., chest=1., tail=1., hand=1., under=1., head=-4., look=45., ti
         if k > 0:
             pole = between(pole, DROPPED, hand*soft((chest-FALL[0])/(FALL[1]-FALL[0])))
         wrist = wrist+np.array([0, 0, above*(k > 0)])
+        blade += REACH*reach*(k > 0)
         much = .5 if k > 0 else P.TWIST                 # the hand on the tail is turned far
         g = P.fore(b.chest, k, wrist, paw=R, blade=blade, pole=pole, twist=much)
         held = low if k > 0 else wide
@@ -103,6 +106,7 @@ def _curves(keys):
     """Keys of the slower movements. It nods off, starts up, yawns; looks at its tail, lays a hand on it and goes down; sleeps; wakes and sits up."""
     k = lambda *p: keys(*p, (LONG, p[0][1]))
     _at['rump'] = k((0, 0), (8.0, 0), (10.0, 1), (20.2, 1), (21.9, 0))
+    _at['tuck'] = k((0, 0), (6.9, 0), (8.2, 1), (21.6, 1), (22.8, 0))
     _at['chest'] = k((0, 0), (7.7, 0), (8.5, .30), (9.9, 1), (19.7, 1), (21.5, 0))
     _at['tail'] = k((0, 0), (5.7, 0), (7.7, .95), (8.6, 1), (20.6, 1), (23.4, 0))
     _at['hand'] = k((0, 0), (7.15, 0), (7.8, 1), (20.65, 1), (21.2, 0))
@@ -112,6 +116,7 @@ def _curves(keys):
     _at['prop'] = k((0, 0), (12., 0), (13., 1), (21.2, 1), (21.65, 0))
     _at['low'] = k((0, 0), (8.3, 0), (8.9, 1), (9.1, 1), (9.6, 0), (19.95, 0), (20.45, 1), (20.75, 1), (21.3, 0))
     _at['wide'] = k((0, 0), (19.7, 0), (20.2, 1), (20.6, 1), (21.0, 0))
+    _at['reach'] = k((0, 0), (8.9, 0), (9.7, 1), (19.95, 1), (20.65, 0))
     _at['chin'] = k((0, 0), (8.2, 0), (10.0, 1), (19.5, 1), (20.9, 0))
     _at['head'] = k((0, -8), (.6, -9), (2.35, -31), (2.62, -5), (3.3, -7), (3.7, -11), (4.9, 9), (5.6, 8), (6.3, -9), (7.0, -24), (7.6, -27), (8.8, -27), (9.7, -8), (10.3, 0), (11.0, -10), (19.0, -10), (19.9, 5), (20.9, 2), (22.2, -8))
     _at['look'] = k((0, 6), (2.35, 10), (2.62, 4), (5.9, 4), (6.9, 38), (7.6, 40), (8.8, 48), (9.7, 58), (10.4, 40), (11.0, 45), (19.0, 45), (20.1, 40), (21.6, 12), (22.8, 6))
@@ -133,7 +138,7 @@ def napping(t):
     wide = float(soft((t-3.6)/.7)*soft((5.95-t)/.5))
     twitch = flick(t, 15.3, 1., .5)+.6*flick(t, 15.75, 1., .4)
     b = curled(*(at[k] for k in ('rump', 'chest', 'tail', 'hand', 'under')), head=at['head']+.5*air*(1-asleep), look=at['look'], tilt=at['tilt'], chin=at['chin'],
-               rise=.8*air, swing=6*wave(t, LONG/6)*(1-asleep)+5*twitch, above=at['above'], along=at['along'], low=at['low'], wide=at['wide'], prop=at['prop'])
+               rise=.8*air, swing=6*wave(t, LONG/6)*(1-asleep)+5*twitch, above=at['above'], along=at['along'], low=at['low'], wide=at['wide'], prop=at['prop'], tuck=at['tuck'], reach=at['reach'])
     s = max(at['lids'], blink(t, 3.05, 6.55, 20.75, 22.3))
     gaze = np.clip(held(t, (.2, 0), (2.62, -10), (3.3, 0), (6.45, 14), (8.4, 8), (19.2, -6), (20.6, 4), (22.0, 0)), -14, 14)
     left, right = flick(t, 13.2, 26)+flick(t, 13.55, 16)+flick(t, 2.66, 14), flick(t, 16.9, 18)+flick(t, 21.6, 20)
