@@ -80,10 +80,11 @@ The owner approved the place, shape and movements of the ears. The ears of all s
 
 Next steps:
 
-1. The nearest level of the game version: the hair in the hollow of the ear, which shows too much and looks stiff (item 13 of `adult/TODO.md`).
-2. The 50,000 level close up: hair inside the black chest and legs and a softer edge between the forelegs, then the inner band of the ear's rim (item 12 of `adult/TODO.md`).
-3. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
-4. Later: other ages. None of these has been started here.
+1. The skeleton and the muscles, judged on the bare skin. The owner wants these right before anything else, so that large movements come out right in the offline renders. How the furred animal looks stays as approved.
+2. The nearest level of the game version: the hair in the hollow of the ear, which shows too much and looks stiff (item 13 of `adult/TODO.md`).
+3. The 50,000 level close up: hair inside the black chest and legs and a softer edge between the forelegs, then the inner band of the ear's rim (item 12 of `adult/TODO.md`).
+4. The game version in a real engine, then motions that join the others (sit down, stand up, start, stop, turn, trot): items 9 and 10 of `adult/TODO.md`.
+5. Later: other ages. Of these only the first has been started.
 
 Keep this section true: update it in the same commit as the work it describes.
 
