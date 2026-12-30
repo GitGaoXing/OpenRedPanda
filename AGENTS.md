@@ -152,7 +152,7 @@ Head tables and face lines are stored unscaled: `grown()` puts a point of the he
 
 ## Checking a change
 
-- After a change of form, rig or motion run `audit.py` in `adult/` (about ten minutes for all motions, one or two for one, as in `audit.py wave`; no Blender and no graphics card needed). It measures parts that lie in one another,
+- After a change of form, rig or motion run `audit.py` in `adult/` (ten to fifteen minutes for all motions, one or two for one, as in `audit.py wave`; no Blender and no graphics card needed). It measures parts that lie in one another,
   folded and stretched skin, contact with the ground, sliding feet and snapping joints, and fails where something is worse than in `adult/audit.json`. Never raise the mark (`audit.py keep`) to get a pass: look at the place first, and name in the
   commit what got worse and why. `audit.py look OUT CLIP@SECONDS` draws the bare skin from the six views below, good enough for judging it blind. Fur, colours and claws it does not see.
 - To try a single joint, or to find which joint of a pose spoils the skin, use the page with the sliders (`jointpage.py`, see `README.md`). It shows the same skin and the same faults as `audit.py`, and its "pose code" hands a pose on as text.
