@@ -518,6 +518,16 @@ def rib(k, V, C, base, depth):
     return put(V, q)
 
 
+def rib_at(k):
+    """The line of the left rib k (0 the first) in the standing animal, 40 points from the back to the cartilage."""
+    s = _standing(); return s.lines[k]
+
+
+@lru_cache(None)
+def _standing():
+    s = Skeleton(); s.cage(P.standing(), keep=True); return s
+
+
 class Skeleton:
     def __init__(self):
         self.bones = bones(); paw = S.Paw('hind'); self.knuckles = [knuckle(paw, k) for k in range(5)]; paw = S.Paw('fore'); self.middles = [middle(paw, k) for k in range(5)]
@@ -538,8 +548,9 @@ class Skeleton:
             m = np.array([1, side, 1.]); g = b.legs['fore'+n]; F = g.frames; H = [p*m for p in P.FORE]
             out['blade', n], out['arm', n], out['hand', 0, 0, n] = (mat(f.R, f.old, f.new) for f in (F[0], F[1], F[3]))
             # The ulna only bends at the elbow; the radius turns round it with the hand, about the line from its own head to the lower end of the ulna.
-            E, W = F[2].new, F[3].new; Sh = F[1].new
-            R = P.hinged(H[1:4], (Sh, E, W), None if getattr(g, 'rolls', True) else F[0].R)[1]
+            E, W = F[2].new, F[3].new
+            # Its pin is that of the lower end of the humerus: taken from the plane of shoulder, elbow and wrist it would flip where the arm is straight.
+            d, y = unit(W-E), F[1].R[:, 1]; y = unit(y-d*(y@d)); d0 = unit(H[3]-H[2]); y0 = np.array([0, 1., 0]); y0 = unit(y0-d0*(y0@d0)); R = np.array([d, y, np.cross(d, y)]).T@np.array([d0, y0, np.cross(d0, y0)])
             U = mat(R, H[2], E); out['ulna', n] = U
             head, low = H[2]+np.array([0, .28*side, -.3]), H[3]+np.array([0, .5*side, 0]); ax = unit(put(U, low[None])[0]-put(U, head[None])[0])
             turn = np.clip(P.spin(F[3].R@R.T, ax), -np.radians(130), np.radians(130)); Q = P.about(ax, turn); at = put(U, head[None])[0]
@@ -555,7 +566,7 @@ class Skeleton:
             hip, kne, ank = (p*m for p in P.HIND[:3]); D = F[1].R; K = F[2].new
             d, f_ = (D@(x*m) for x in along(P.HIND[0], P.HIND[1])[:2]); s = F[2].R@(along(P.HIND[1], P.HIND[2])[0]*m)
             bend = np.arccos(np.clip(d@s, -1, 1)); a = np.clip(1.55-.45*bend, -.2, 1.5)                      # from the front of the groove down to its end
-            place = K+np.interp(a, (0, 1.4), (.8, 1.1))*(np.sin(a)*f_+np.cos(a)*d); go = unit(np.cos(a)*f_-np.sin(a)*d); side_ = D@np.array([0, 1., 0])
+            place = K+np.interp(a, (0, 1.4), (.56, .957))*(np.sin(a)*f_+np.cos(a)*d); go = unit(np.cos(a)*f_-np.sin(a)*d); side_ = D@np.array([0, 1., 0])
             T0 = along(P.HIND[1], P.HIND[2])*m; T1 = np.array([-go, unit(np.sin(a)*f_+np.cos(a)*d), side_*side]); out['patella', n] = np.c_[T1.T@T0, place]
         return out
 
@@ -565,7 +576,6 @@ class Skeleton:
         col = [x for x in self.bones if x.key[0] == 'column']
         for x, f in zip(col, column_frames(b, np.array([x.key[1] for x in col]))):
             out[x.name] = put(f, x.v), x.q
-        self.now = column_frames(b, self.at)
         tail = self.tail(b)
         for x in self.bones:
             if x.key[0] == 'tail':
@@ -584,8 +594,8 @@ class Skeleton:
             x = unit(a-c); y = unit(np.cross(up, x)); up = np.cross(x, y); out.append(np.c_[np.stack([x*w/l, y, up], 1), (a+c)/2])
         return out
 
-    def cage(self, b):
-        n = LOIN; V = self.now[n:n+CHEST][::-1]; middle = column_frames(b, np.array([[33., 0, 20.]]))[0]; low = column_frames(b, np.array([[29., 0, 16.]]))[0]
+    def cage(self, b, keep=False):
+        n = LOIN; V = column_frames(b, self.at)[n:n+CHEST][::-1]; middle = column_frames(b, np.array([[33., 0, 20.]]))[0]; low = column_frames(b, np.array([[29., 0, 16.]]))[0]
         chest = np.c_[middle[:, :3], middle[:, 3]]
         out = {'sternum': None}; t = np.linspace(-.06, 1.1, 24); q = breast(t); q[t > 1] = breast(1.)+np.outer(t[t > 1]-1, (-10., 0, .6)); q[t < 0] = breast(0.)+np.outer(t[t < 0], (-10., 0, -2.5)); piece = .8+.35*np.cos(np.linspace(0, 7*2*np.pi, 24))
         out['sternum'] = ringed(put(chest, q), .22*piece, .3*piece, chest[:, 1])
@@ -593,7 +603,10 @@ class Skeleton:
             m = np.array([1, side, 1.]); before = None
             for k in range(CHEST):
                 p = rib(k, np.c_[np.eye(3), np.zeros(3)], None, self.base, self.depth)*m; p = put(V[k], p)
-                line = smooth(p, 40); w = np.interp(np.linspace(0, 1, 40), (0, .08, .2, .9, 1), (.2, .15, .13, .13, .17)); out[f'rib {k+1}.{name}'] = ringed(line, w, w*1.45, chest[:, 0], share=.0)
+                line = smooth(p, 40)
+                if keep and side == 1:
+                    self.lines = getattr(self, 'lines', []) + [line]
+                w = np.interp(np.linspace(0, 1, 40), (0, .08, .2, .9, 1), (.2, .15, .13, .13, .17)); out[f'rib {k+1}.{name}'] = ringed(line, w, w*1.45, chest[:, 0], share=.0)
                 last, go = line[-1], unit(line[-1]-line[-4])
                 if k >= 12:
                     c = np.array([last, last+go*.35+chest[:, 0]*.1, last+go*.7+chest[:, 0]*.3])
