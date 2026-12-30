@@ -1,6 +1,6 @@
 """Look over the skeleton (`bones.py`) in all motions and in poses that go to the end of the joints, without Blender and without a graphics card.
 
-    audit_bones.py [CLIP or POSE ...]                  measure; about three minutes for everything
+    audit_bones.py [CLIP or POSE ...]                  measure; about ten minutes for everything
     audit_bones.py look OUT POSE [POSE ...]            the bones seen through the bare skin, one row for a pose: a name of LARGE or of motion.STILLS, or CLIP@SECONDS;
                                                        red is what reaches out of the skin in that view
 

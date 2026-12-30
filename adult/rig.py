@@ -122,6 +122,7 @@ SHEET = dict(hind=(60, 8), fore=(30, 10))                               # how wi
 MELT = 1.8                                             # cm over which thigh and shank run into each other under the skin of a seated animal
 PITS = dict(crook=((36.4, 5.6, 10.8), (34.4, 7.2, 11.8), 4.6), slope=((39.6, 5.2, 20.2), (43.6, 5.4, 18.6), 5.), hock=((5.2, 6.2, 5.), (5., 4.6, 8.8), 3.6))        # at rest: the bend of the elbow with its outer side, the slope from the neck to the shoulder, and the hollow over the heel; middle line and reach
 COVER, SOFT = .4, .15                                               # cm of skin and fat over a muscle in motion, where it is not less at rest
+WEBBED = .3                                             # share of the smooth surface between ribs and elbow that a raised arm of the bare skin gets once it is laid over the muscles; more would bare the elbow
 CROOK = 36.4, 5.6, 10.6                                  # the bend of the elbow at rest: fore side, just below the body
 FULL = 1.9                                              # centimetres by which the throat then stands out between jaw and chest
 BOW = 25, 60                                            # degrees between chest and head from which on the throat is laid anew, and at which it is wholly so
@@ -129,7 +130,6 @@ BOW = 25, 60                                            # degrees between chest 
 LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
             plate=np.array([3.1, 1.2, 1.1]), taut=.5,    # half thickness of a folded hind leg, and how far the skin over it is drawn tight: knee and shank show a little, as on a cat without fur
             hock=((6., 6.2, 5.), (7., 4.6, 9.2), 3.8), ham=12.2, full=1., throat=.4,      # the throat in its full form would push the lean neck against the open jaw
-            within=4.6,                                  # how far from the middle of the body the muscles of the limbs begin to push the skin out
             seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, .2]), np.array([.5, .4, .3])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -209,6 +209,7 @@ class Flesh:
 
     def __init__(self, rig):
         self.lean, self.k = rig.skin.lean, SimpleNamespace(**(LEAN if rig.skin.lean else FURRED))
+        self.fine, self.laid = (rig.v, rig.q), None
         v, q = mesh.even(self.STEP, self.STEP, self.lean)
         n, _ = mesh.normals(v, q)
         reads = read(rig.v, rig.n, v, n)
@@ -248,8 +249,8 @@ class Flesh:
             leg, out = step(self.w[:, 8+5*j:8+5*j+4].sum(1)/.6), v[:, 1]*s
             place = np.maximum(self.sheet['hind']*step((out-1.)/2), leg*step((v[:, 2]-3.6)/3)*step((out-.3)/1.5))
             self.cloth[j] = leg, out, place, self.evener(place, 44)
-        self.over = {}
-        for j, k in enumerate(KINDS[:2]):                # the forms of the thighs are kept by what is said above
+        self.over = {}                                   # the muscles of the forelegs under the base of the fur; the bare skin is laid over all of them in laid.py
+        for k in () if self.lean else KINDS[:2]:         # the forms of the thighs are kept by what is said above
             y = np.where(k[4] == 'L', 1, -1)*v[:, 1]
             m = muscles.points(rig.rest, k)
             i = np.flatnonzero((y > -.5) & (self.free > .05) & (cKDTree(m).query(v, workers=8)[0] < 3))
@@ -271,11 +272,11 @@ class Flesh:
         return float(step(np.clip((d@g.frames[3].R[:, 0]-LEVEL)/(1-LEVEL)/.72, 0, 1)))
 
     @staticmethod
-    def lifted(b, k):
-        """How far an arm is raised: 0 as long as the elbow stays beside the ribs or open."""
+    def lifted(b, k, bent=120, far=(.12, OUT)):
+        """How far an arm is raised: 0 as long as the elbow stays beside the ribs or open, more than `bent` degrees."""
         g = b.legs[k]
         out = abs(float(unit(g.joints[2]-g.joints[1])@b.chest.R[:, 1]))
-        return float(step(np.clip((out-.12)/(OUT-.12), 0, 1))*step(np.clip((120-g.angles['elbow'])/45, 0, 1)))
+        return float(step(np.clip((out-far[0])/(far[1]-far[0]), 0, 1))*step(np.clip((bent-g.angles['elbow'])/45, 0, 1)))
 
     def _raised(self):
         """Two places of a raised arm where the skin is laid, in every pose anew, as the smoothest surface that joins its surroundings.
@@ -380,7 +381,9 @@ class Flesh:
             much = float(step(np.clip((bent-BENT[0])/(BENT[1]-BENT[0]), 0, 1)))
             if much:
                 new = new+much*(self.drooping(new, b, T)-new)
-        new = self.muscled(new+sits*(down-new), b, np.where(self.v[:, 1:2] > 0, *up)*(1-sits))
+        new = new+sits*(down-new)
+        if not self.lean:
+            new = self.muscled(new, b, np.where(self.v[:, 1:2] > 0, *up)*(1-sits))
         folded = sits*(1-getattr(b, 'lying', 0.))
         if folded:
             new = new+(self.taut(new, b)-new)*(self.k.taut*folded)
@@ -393,7 +396,21 @@ class Flesh:
             new = self.stretched(new, self.sheet['fore']*arm, *SHEET['fore'])
             new = self.bridged(new, 'crook', arm[:, None])
             new = self.bridged(new, 'slope', arm[:, None])
+        if self.lean:                                    # last of all
+            new = self.over_flesh(new, b)
+            up = [self.lifted(b, k, 150, (.06, .2))*(1-sits) for k in KINDS[:2]]
+            if any(up):                                  # and across the bend of a raised arm once more: the muscles press skin against skin there
+                new = self.lay(new, *(WEBBED*u for u in up), self.web)
+                new = self.bridged(new, 'crook', np.where(self.v[:, 1:2] > 0, *up))
+            new = self.laid.covered(new)
         return new, U@V
+
+    def over_flesh(self, new, b):
+        """The bare skin over bones and muscles (laid.py)."""
+        if self.laid is None:
+            import laid
+            self.laid = laid.Laid(self, *self.fine)
+        return self.laid(new, b)
 
     def evener(self, place, times):
         """Many rounds of `smooth` in one step, only where `place` is above nothing: the equations are the same in every pose, so they are factored once."""
