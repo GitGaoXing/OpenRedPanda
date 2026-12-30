@@ -114,7 +114,7 @@ class Lips:
         self.a = np.linspace(-a0, a0, n)
         turn = self.a[1]-self.a[0]
         self.all = np.r_[-a0-turn*np.arange(EXTRA, 0, -1), self.a, a0+turn*np.arange(1, EXTRA+1)]
-        text = b''.join((HERE/f).read_bytes() for f in ('lips.py', 'shape.py'))+b''.join((DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'lines.json'))
+        text = b''.join((HERE/f).read_bytes() for f in ('lips.py', 'shape.py'))+b''.join((DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))
         path = HERE/'out'/f'lips_{hashlib.sha1(text).hexdigest()[:8]}.npz'
         if path.exists():
             d = np.load(path); self.line, rest = d['line'], {k: d[k] for k in WIDE}

@@ -235,10 +235,11 @@ def eyes(skin, gaze=(22., 1.)):
     return [(c, d, skin.eye.BALL*SIZE), (c*FLIP, d*FLIP, skin.eye.BALL*SIZE)]
 
 
-def dress(level=mesh.FINE):
-    v, q = mesh.build(level)
+def dress(level=mesh.FINE, lean=False):
+    """Body, coat and skin. `lean`: the bare animal, for audit.py and jointpage.py; everything with fur is built without it."""
+    v, q = mesh.build(level, lean)
     n, f = mesh.normals(v, q)
-    skin = Skin()
+    skin = Skin(lean)
     coat = Map(skin, v, n)
     v = back(taper(own(v), coat.up))
     n, f = mesh.normals(v, q)
