@@ -14,7 +14,7 @@ A person sets the direction and judges the result, and AI writes the code.
 
 - **Done:** body, fur, rig, ten motions, a live web page, Blender and glTF exports, and a game version with four levels of detail.
 - **Not good enough yet:** as the sleeping animal sits up, its lowered chest covers part of the right forearm, about 1.5 cm deep. The fur hides it; the bare skin does not.
-- **Runs on Windows too:** stills, clips and the Blender and glTF exports, tried on one laptop with an NVIDIA RTX 4060. The live page and the game version have not been run there, and AMD and Intel cards are untested.
+- **Runs on Windows too:** stills, clips, the Blender and glTF exports and the game version, tried on one laptop with an NVIDIA RTX 4060. The live page has not been run there, and AMD and Intel cards are untested.
 - **Not tried yet:** a game engine or a phone.
 
 Progress is posted on X: [@RedPandaXing](https://x.com/RedPandaXing). The full list of known faults is in [adult/README.md](adult/README.md) (Chinese).
@@ -133,6 +133,9 @@ npm install                                                                 # on
 Then open <http://localhost:8793/game.html>. The page draws with WebGPU, and with WebGL 2 where a browser has none (`?webgl` asks for that).
 It adds up the last pictures (`adult/web/steady.js`), so that thin hairs neither break up nor flicker; in an engine, turn on its temporal antialiasing (TSR, TAA).
 Under 自动 (auto) it picks the level by the size of the animal on the screen: below 20, 14 and 6 pixels per centimetre the next lighter one takes over (`NEED` in `adult/web/game.js`); touch devices take the heaviest only when asked.
+
+On a laptop with an RTX 4060 (8 GB) under Windows, in Chrome at 1920 x 1080, all four levels hold the 60 pictures a second of the screen. The card needs about 7 ms for a picture of the finest level with the whole animal in view, about 12 ms close up, and 2 to 3 ms for the others; about 5 of the 7 ms are fur. The page takes up to 1.4 GB of video memory. At 2560 x 1440 close up the finest level falls to about 51 pictures a second.
+Making all the files took 22 minutes there with nothing kept from earlier runs, against the few minutes given above for the Mac, and left less than 1 GB of its 32 GB of memory free.
 
 The files show the right colours with a standard glTF material, but the red fur comes out darker from the front than in the stills, with about half their light. The full look needs the hair lighting in `adult/web/pelt.js`,
 which has to be carried over into the material of the engine; `adult/README.md` describes the data it reads. The files have not been tried in a game engine or on a phone yet.
