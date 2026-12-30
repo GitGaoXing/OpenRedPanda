@@ -64,7 +64,7 @@ class Bare:
     def __init__(self, r=None, v=None):
         """`r`, `v`: a rig that is there already and the skin that counts as at rest, for jointed.py."""
         if r is None:
-            skin, coat, s, _ = animal.dress(mesh.PLAIN)
+            skin, coat, s, _ = animal.dress(mesh.PLAIN, lean=True)
             r, v = rig.Rig(skin, coat, s.v, s.q, s.n), s.v
         self.rig, self.v, self.q, n = r, v, r.q, mesh.normals(v, r.q)[0]
         w = r.w
@@ -196,7 +196,7 @@ def work(part, path, names):
 
 
 def measured(names):
-    mesh.build(mesh.PLAIN); Bare()                       # what is kept in out/ is there before the workers look for it
+    mesh.build(mesh.PLAIN, True); Bare()                 # what is kept in out/ is there before the workers look for it
     env = {**os.environ, **dict.fromkeys(('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'), '1')}
     with tempfile.TemporaryDirectory() as t:
         ps = [subprocess.Popen([sys.executable, '-W', 'ignore', __file__, 'part', str(i), f'{t}/{i}.json', *names], stdin=subprocess.DEVNULL, cwd=HERE, env=env) for i in range(WORKERS)]

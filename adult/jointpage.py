@@ -336,7 +336,7 @@ def main(a):
     page(out)
     if short:
         return print(out)
-    skin, coat, s, _ = animal.dress(mesh.PLAIN)
+    skin, coat, s, _ = animal.dress(mesh.PLAIN, lean=True)
     r = rig.Rig(skin, coat, s.v, s.q, s.n)
     d = J.packed(r)
     python(out)

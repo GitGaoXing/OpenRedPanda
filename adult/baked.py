@@ -123,10 +123,10 @@ def bake(say=lambda *_: None):
     _, coat, s, _ = animal.dress(mesh.PLAIN); n = mesh.normals(s.v, s.q)[0]
     i, c, high, way = lay(x.hairs, s.v, s.q, n); share = x.share; del x; say('laid down')
     deep = below(i, high); y, x = (a//2 for a in np.divmod(i, W)); atlas = pix, face, st = paint.atlas()
-    on = np.zeros((N, N), bool); on[tuple(pix.T)] = True; F = np.zeros((N, N, 8), 'f'); of = np.c_[s.v[:, 0], s.length, coat.ear, s.n[:, 2], paint.furred(coat), coat.depth, cards.ringed(s, coat), coat.deep]
+    on = np.zeros((N, N), bool); on[tuple(pix.T)] = True; F = np.zeros((N, N, 7), 'f'); of = np.c_[s.v[:, 0], s.length, coat.ear, s.n[:, 2], paint.furred(coat), coat.depth, cards.ringed(s, coat)]
     for a in range(0, len(pix), 800000):
         k = slice(a, a+800000); F[tuple(pix[k].T)] = paint.spread(of, s.q, face[k], st[k])
-    along, _, ear, up, furred, depth, tail, inner = np.moveaxis(F, -1, 0)
+    along, _, ear, up, furred, depth, tail = np.moveaxis(F, -1, 0)
     ok = on[y, x] & (furred[y, x] > .4); y, x, c, high, way, deep = (a[ok] for a in (y, x, c, high, way, deep)); f = F[y, x]
     c = cards.warm(cards.pale(np.maximum(c*share**.2, 1e-4)), np.clip(f[:, 6], 0, 1)); c = cards.expose(cards.shaded(c, f[:, 1], (cards.headed(f[:, 0])*np.clip(1.2-20*f[:, 2], 0, 1)).astype('f'), f[:, 3])); say('coloured')
     # From the fine pixels to those of the picture.
@@ -141,7 +141,7 @@ def bake(say=lambda *_: None):
     # Light goes from hair to hair: a dark one beside pale ones is not as dark as it is alone. In black fur the hairs differ little: there more of it is kept than there is.
     L = np.dstack([gaussian_filter(S[..., j]*m, 5.) for j in range(3)])/np.maximum(gaussian_filter(m.astype('f'), 5.), 1e-3)[..., None]; e = (.2-1.1*np.clip((.035-L@LUM)/.02, 0, 1))[..., None]
     S = np.where(m[..., None], np.maximum(S, 1e-5)**(1-e)*np.maximum(L, 1e-5)**e, 0)
-    plain = cards.coat_picture(); w = (np.clip((many-.5)/1.5, 0, 1)*ramp(furred, .5, .3))[..., None]; c = matched(plain*(1-w)+S*w, 1-ramp(along, 15, 6)); high = np.where(m, (H-inner)/(REACH*np.maximum(depth, .03)), 0)*on
+    plain = cards.coat_picture(); w = (np.clip((many-.5)/1.5, 0, 1)*ramp(furred, .5, .3))[..., None]; c = matched(plain*(1-w)+S*w, 1-ramp(along, 15, 6)); high = np.where(m, H/(REACH*np.maximum(depth, .03)), 0)*on
     paw = (along < cards.HEAD) & (tail < .02) & ((up < -.45) | (F[..., 1] < .7)); c = np.where(paw[..., None], c/np.maximum(light(c)/light(plain)/2.2, 1)[..., None], c)          # soles and toes keep the colour they had
     end = (np.clip((along[on].min()+6.3-along)/3.4, 0, 1)*on)[..., None]; y = (c@LUM)[..., None]; c = c*(1-end)+end*BLACK*np.clip(y/np.maximum(gaussian_filter(y[..., 0], 6)[..., None], 1e-4), .75, 1.35)
     c, comes, strip = join(c, comes, on, strip, near, s, atlas); say('joined')

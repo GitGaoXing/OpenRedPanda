@@ -39,14 +39,15 @@ def kept(name, files, make):
     return d['v'], d['q']
 
 
-def build(level=FINE):
-    return kept(f'skin_{level}', ('shape.py', 'muscles.py', 'topo.py', 'lips.py'), lambda: {f'skin_{n}': net for n, net in enumerate(topo.build(S.Skin(), level)) if n > 1})
+def build(level=FINE, lean=False):
+    name = 'lean' if lean else 'skin'                    # shape.Skin
+    return kept(f'{name}_{level}', ('shape.py', 'muscles.py', 'topo.py', 'lips.py'), lambda: {f'{name}_{n}': net for n, net in enumerate(topo.build(S.Skin(lean), level)) if n > 1})
 
 
-def even(step, face):
+def even(step, face, lean=False):
     """`step`, `face`: width of a cell on the body and on the head."""
     def make():
-        v, q = grid.surface(S.Skin(), (-36, -11, -.6), (58, 11, 31.5), step, ((41.6, -10.6, 13.6), (57.6, 10.6, 30.6), face))
+        v, q = grid.surface(S.Skin(lean), (-36, -11, -.6), (58, 11, 31.5), step, ((41.6, -10.6, 13.6), (57.6, 10.6, 30.6), face))
         # What does not hang together with the body is dropped.
         from scipy.sparse import coo_matrix
         from scipy.sparse.csgraph import connected_components
@@ -58,7 +59,7 @@ def even(step, face):
         # The cells leave ripples.
         head = S.step((v[:, 0]-42)/2)
         return {name: (grid.relax(v, q, 14, np.maximum(.45*head, .5*(v[:, 2] < .9))), q)}
-    name = f'even_{step}_{face}'
+    name = f'{"lean" if lean else "even"}_{step}_{face}'
     return kept(name, ('shape.py', 'grid.py', 'mesh.py'), make)
 
 

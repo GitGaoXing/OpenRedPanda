@@ -195,9 +195,9 @@ def packed(r):
 class Bald:
     """Stands for the skin of shape.py: all that rig.Flesh asks it for."""
     def __init__(self, d):
-        self.balls = {k: d[k] for k in ('fore', 'hind')}
+        self.lean, self.balls = True, {k: d[k] for k in ('fore', 'hind')}
 
-    def leg_fur(self, z, kind):
+    def leg_fur(self, z, kind, n):
         return self.balls[kind]
 
 

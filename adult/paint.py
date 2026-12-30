@@ -24,7 +24,7 @@ LAYER = Path(os.environ.get('LAYER', HERE/'pattern'/'layer.png'))      # another
 OUT = HERE/'out'/'pattern'
 FUR = 'guard', 'lone', 'middle', 'under'                # the layers of the coat; whiskers, the lock below the ear and the hairs across its hollow keep their colours
 SEEN = .5, 1.                                           # the part of a hair, from root to tip, that is seen
-REACH = 7.                                              # centimetres: no hair is seen farther than this from its root
+REACH = 5.                                              # centimetres: no hair is seen farther than this from its root
 N = unwrap.WIDE
 
 

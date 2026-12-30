@@ -55,7 +55,7 @@ def white(rest, coat):
 
 def main(stills, pictures):
     x = film.Actor(10, mesh.PLAIN); s = x.s; v = np.asarray(x.rig.place(*motion.CLIPS['idle'].at(.5)[:2])[0]); n = mesh.normals(v, s.q)[0]
-    p = (v+n*(x.coat.deep+.8*x.coat.depth)[:, None])[s.q].mean(1); n = n[s.q].mean(1); n /= np.linalg.norm(n, axis=1)[:, None]; rest = s.v[s.q].mean(1)
+    p = (v+n*(.8*x.coat.depth)[:, None])[s.q].mean(1); n = n[s.q].mean(1); n /= np.linalg.norm(n, axis=1)[:, None]; rest = s.v[s.q].mean(1)
     at = unwrap.places(s.q).mean(1); at = tuple((np.c_[1-at[:, 1], at[:, 0]]*N).astype(int).clip(0, N-1).T)
     had = np.log(np.load(baked.MATCH)['much'].astype('f')[at]); colour = fur.linear(baked.pictures()[0][..., :3]).astype('f'); coat = colour@baked.LUM
     tone = np.log(np.asarray(Image.fromarray(coat).resize((N, N), Image.BOX))[at]+.01)

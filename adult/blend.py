@@ -74,7 +74,7 @@ def settled(r, clips):
     """What bones and helper bones leave over of the skin in the clips of LAID, as the few shapes that hold most of it: shapes (k, points, 3), and for each clip the shares of them in every frame."""
     import hashlib
     from scipy.interpolate import CubicSpline
-    text = repr((LAID, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'unwrap.py', 'controls.py', 'correct.py', 'take.py', 'handles.py', 'panel.py'))+correct.made_()+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'skin.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
+    text = repr((LAID, SHAPES, NEAR)).encode()+b''.join(p.read_bytes() for p in sorted(mesh.HERE.glob('*.py')) if p.name not in ('blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'unwrap.py', 'controls.py', 'correct.py', 'take.py', 'handles.py', 'panel.py'))+correct.made_()+(mesh.S.DRAWINGS/'panda.py').read_bytes()+(mesh.S.DRAWINGS/'lines.json').read_bytes()
     path = mesh.KEPT/f'laid_{len(r.v)}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if path.exists():
         d = np.load(path)

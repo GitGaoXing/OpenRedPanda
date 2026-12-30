@@ -5,6 +5,7 @@ A pose is a `Body` of poses.py plus a `Face`: how far the mouth is open, the lid
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import splu
@@ -115,15 +116,22 @@ LEVEL = float(unit(P.FORE[3]-P.FORE[2])[0])            # share of the forearm's 
 DAMP = .05
 OUT = .30                                               # share of the upper arm's direction that points away from the ribs from which on an arm counts as raised
 KNEE = 1.9                                               # cm from the joint of a bent knee to the skin, on all sides
-SLACK = dict(fore=(32., 3.5, 13., 7.), hind=(16.5, 5., 15.5, 6.5))       # behind the elbow and before the knee: middle and reach of the skin that is pushed together there
-PLATE, BULGE, QUADS, TAUT = np.array([3.1, 1.2, 1.1]), .7, 1.1, .5                             # half thickness of a folded hind leg at hip, knee and ankle, how much more in the middle, and how far the skin over them is drawn tight: knee and shank show a little, as on a cat without fur
+SLACK = dict(fore=(28.5, 5., 14.5, 5.), hind=(16.5, 5., 15.5, 6.5))       # behind the elbow and before the knee: middle and reach of the skin that is pushed together there
+PLATE, BULGE, QUADS = np.array([3.6, 1.5, 1.6]), .7, 1.1                             # half thickness of a folded hind leg at hip, knee and ankle, and how much more in the middle
 SHEET = dict(hind=(60, 8), fore=(30, 10))                               # how wide the hollows are that loose skin runs across, and how often it is drawn tight
 MELT = 1.8                                             # cm over which thigh and shank run into each other under the skin of a seated animal
-PITS = dict(crook=((36.4, 5.6, 10.8), (34.4, 7.2, 11.8), 4.6), slope=((39.6, 5.2, 20.2), (43.6, 5.4, 18.6), 5.), hock=((6., 6.2, 5.), (7., 4.6, 9.2), 3.8))        # at rest: the bend of the elbow with its outer side, the slope from the neck to the shoulder, and the hollow over the heel; middle line and reach
+PITS = dict(crook=((36.4, 5.6, 10.8), (34.4, 7.2, 11.8), 4.6), slope=((39.6, 5.2, 20.2), (43.6, 5.4, 18.6), 5.), hock=((5.2, 6.2, 5.), (5., 4.6, 8.8), 3.6))        # at rest: the bend of the elbow with its outer side, the slope from the neck to the shoulder, and the hollow over the heel; middle line and reach
 COVER, SOFT = .4, .15                                               # cm of skin and fat over a muscle in motion, where it is not less at rest
 CROOK = 36.4, 5.6, 10.6                                  # the bend of the elbow at rest: fore side, just below the body
-FULL = 1.                                               # centimetres by which the throat then stands out between jaw and chest
-BOW, THROAT = (25, 60), .4                                            # degrees between chest and head from which on the throat is laid anew, and at which it is wholly so; and how far it is: under a lean neck the full form would push the skin against the open jaw
+FULL = 1.9                                              # centimetres by which the throat then stands out between jaw and chest
+BOW = 25, 60                                            # degrees between chest and head from which on the throat is laid anew, and at which it is wholly so
+# All that is said above is for the base of the fur (shape.Skin). The bare skin is leaner, and there it is:
+LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
+            plate=np.array([3.1, 1.2, 1.1]), taut=.5,    # half thickness of a folded hind leg, and how far the skin over it is drawn tight: knee and shank show a little, as on a cat without fur
+            hock=((6., 6.2, 5.), (7., 4.6, 9.2), 3.8), ham=12.2, full=1., throat=.4,      # the throat in its full form would push the lean neck against the open jaw
+            within=4.6,                                  # how far from the middle of the body the muscles of the limbs begin to push the skin out
+            seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, .2]), np.array([.5, .4, .3])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
+FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
 
 
@@ -200,7 +208,8 @@ class Flesh:
     STEP, TIMES = .45, 26
 
     def __init__(self, rig):
-        v, q = mesh.even(self.STEP, self.STEP)
+        self.lean, self.k = rig.skin.lean, SimpleNamespace(**(LEAN if rig.skin.lean else FURRED))
+        v, q = mesh.even(self.STEP, self.STEP, self.lean)
         n, _ = mesh.normals(v, q)
         reads = read(rig.v, rig.n, v, n)
         w = np.clip(reads@helped(rig.w), 0, 1)          # read between the points: the value of the nearest one alone shows as waves where a joint is bent far
@@ -212,22 +221,22 @@ class Flesh:
         self.much = read(v, n, rig.v, rig.n)
         self.free = 1-self.w[:, 7]                       # the head keeps its form
         self.free *= 1-step((1.6-v[:, 2])/1.)
-        at = {k: P.LEGS[k][0][:, 2] for k in ('fore', 'hind')}
-        self.balls = {k: np.max([rig.skin.leg_fur(z, k, np.tile(way, (len(z), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k, z in at.items()}
+        self.balls = {k: np.max([rig.skin.leg_fur(P.LEGS[k][0][:, 2], k, np.tile(way, (len(P.LEGS[k][0]), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k in ('fore', 'hind')}
         self.n_ = n
         self._raised()
         at = v*[1, 0, 1]+np.abs(v)*[0, 1, 0]
         self.slack = []                                  # skin that is pushed together where an upper bone swings towards it
         for k in KINDS:
             side = v[:, 1]*(1 if k[4] == 'L' else -1)
-            self.slack.append(step((SLACK[k[:4]][3]-np.linalg.norm(at-SLACK[k[:4]][:3], axis=1))/3.5)*step((side+.5)/1.5))
+            loose = self.k.slack if k[:4] == 'fore' else SLACK['hind']
+            self.slack.append(step((loose[3]-np.linalg.norm(at-loose[:3], axis=1))/3.5)*step((side+.5)/1.5))
         side = np.abs(v[:, 1])
         legs = self.w[:, 18:28].sum(1)
         x, z = v[:, 0], v[:, 2]
         self.sheet = dict(hind=step((z-4.5)/3)*step((side-1.5)/2)*step((x-2)/4)*step((30-x)/8)*np.minimum(self.free*step((.35-self.w[:, 8:18].sum(1))/.3), 1),
                           fore=step((side-2.5)/2)*step((z-6.5)/3)*step((x-20)/6)*step((46-x)/5)*self.free)
         self.pits, point_ = {}, np.linalg.norm(np.c_[v[:, 0], side, v[:, 2]]-(P.FORE[2]+[-2.2, .6, 0]), axis=1)
-        for name, (a, c, wide) in PITS.items():
+        for name, (a, c, wide) in {**PITS, 'hock': self.k.hock}.items():
             a, c, x_ = np.array(a), np.array(c), np.c_[v[:, 0], side, v[:, 2]]
             k = np.clip((x_-a)@(c-a)/((c-a)@(c-a)), 0, 1)
             self.pits[name] = step((wide-np.linalg.norm(x_-a-k[:, None]*(c-a), axis=1))/(wide*.6))
@@ -245,7 +254,7 @@ class Flesh:
             m = muscles.points(rig.rest, k)
             i = np.flatnonzero((y > -.5) & (self.free > .05) & (cKDTree(m).query(v, workers=8)[0] < 3))
             near = cKDTree(m).query(v[i], k=40, distance_upper_bound=3., workers=8)[1]
-            self.over[k] = i, near, self.height(v[i], n[i], m, near), step((y[i]+.5)/1.5)*self.free[i]*step((v[i, 2]-1.5)/2.5)*np.maximum(step((y[i]-4.6)/1.6), step((10.5-v[i, 2])/1.5))
+            self.over[k] = i, near, self.height(v[i], n[i], m, near), step((y[i]+.5)/1.5)*self.free[i]*step((v[i, 2]-1.5)/2.5)*np.maximum(step((y[i]-self.k.within)/1.6), step((10.5-v[i, 2])/1.5))
         body = self.w[:, 28:28+TAILS].sum(1)+self.w[:, :7].sum(1)
         self.root = step((6.5-v[:, 0])/5)*step(body/.5), cKDTree(rig.rest.tail_line).query(v, workers=8)[1]
 
@@ -302,14 +311,14 @@ class Flesh:
         x, z = v[:, 0], v[:, 2]
         hind = self.w[:, 18:28].sum(1)
         self.rump = surface(step((x+4)/4)*step((11-x)/4)*step((z-18)/3)*step((.4-hind)/.3), 1e-6*one, L)        # the root of the tail of an animal that sits: rump and tail run into each other
-        self.ham = surface(step((z-2.2)/2)*step((15.5-z)/3)*step((12.2-x)/2.5)*step((hind-.3)/.4), 1e-6*one, L)        # the hollow of the knee, closed by the folded leg
+        self.ham = surface(step((z-2.2)/2)*step((15.5-z)/3)*step((self.k.ham-x)/2.5)*step((hind-.3)/.4), 1e-6*one, L)        # the hollow of the knee, closed by the folded leg
         self.fold = surface(step((x-7)/3)*step((25-x)/4)*step((z-7)/2.5)*step((21-z)/4)*step((y-.8)/1.5), 1e-6*one, L)        # where the thigh lies against the flank
 
     @staticmethod
     def bowed(b):
         """How far the head is bent down against the chest: 0 on four feet, 1 upright with the eyes on the enemy."""
         a, c = b.head.R[:, 0], b.chest.R[:, 0]
-        return THROAT*float(step(np.clip((np.degrees(np.arccos(np.clip(a@c, -1, 1)))-BOW[0])/(BOW[1]-BOW[0]), 0, 1)))
+        return float(step(np.clip((np.degrees(np.arccos(np.clip(a@c, -1, 1)))-BOW[0])/(BOW[1]-BOW[0]), 0, 1)))
 
     def lay(self, x, left, right, surface):
         if left or right:
@@ -326,12 +335,12 @@ class Flesh:
         new = p+(new-p)*self.free[:, None]
         up = [self.lifted(b, k) for k in KINDS[:2]]
         new = self.lay(new, *up, self.web)
-        bow = self.bowed(b)
+        bow = self.k.throat*self.bowed(b)
         if bow:
             new = self.lay(new, bow, bow, self.throat)
-            new = new+self.smooth(FULL*bow*self.dewlap*unit(-.6*b.head.R[:, 2]-b.chest.R[:, 2]), 10)
+            new = new+self.smooth(self.k.full*bow*self.dewlap*unit(-.6*b.head.R[:, 2]-b.chest.R[:, 2]), 10)
         turn = np.degrees(np.arccos(np.clip((np.trace(b.chest.R.T@b.head.R)-1)/2, -1, 1)))
-        for _ in range(2 if turn > 15 else 0):           # skin and muscle bulge behind the jaw where the head turns to; they do not fold sharply
+        for _ in range(2 if self.lean and turn > 15 else 0):           # skin and muscle bulge behind the jaw where the head turns to; they do not fold sharply
             new = new+(self.smooth(new, 40)-new)*self.side*float(step(np.clip((turn-15)/40, 0, 1)))
         for j, k in enumerate(KINDS):
             f = b.legs[k].solid[0]
@@ -374,10 +383,11 @@ class Flesh:
         new = self.muscled(new+sits*(down-new), b, np.where(self.v[:, 1:2] > 0, *up)*(1-sits))
         folded = sits*(1-getattr(b, 'lying', 0.))
         if folded:
-            new = new+(self.taut(new, b)-new)*(TAUT*folded)
+            new = new+(self.taut(new, b)-new)*(self.k.taut*folded)
             new = self.stretched(new, self.sheet['hind']*folded, *SHEET['hind'])
             new = self.bridged(new, 'hock', folded)
-            new = self.calved(new, b, folded)
+            if self.lean:
+                new = self.calved(new, b, folded)
         if any(up) and sits < 1:
             arm = np.where(self.v[:, 1] > 0, *up)*(1-sits)
             new = self.stretched(new, self.sheet['fore']*arm, *SHEET['fore'])
@@ -403,13 +413,12 @@ class Flesh:
         """The skin of an animal that sits runs from the loins over the folded leg down to the foot as one sheet: neither the knee nor the shank shows by itself. The sheet is held at its edge
         and drawn tight, but not into what lies under it: the egg of the thigh, and thigh and shank pressed together, a thick plate between hip, knee and ankle."""
         Z, o = P.turn(getattr(b, 'turned', 0.), 'z'), b.pelvis.new*[1, 1, 0]
-        c, half, rise, lean = b.seat
         for j, s in ((2, 1), (3, -1)):
             leg, side, place, even = self.cloth[j]
             i = np.flatnonzero(place > .01)
             m = np.array([1, s, 1.])
             outer = np.maximum(step((side[i]-3.2)/2.2), 1-leg[i])       # the inner side of the leg lies against the belly
-            mid, egg, tip, out, roll = b.thighs[j-2] if len(b.thighs) == 2 else (*b.thighs, 0., 0.)
+            mid, egg, tip, out, roll = self.thigh(b, j)
             E = P.turn(out, 'z')@P.turn(roll, 'x')@P.turn(tip)
             hip, knee, ankle = b.legs[KINDS[j]].joints[:3]
             first = new
@@ -422,7 +431,7 @@ class Flesh:
                     e = x-at
                     far = np.linalg.norm(e, axis=1)+1e-6
                     e[:, 1] = s*np.clip(e[:, 1]*s, far*(1.3*outer-1), far*(1.2*outer-.2))    # the way out is outwards on the outer side and towards the belly on the inner one, in every pose
-                    deep = t@PLATE+BULGE*27*t.prod(1)+QUADS*4*t[:, 0]*t[:, 1]-far
+                    deep = t@self.k.plate+BULGE*27*t.prod(1)+QUADS*4*t[:, 0]*t[:, 1]-far
                     q = ((x-o)@Z*m-mid)@E
                     k = np.linalg.norm(q/egg, axis=1)+1e-6
                     inside = np.linalg.norm(q, axis=1)*(1/k-1)-6*(1-outer)
@@ -524,6 +533,7 @@ class Flesh:
         how high it runs out into the loins above its middle, and how far it leans forwards on the way there. `b.turned`: degrees by which rump and thighs point to the animal's left
         when it lies curled up; cushion and thighs are given as if it were 0."""
         c, half, rise, lean = b.seat
+        half, rise = half-self.k.seat[0], rise-self.k.seat[1]
         w = self.w
         Z, o = P.turn(getattr(b, 'turned', 0.), 'z'), b.pelvis.new*[1, 1, 0]
         new = (self.rooted(new, b, T)-o)@Z
@@ -586,6 +596,11 @@ class Flesh:
         new[:, 2] += (low-new[:, 2])*on
         return new@Z.T+o
 
+    def thigh(self, b, j):
+        """The egg of a thigh of an animal that sits, as `b.thighs` gives it (see `haunches`), for this skin."""
+        c, half, *more = b.thighs[j-2] if len(b.thighs) == 2 else (*b.thighs, 0., 0.)
+        return c-self.k.thigh[0], half-self.k.thigh[1], *more
+
     def calved(self, new, b, much):
         """The shank of an animal that sits. Haunch, belly and the hollow of the knee are laid over the folded leg one after the other, and each presses the shank a little flatter from both sides,
         until it is a strap; bone and calf cannot be pressed flat, so here it gets back the breadth it has when the animal stands."""
@@ -616,7 +631,7 @@ class Flesh:
         points outwards and by which its outer side is turned up."""
         w = self.w
         for j, s in ((2, 1), (3, -1)):
-            c, half, tip, out, roll = b.thighs[j-2] if len(b.thighs) == 2 else (*b.thighs, 0., 0.)
+            c, half, tip, out, roll = self.thigh(b, j)
             E = P.turn(out, 'z')@P.turn(roll, 'x')@P.turn(tip)
             m = np.array([1, s, 1.])
             thigh, shank = w[:, 8+5*j]+w[:, 8+5*j+1], w[:, 8+5*j+2]
@@ -657,17 +672,18 @@ class Rig:
         self.skin, self.coat, self.v, self.q, self.n = skin, coat, v, q, n
         self.rest = P.standing()
         # Values are averaged over a net of even cells, so that it does not matter how close the points of the skin lie.
-        e, f = mesh.even(*self.CELLS)
+        e, f = mesh.even(*self.CELLS, skin.lean)
         self.even = e, mesh.normals(e, f)[0], averages(f, len(e))
         self.from_even = read(e, self.even[1], v, n)
         text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'muscles.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))+str(len(v)).encode()
-        path = HERE/'out'/f'weights_{len(v)}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
+        name = f'{"lean" if skin.lean else "weights"}_{len(v)}'
+        path = HERE/'out'/f'{name}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
         if path.exists():
             self.w = np.load(path)
         else:
             self.w = self._weights()
             path.parent.mkdir(exist_ok=True)
-            for old in path.parent.glob(f'weights_{len(v)}_*.npy'):
+            for old in path.parent.glob(f'{name}_*.npy'):
                 old.unlink()
             np.save(path, self.w)
         w = helped(self.w)
@@ -930,7 +946,7 @@ class Rig:
             J = Q.astype('f')
         out = np.einsum('ijk,ik->ij', G[:, :, :3], p)+G[:, :, 3]+self.flesh(b, T)
         sits = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.
-        if sits:                                         # the fine skin between the legs and the tail, read from the coarse one, stays above the ground too
+        if sits and self.skin.lean:                      # the fine skin between the legs and the tail, read from the coarse one, stays above the ground too
             low = .5*GROUND
             out[:, 2] += (np.maximum(low+.05*np.logaddexp(0, (out[:, 2]-low)/.05)-out[:, 2], 0)*np.clip(self.w[:, :7].sum(1)+self.w[:, 28:28+TAILS].sum(1), 0, 1)*sits).astype('f')
         R = G[:, :, :3].copy()
