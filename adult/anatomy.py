@@ -1,0 +1,333 @@
+"""The muscles of the whole body on the bones of `bones.py`: where each one begins and ends, how it swells when it shortens, and how they fill the room between bones and skin.
+
+    python anatomy.py OUT POSE [POSE ...]          bones and muscles without skin; POSE as in audit_bones.py
+
+Attachments: foreleg and shoulder Fisher et al. 2009 (doi 10.1111/j.1469-7580.2009.01156.x), hind leg as in `muscles.py`, after Fisher et al. 2008 (doi 10.1111/j.1469-7580.2008.00987.x), dissections of
+four red pandas; back, neck and belly as in the cat, for want of a dissection. Weights: foreleg Burkholder & Prilutsky 2024 (see muscles.py); all others are estimates that only set the largest thickness.
+
+A muscle is one strand or several. A strand is a line through places that are fixed to bones, with rings round it. In the standing animal every ring grows until it meets the skin (less the fat), a bone or a
+neighbour, and never beyond what its weight allows: so the muscles lie against each other as they do in a body. In a pose the line runs through the places where the bones have taken them, and the
+rings keep the volume: a strand of half the length is thicker by the root of two. The outer side of a strand is the one it has in the standing animal, carried along by its bones: worked out anew in every
+pose it would jump over where a strand comes near the middle of the body. Nothing else enters, no motion and no time, so that the same pose always gives the same muscles.
+"""
+import hashlib
+import sys
+from functools import lru_cache
+from pathlib import Path
+import numpy as np
+from scipy.spatial import cKDTree
+import bones as B
+import mesh
+import muscles
+import poses as P
+
+SIDES = B.SIDES
+F, H = np.array(P.FORE, float), np.array(P.HIND, float)
+S_, E_, W_, K_, N_ = F[1], F[2], F[3], H[1], H[2]
+near = muscles.along
+FAT = .22                                               # skin and what lies between it and the muscles, cm
+STATIONS, AROUND = 30, 14
+bl = lambda t, f=0., s=0.: ('blade', near(F[0], S_, t, f, s))
+hu = lambda t, f=0., s=0.: ('arm', near(S_, E_, t, f, s))
+ul = lambda t, f=0., s=0.: ('ulna', near(E_, W_, t, f, s))
+ra = lambda t, f=0., s=0.: ('radius', near(E_, W_, t, f, s))
+ha = lambda x, s, z: ('hand', W_+[x, s, z])
+pe = lambda x, y, z: ('pelvis', H[0]+[x, y, z])
+fe = lambda t, f=0., s=0.: ('thigh', near(H[0], K_, t, f, s))
+sh = lambda t, f=0., s=0.: ('shin', near(K_, N_, t, f, s))
+ft = lambda x, s, z: ('foot', N_+[x, s, z])
+tr = lambda x, y, z: ('trunk', np.array([x, y, z], float))
+he = lambda e, up, y: ('head', B.A.grown(B.sk(e, up, y)+B.A.HEAD))
+ja = lambda e, up, y: ('jaw', B.A.grown(B.sk(e, up, y)+B.A.HEAD))
+OLE, SIT, HEEL = ul(-.155, -.75), pe(-1.9, .1, -2.3), ft(-1.75, .2, -1.1)
+CAP, POINT = (('patella', B.along(K_, N_).T@np.array([t, .02, 0])) for t in (-.38, .38))                                         # upper and lower end of the kneecap, measured from its own middle
+# name: grams, depth against width, share of the way that is belly and not tendon, strands
+TABLE = {
+    # --- back and neck
+    'multifidus': (30, .9, (0, 1), [[tr(9., .5, 24.9), tr(16, .5, 26.4), tr(24, .5, 26.8), tr(31, .45, 25.4), tr(37.5, .45, 23.1)]]),
+    'longissimus': (62, .8, (0, 1), [[pe(1.0, -2.2, 4.5), tr(14, 1.35, 25.9), tr(20, 1.4, 26.7), tr(26, 1.35, 26.2), tr(32, 1.15, 24.8), tr(38, 1.1, 22.3)]]),
+    'iliocostalis': (24, .7, (0, 1), [[pe(3.3, -1.0, 4.9), tr(18, 2.6, 25.5), tr(25, 2.75, 25.9), tr(31, 2.75, 24.5), tr(36.5, 1.9, 22.6)]]),
+    'splenius': (8, .35, (0, 1), [[tr(37.2, .35, 24.0), tr(41, .75, 23.3), he(-2.75, 1.2, 1.3)]]),
+    'semispinalis': (14, .7, (0, 1), [[tr(36, .75, 23.2), tr(40.5, .6, 22.4), he(-3.0, 1.5, .6)]]),
+    'longissimus of the neck': (9, .8, (0, 1), [[tr(35.5, 1.5, 22.8), tr(41, 1.35, 21.4), tr(44.7, 1.4, 21.5)]]),
+    'scalenus': (6, .6, (0, 1), [[tr(42, 1.1, 20.4), tr(38, 1.7, 19.9), tr(33.8, 3.2, 18.4)]]),
+    'longus colli': (5, .7, (0, 1), [[tr(36, .4, 21.6), tr(41, .45, 19.9), he(-1.6, -.4, .4)]]),
+    'sternomastoid': (8, .6, (0, 1), [[tr(38.7, .45, 17.3), tr(42, 1.5, 17.7), he(-2.2, .1, 1.9)]]),
+    'sternohyoid': (4, .5, (0, 1), [[tr(38.4, .3, 17.4), tr(42.5, .5, 17.4), he(1.2, -2.3, .5)]]),
+    'brachiocephalicus': (16, .4, (0, 1), [[he(-2.6, 1.0, 1.7), tr(41.5, 2.6, 20.6), bl(1.02, 1.5, .5), hu(.5, .6, .0)], [he(-2.3, .1, 2.0), tr(41.8, 2.4, 19.0), bl(1.1, 1.3, .0), hu(.45, .6, -.2)]]),
+    'omotransversarius': (4, .5, (0, 1), [[tr(44.5, 1.5, 21.5), tr(41.2, 2.5, 21.8), bl(.88, .75, 1.4)]]),
+    # --- shoulder girdle
+    'trapezius, neck': (5, .22, (0, 1), [[tr(43.4, .25, 23.0), tr(41, 1.7, 22.7), bl(.85, .55, 1.4)], [tr(41.3, .25, 22.9), tr(39.6, 1.6, 23.0), bl(.6, .5, 1.3)], [tr(39, .25, 23.4), bl(.36, .4, 1.15)]]),
+    'trapezius, chest': (5, .2, (0, 1), [[tr(37, .25, 24.3), bl(.27, .3, 1.0)], [tr(34, .25, 25.3), tr(34.5, 2.0, 25.0), bl(.2, .2, .9)], [tr(30.5, .25, 26.3), tr(33, 2.0, 25.3), bl(.12, -.6, .7)]]),
+    'rhomboideus': (9, .4, (0, 1), [[tr(42.5, .3, 22.5), bl(.1, 1.3, .05)], [tr(38.5, .3, 23.4), bl(0., .3, .0)], [tr(36, .3, 24.4), bl(.03, -1.5, .0)]]),
+    'serratus ventralis': (26, .3, (0, 1), [[tr(41.5, 1.1, 20.8), bl(.1, 1.3, -.3)], [tr(37.3, 1.9, 19.7), bl(.05, .4, -.3)], [tr(34.6, 3.1, 19.0), bl(.04, -.6, -.3)], [tr(32.4, 3.8, 18.9), bl(.06, -1.6, -.3)], [tr(30.6, 4.25, 19.6), bl(.12, -2.7, -.2)]]),
+    'latissimus': (28, .16, (0, 1), [[tr(31.5, .5, 26.2), tr(32.6, 3.4, 24.0), bl(.75, -2.8, .4), hu(.32, -.1, -.4)], [tr(26.5, .6, 27.0), tr(29.5, 4.2, 23.2), bl(.9, -3.4, .5), hu(.32, -.1, -.4)], [tr(21., 1.6, 26.8), tr(27, 4.7, 21.8), tr(32, 4.7, 18.9), hu(.32, -.1, -.4)], [tr(23.5, 4.2, 20.6), tr(29, 4.7, 19.2), hu(.32, -.2, -.5)]]),
+    'pectoralis superficialis': (9, .35, (0, 1), [[tr(38.0, .25, 16.7), hu(.35, .75, -.3)], [tr(35.8, .25, 15.6), tr(36.6, 1.8, 15.5), hu(.58, .6, -.1)]]),
+    'pectoralis profundus': (27, .3, (0, 1), [[tr(34.8, .3, 15.2), tr(37, 2.4, 16.6), hu(.02, .65, -.5)], [tr(32., .35, 14.9), tr(34.6, 2.4, 15.7), hu(.08, .6, -.4)], [tr(28.5, .4, 14.8), tr(32, 2.6, 15.4), hu(.18, .55, -.3)], [tr(24, 1.4, 15.0), tr(30, 3.3, 15.7), hu(.25, .4, -.4)]]),
+    'deltoid, blade': (3.5, .4, (0, 1), [[bl(.4, -.2, 1.1), bl(.85, -.7, 1.0), hu(.36, .4, .5)]]),
+    'deltoid, acromion': (3, .5, (0, 1), [[bl(.93, .6, 1.5), hu(.42, .55, .35)]]),
+    'supraspinatus': (17, .8, (0, .95), [[bl(.06, .75, .3), bl(.55, 1.2, .35), hu(-.02, .6, .3)]]),
+    'infraspinatus': (15, .5, (0, .95), [[bl(.1, -.55, .55), bl(.55, -.45, .7), hu(.03, .25, .8)], [bl(.16, -2.2, .75), bl(.62, -1.2, .7), hu(.07, .0, .8)]]),
+    'subscapularis': (13, .4, (0, .95), [[bl(.08, .5, -.3), bl(.55, .3, -.45), hu(.03, .1, -.7)], [bl(.1, -1.5, -.25), bl(.6, -.7, -.45), hu(.06, 0, -.7)]]),
+    'teres major': (8.5, .7, (0, 1), [[bl(.17, -2.8, .0), bl(.65, -2.1, -.1), hu(.33, -.1, -.4)]]),
+    'teres minor': (1.2, .7, (0, 1), [[bl(.6, -1.3, .25), hu(.1, -.15, .7)]]),
+    # --- arm
+    'triceps, long head': (23, .75, (0, .93), [[bl(.68, -1.2, .1), hu(.45, -2.0, .1), OLE]]),
+    'triceps, outer head': (9, .6, (0, .95), [[hu(.1, -.35, .7), hu(.55, -.85, .8), ul(-.15, -.7, .2)]]),
+    'triceps, inner heads': (8, .7, (0, .95), [[hu(.14, -.45, -.4), hu(.6, -.75, -.45), ul(-.14, -.7, -.25)]]),
+    'anconeus': (1, .5, (0, 1), [[hu(.8, -.35, .4), ul(.03, -.45, .35)]]),
+    'biceps': (6, .9, (.1, .88), [[bl(.97, .8, .0), hu(.05, .75, -.1), hu(.6, .85, -.1), ra(.14, .3, -.1)]]),
+    'brachialis': (3.5, .8, (0, .95), [[hu(.2, -.3, .5), hu(.7, .45, .5), ul(.12, .2, .0)]]),
+    'brachioradialis': (2.2, .5, (0, .75), [[hu(.68, .0, .7), ra(.25, .8, .5), ra(.92, .45, -.1)]]),
+    'extensor carpi radialis': (4, .8, (0, .62), [[hu(.8, .1, .85), ra(.25, .55, .75), ra(.85, .5, .1), ha(1.4, -.45, .05)]]),
+    'extensor of the digits': (3, .8, (0, .62), [[hu(.95, .0, .9), ra(.3, .15, .9), ra(.88, .45, .4), ha(1.5, .1, .1)]]),
+    'extensor carpi ulnaris': (3.5, .8, (0, .66), [[hu(.98, -.2, .85), ul(.35, -.3, .85), ul(.9, -.05, .65), ha(.9, .85, -.25)]]),
+    'abductor of the thumb': (1.5, .6, (0, .7), [[ul(.25, .0, .55), ra(.8, .55, .0), ha(.5, -1.0, -.3)]]),
+    'pronator teres': (2, .7, (0, .95), [[hu(.97, .0, -.9), ra(.5, .35, -.25)]]),
+    'flexor carpi radialis': (2.5, .8, (0, .6), [[hu(1.0, -.1, -1.0), ra(.3, -.05, -.7), ra(.88, -.2, -.45), ha(.9, -.4, -.5)]]),
+    'flexors of the digits': (14, .8, (0, .68), [[hu(1.0, -.3, -.85), ul(.3, -.55, -.45), ul(.85, -.45, -.05), ha(.6, -.1, -.75)]]),
+    'flexor carpi ulnaris': (4, .7, (0, .7), [[ul(-.06, -.7, -.15), ul(.35, -.75, .2), ul(.85, -.45, .4), ha(-.6, .95, -.6)]]),
+    # --- belly
+    'rectus abdominis': (17, .28, (0, 1), [[tr(31, .9, 14.7), tr(25, 1.0, 14.6), tr(18.5, .95, 15.2), pe(1.2, -2.6, -1.9)]]),
+    'oblique of the belly': (30, .12, (0, 1), [[tr(29.5, 4.0, 17.3), tr(23, 3.2, 15.4), tr(17, 2.4, 15.8), pe(1.6, -2.0, -1.5)], [tr(27.5, 4.6, 19.6), tr(21.5, 4.0, 17.5), tr(16, 3.6, 17.2), pe(2.4, -1.0, -.4)], [tr(25, 4.4, 21.8), tr(20, 4.1, 20.2), tr(15.5, 3.7, 19.8), pe(3.3, -.6, 1.4)], [tr(22.5, 3.6, 24.0), tr(18, 3.7, 22.9), pe(3.6, -.7, 3.0)]]),
+    'iliopsoas': (26, .8, (0, .95), [[tr(23, .9, 24.4), tr(15.5, 1.2, 23.3), pe(1.5, -1.3, .7), fe(.17, -.05, -.3)]]),
+    # --- thigh
+    'gluteus medius': (18, .6, (0, .95), [[pe(3.4, -.6, 4.4), pe(1.6, .2, 2.4), fe(.0, -.15, 1.5)]]),
+    'gluteus superficialis': (5, .3, (0, 1), [[pe(1.5, -2.2, 4.4), pe(-.5, .2, 2.4), fe(.2, -.2, 1.5)]]),
+    'tensor fasciae latae': (5, .4, (0, 1), [[pe(3.9, -.7, 3.3), pe(2.7, .7, .6), fe(.5, .9, 1.4)]]),
+    'gluteofemoralis': (6, .4, (0, 1), [[pe(-2.6, -2.5, 3.0), pe(-2.3, .5, .8), fe(.55, -1.2, 1.4), fe(.93, .3, 1.2)]]),
+    'rectus femoris': (13, .9, (0, .92), [[pe(.75, -.1, .9), fe(.45, 1.3, .5), CAP]]),
+    'vastus lateralis': (22, .7, (0, .94), [[fe(.08, .35, 1.3), fe(.5, .75, 1.25), CAP]]),
+    'vastus medialis': (13, .7, (0, .94), [[fe(.14, .3, .4), fe(.55, .75, -.1), CAP]]),
+    'biceps femoris': (38, .35, (0, .86), [[pe(-1.7, .3, -1.9), fe(.4, -1.5, 1.5), fe(.93, .55, 1.3)], [SIT, fe(.72, -2.3, 1.3), sh(.14, .35, 1.1)], [SIT, fe(.85, -2.9, .9), sh(.4, -.3, .9)]]),
+    'semitendinosus': (14, .8, (0, .95), [[SIT, fe(.8, -3.0, .1), sh(.27, .3, -.65)]]),
+    'semimembranosus': (26, .7, (0, .95), [[pe(-1.8, -.4, -2.5), fe(.6, -1.9, -.6), fe(.97, -.3, -.95)], [pe(-1.6, -.7, -2.7), fe(.75, -1.9, -1.0), sh(.06, -.1, -1.0)]]),
+    'obturators': (9, .6, (0, .95), [[pe(.2, -1.7, -1.8), pe(-1.4, -.2, -.6), fe(.03, -.5, 1.0)], [SIT, fe(.16, -.45, .8)]]),
+    'adductors': (26, .6, (0, 1), [[pe(1.2, -2.7, -1.9), fe(.3, -.3, .3)], [pe(.7, -2.6, -2.5), fe(.55, -.3, .1)], [pe(.2, -2.5, -3.0), fe(.82, -.35, -.2)]]),
+    'gracilis': (9, .25, (0, .95), [[pe(.7, -2.9, -2.5), fe(.75, -1.0, -1.7), sh(.16, .5, -.8)], [pe(-.4, -2.5, -3.2), fe(.85, -2.1, -1.5), sh(.24, .3, -.8)]]),
+    'sartorius': (11, .35, (0, .97), [[pe(4.0, -.8, 3.2), fe(.4, 2.0, -.2), CAP], [pe(3.9, -1.0, 2.9), fe(.5, 1.2, -1.2), sh(.1, .6, -.85)]]),
+    'ligament of the kneecap': (1, .5, (0, .01), [[POINT, sh(.08, .75, .0)]]),
+    # --- shank
+    'gastrocnemius': (18, .8, (0, .68), [[fe(.95, -.55, .6), sh(.28, -1.15, .6), sh(.75, -1.0, .1), HEEL], [fe(.95, -.55, -.6), sh(.28, -1.1, -.5), sh(.75, -1.0, -.05), HEEL]]),
+    'soleus': (4, .5, (0, .75), [[sh(.05, -.4, .95), sh(.4, -.65, .65), HEEL]]),
+    'flexors of the toes': (11, .8, (0, .7), [[sh(.1, -.55, .1), sh(.45, -.6, -.15), sh(.93, -.5, -.3), ft(1.0, -.3, -1.25)]]),
+    'tibialis cranialis': (6, .8, (0, .66), [[sh(.06, .4, .5), sh(.35, .55, .4), sh(.9, .45, -.1), ft(1.7, -.75, -.6)]]),
+    'extensor of the toes': (3, .8, (0, .66), [[fe(.99, .1, .85), sh(.35, .3, .8), sh(.92, .4, .25), ft(2.2, .1, -.75)]]),
+    'peroneus': (4, .7, (0, .7), [[sh(.09, -.05, 1.05), sh(.45, -.1, .85), sh(.96, -.25, .7), ft(1.3, .9, -1.2)]]),
+    # --- jaw
+    'temporalis': (16, .45, (0, 1), [[he(-2.7, 2.5, .5), he(-1.0, 1.5, 2.15), ja(.8, 1.2, 2.7)], [he(-1.3, 3.5, .4), he(-.3, 2.3, 2.05), ja(.95, 1.4, 2.7)], [he(.6, 3.65, .4), he(.7, 2.5, 1.85), ja(1.1, 1.4, 2.7)], [he(2.1, 3.1, .6), he(1.8, 2.1, 1.7), ja(1.3, 1.2, 2.7)]]),
+    'masseter': (12, .5, (0, 1), [[he(3.0, .6, 3.4), ja(1.9, -.9, 3.3), ja(1.2, -2.3, 2.9)], [he(.8, 1.1, 3.8), ja(.6, -.4, 3.3), ja(.4, -1.7, 2.9)]]),
+}
+
+
+# Between the ribs: one strand in every gap.
+_ribs = [B.rib_at(k) for k in range(B.CHEST)]
+TABLE['between the ribs'] = (.9*(B.CHEST-1), .3, (0, 1), [[tr(*(a[i]+b[i])/2) for i in (2, 12, 24, 38)] for a, b in zip(_ribs, _ribs[1:])])
+WALL = 'between the ribs', 'oblique of the belly'      # these reach from one strand to the next, however far that is
+
+# Broad muscles are sheets: between two of their strands lie this many more, on the straight way from one to the other.
+SHEETS = {'trapezius, neck': 4, 'trapezius, chest': 4, 'rhomboideus': 4, 'serratus ventralis': 4, 'latissimus': 6, 'pectoralis superficialis': 3, 'pectoralis profundus': 4, 'subscapularis': 2, 'infraspinatus': 1, 'brachiocephalicus': 2,
+          'oblique of the belly': 7, 'biceps femoris': 3, 'semimembranosus': 1, 'adductors': 2, 'gracilis': 3, 'sartorius': 3, 'masseter': 3, 'temporalis': 2}
+
+
+def key(part, n):
+    return {'hand': ('hand', 0, 0, n), 'foot': ('foot', 0, 0, n), 'pelvis': ('pelvis',), 'head': ('head',), 'jaw': ('jaw',)}.get(part, (part, n))
+
+
+class Muscles:
+    """Lines, rings and nets of all muscles of a pose. `skin` is the bare skin at rest, (points, faces)."""
+    def __init__(self, skeleton, skin):
+        self.s = skeleton; self.names, self.at, self.cap = [], [], []
+        for name, (grams, flat, belly, strands) in TABLE.items():
+            for i, places in enumerate(strands):
+                for side, n in SIDES:
+                    self.names.append((name, i, n)); self.at.append([(p, x*[1, side, 1.]) for p, x in places]); self.cap.append((grams/len(strands), flat, belly))
+        self.pairs = []                                  # (one strand, the next, how far between them)
+        for name, more in SHEETS.items():
+            for _, n in SIDES:
+                own = [j for j, x in enumerate(self.names) if x[0] == name and x[2] == n]
+                for a, b in zip(own, own[1:]):
+                    self.pairs += [(a, b, (i+1)/(more+1)) for i in range(more)]
+        self.names += [(self.names[a][0], self.names[a][1]+t, self.names[a][2]) for a, _, t in self.pairs]
+        for a, b, t in self.pairs:
+            self.cap.append(self.cap[a])
+        many = {name: sum(x[0] == name for x in self.names)/2 for name in TABLE}
+        self.cap = [(TABLE[x[0]][0]/many[x[0]], *c[1:]) for x, c in zip(self.names, self.cap)]
+        self.trunk = np.array([x for places in self.at for p, x in places if p == 'trunk'])
+        rest = P.standing(); self.first, self.share = None, []; line, out, T = self.lines(rest); self.sole = [np.array([[f/max(w, 1e-9) if w else f for f, w in zip(row, ws)] for row, ws in zip(x, y)]) for x, y in zip(T, self.share)]; u, _ = self.axes(line, out); self.first = u, np.gradient(line, axis=1)
+        self.long = np.linalg.norm(np.diff(line, axis=1), axis=2).sum(1)
+        key_ = hashlib.sha256(Path(__file__).read_bytes()+Path(B.__file__).read_bytes()+np.round(skin[0], 3).tobytes()).hexdigest()[:8]; kept = Path(__file__).resolve().parent/'out'/f'anatomy_{key_}.npz'
+        self.colour = np.array([[self.tendon(j, u) for u in np.linspace(0, 1, STATIONS)] for j in range(len(self.names))])
+        if kept.exists():
+            z = np.load(kept); self.r, self.off = z['r'], z['off']; return
+        laid = skeleton.lay(rest); self.off = np.zeros((*line.shape[:2], 2)); a = np.linspace(0, 2*np.pi, AROUND, endpoint=False)
+        self.off[..., 0] = self.settled(line, out, skin, laid)
+        self.off[[x[0] == 'ligament of the kneecap' for x in self.names]] = 0                                        # held taut
+        for turn in range(3):                           # the line moves into the middle of the room that the muscle has found, and it grows again from there
+            u, w = self.axes(line, out); self.r = self.sculpted(line+self.off[..., :1]*u+self.off[..., 1:]*w, out, skin, laid)
+            if turn < 2:
+                c = np.stack([(self.r**3*f(a)).sum(2)/(self.r**2).sum(2)*2/3 for f in (np.cos, np.sin)], 2); c[[x[0] in SHEETS or x[0] in WALL for x in self.names]] *= [1, 0]
+                self.off = np.clip(self.off+c*np.clip(np.minimum(np.arange(STATIONS), np.arange(STATIONS)[::-1])/5, 0, 1)[None, :, None], -1., 1.)
+                for _ in range(4):
+                    self.off[:, 1:-1] = (self.off[:, 2:]+2*self.off[:, 1:-1]+self.off[:, :-2])/4
+        for old in kept.parent.glob('anatomy_*.npz'):
+            old.unlink()
+        np.savez(kept, r=self.r, off=self.off)
+
+    def tendon(self, j, u):
+        a, b = self.cap[j][2]; return float(np.clip(min((u-a)/.06+(a == 0)*1., (b-u)/.06+(b == 1)*1.), 0, 1))
+
+    def lines(self, b, jaw=0.):
+        """Middle lines (strands, stations, 3), the way outwards at every station and, in the standing animal, the turns of the bones there."""
+        m = self.s.frames(b, jaw); col = B.column_frames(b, self.trunk); i = 0; L, O, T = [], [], []
+        middle = B.column_frames(b, np.stack([np.linspace(4, 46, 40), np.zeros(40), np.interp(np.linspace(4, 46, 40), (4, 12, 24, 34, 40, 46), (21.5, 21, 21, 20.5, 20.3, 20.5))], 1)); mid = np.array([f[:, 3]+f[:, :3]@np.array([x, 0, z]) for f, x, z in zip(middle, np.linspace(4, 46, 40), np.interp(np.linspace(4, 46, 40), (4, 12, 24, 34, 40, 46), (21.5, 21, 21, 20.5, 20.3, 20.5)))])
+        for (name, _, n), places in zip(self.names, self.at):
+            p, w, g = [], [], []
+            for part, x in places:
+                if part == 'trunk':
+                    f = col[i]; i += 1
+                else:
+                    f = m[key(part, n)]
+                p.append(B.put(f, x[None])[0]); w.append(part); g.append(f[:, :3])
+            line = muscles.path(p, STATIONS); L.append(line)
+            if self.first is None:                      # which place turns which station: by the way along the strand
+                k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; self.share.append(np.stack([np.interp(np.linspace(0, 1, STATIONS), k/k[-1], e) for e in np.eye(len(p))], 1))
+            T.append(np.einsum('si,ijk->sijk', self.share[len(T)], g))
+            if self.first is not None:
+                continue
+            # Away from the bone the muscle lies on: for the legs their own axes, for all else the middle of the trunk or of the head.
+            legs = {'arm': (0, 1, 'foreL'), 'ulna': (1, 2, 'foreL'), 'radius': (1, 2, 'foreL'), 'hand': (1, 2, 'foreL'), 'thigh': (0, 1, 'hindL'), 'patella': (0, 1, 'hindL'), 'shin': (1, 2, 'hindL'), 'foot': (1, 2, 'hindL')}
+            limb = [q for q in w if q in legs]
+            if len(limb) >= len(w)/2:
+                a, c, k = legs[max(limb, key=limb.count)]; j = b.legs[k[:4]+n].joints; j = j[1:] if k == 'foreL' else j; o = seen_from(line, j[a], j[c])
+            elif w[0] == 'head' and w[-1] == 'jaw':
+                o = B.unit(line-B.put(m['head',], he(.5, .8, 0)[1][None]))
+            else:
+                d, near_ = cKDTree(mid).query(line); o = B.unit(line-mid[near_])
+            O.append(o)
+        L = np.array(L)
+        if self.first is not None:
+            return self.carried(L, T)
+        O = np.array(O)
+        if self.pairs:
+            a, c = (np.array([p[i] for p in self.pairs]) for i in (0, 1)); t = np.array([p[2] for p in self.pairs])[:, None, None]
+            o = O[a]*(1-t)+O[c]*t; L, O = np.concatenate([L, L[a]*(1-t)+L[c]*t]), np.concatenate([O, o/np.linalg.norm(o, axis=2, keepdims=True)])
+        return L, O, T
+
+    def carried(self, L, T):
+        """The same lines in a pose, and the way outwards as the bones have turned it."""
+        u, d = self.first; M = np.array([np.einsum('sijk,silk->sjl', x, y) for x, y in zip(T, self.sole)])
+        if self.pairs:
+            a, c = (np.array([p[i] for p in self.pairs]) for i in (0, 1)); t = np.array([p[2] for p in self.pairs])[:, None, None]
+            L = np.concatenate([L, L[a]*(1-t)+L[c]*t]); M = np.concatenate([M, M[a]*(1-t[..., None])+M[c]*t[..., None]])
+        unit = lambda x: x/np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
+        d, u, e = unit(np.einsum('nsij,nsj->nsi', M, d)), np.einsum('nsij,nsj->nsi', M, u), unit(np.gradient(L, axis=1))
+        # The smallest turn that brings the direction the bones give onto the one the strand has.
+        x = np.cross(d, e); k = 1/np.maximum(1+(d*e).sum(-1, keepdims=True), .05); return L, unit(u*(d*e).sum(-1, keepdims=True)+np.cross(x, u)+x*(x*u).sum(-1, keepdims=True)*k), None
+
+    def settled(self, line, out, skin, laid):
+        """Way in or out by which a line that runs too near to the skin, or through a bone, is moved in the standing animal."""
+        u, _ = self.axes(line, out); v, q = skin; n = mesh.normals(v, q)[0]; ts = cKDTree(v); bv, bq = B.joined(laid); bn = mesh.normals(bv, bq)[0]; tb = cKDTree(bv); off = np.zeros(line.shape[:2])
+        fade = np.clip(np.minimum(np.arange(STATIONS), np.arange(STATIONS)[::-1])/3, 0, 1)
+        for _ in range(8):
+            p = (line+off[..., None]*u).reshape(-1, 3); d, k = tb.query(p, distance_upper_bound=1.); hit = np.isfinite(d); up = np.zeros(len(p)); up[hit] = np.clip(.15-np.einsum('ij,ij->i', p[hit]-bv[k[hit]], bn[k[hit]]), 0, .6)
+            d, k = ts.query(p); down = np.clip(np.einsum('ij,ij->i', p-v[k], n[k])+FAT+.16, 0, .6)
+            off += .7*((up-down).reshape(off.shape))*fade
+            for _ in range(2):
+                off[:, 1:-1] = (off[:, 2:]+2*off[:, 1:-1]+off[:, :-2])/4
+        return np.clip(off, -1., 1.)
+
+    @staticmethod
+    def axes(line, out):
+        d = np.gradient(line, axis=1); d = B.unit(d.reshape(-1, 3)).reshape(d.shape); u = out-d*np.einsum('ijk,ijk->ij', out, d)[..., None]
+        for _ in range(6):
+            u[:, 1:-1] = (u[:, 2:]+2*u[:, 1:-1]+u[:, :-2])/4
+        u = u-d*np.einsum('ijk,ijk->ij', u, d)[..., None]; u = B.unit(u.reshape(-1, 3)).reshape(u.shape); return u, np.cross(d, u)
+
+    def sculpted(self, line, out, skin, laid):
+        """Radii (strands, stations, around) in the standing animal."""
+        u, w = self.axes(line, out); a = np.linspace(0, 2*np.pi, AROUND, endpoint=False); go = u[:, :, None]*np.cos(a)[None, None, :, None]+w[:, :, None]*np.sin(a)[None, None, :, None]
+        s = np.linspace(0, 1, STATIONS); cap = np.zeros((len(line), STATIONS, AROUND)); size = np.zeros((len(line), STATIONS))
+        for j, (grams, flat, (b0, b1)) in enumerate(self.cap):
+            x = np.clip((s-b0)/(b1-b0), 0, 1); r = np.sin(np.pi*np.clip(.06+.88*x, 0, 1))**.6; r = np.where((s < b0) | (s > b1), 0, r)
+            flat = flat if self.names[j][0] not in SHEETS else min(flat*2.2, .8)          # one strand of a sheet is less broad than the sheet
+            wide = np.sqrt(grams*muscles.SCALE/1.06/((r**2).mean()*self.long[j])/np.pi/flat)
+            x, y = np.maximum(wide*flat*r, .11), np.maximum(wide*r, .13)
+            if self.names[j][0] in SHEETS or self.names[j][0] in WALL:       # no gaps between the strands of a sheet
+                own = [i for i, k in enumerate(self.names) if k[0] == self.names[j][0] and k[2] == self.names[j][2] and i != j]
+                y = np.maximum(y, .62*np.minimum(np.linalg.norm(line[own]-line[j], axis=2).min(0), 1.6))
+            cap[j] = 1.5/np.sqrt((np.cos(a)[None]/x[:, None])**2+(np.sin(a)[None]/y[:, None])**2); size[j] = np.sqrt(x*y)
+        v, q = skin; n = mesh.normals(v, q)[0]; ts = cKDTree(v)
+        bv, bq = B.joined(laid); bn = mesh.normals(bv, bq)[0]; tb = cKDTree(bv)
+        pts = line.reshape(-1, 3); own = np.repeat(np.arange(len(line)), STATIONS); tl = cKDTree(pts); weigh = size.reshape(-1)
+        best = np.zeros_like(cap); going = np.ones(cap.shape, bool)
+        for t in np.linspace(.08, 1, 16):
+            i = np.argwhere(going); p = line[i[:, 0], i[:, 1]]+go[going]*(cap[going]*t)[:, None]
+            d, k = ts.query(p); ok = np.einsum('ij,ij->i', p-v[k], n[k]) < -FAT
+            d, k = tb.query(p, distance_upper_bound=1.); hit = np.isfinite(d); ok[hit] &= np.einsum('ij,ij->i', p[hit]-bv[k[hit]], bn[k[hit]]) > .02
+            d, k = tl.query(p, k=24); mine = own[k] == i[:, 0][:, None]; e = d/weigh[k]
+            ok &= np.where(mine, e, 9e9).min(1) <= np.where(mine, 9e9, e).min(1)*1.02
+            best[tuple(i[ok].T)] = (cap[going]*t)[ok]; going[tuple(i[~ok].T)] = False
+        best = np.maximum(best, np.minimum(cap, .07)); knee = [any(p == 'patella' for p, _ in x) for x in self.at]+[False]*len(self.pairs); best[knee] = np.maximum(best[knee], .15)      # the strong tendon that carries the kneecap; the skin is too tight there still
+        for _ in range(3):                              # without steps from one ring to the next
+            best = (best+(np.roll(best, 1, 2)+np.roll(best, -1, 2))/2)/2; best[:, 1:-1] = (best[:, 2:]+2*best[:, 1:-1]+best[:, :-2])/4
+        return best
+
+    def lay(self, b, jaw=0.):
+        """Rings (strands, stations, around, 3) of a pose."""
+        line, out, _ = self.lines(b, jaw); u, w = self.axes(line, out); a = np.linspace(0, 2*np.pi, AROUND, endpoint=False)
+        k = np.sqrt(self.long/np.linalg.norm(np.diff(line, axis=1), axis=2).sum(1))[:, None, None]; r = self.r*k; o = self.off*k
+        return (line+o[..., :1]*u+o[..., 1:]*w)[:, :, None]+r[..., None]*(u[:, :, None]*np.cos(a)[None, None, :, None]+w[:, :, None]*np.sin(a)[None, None, :, None])
+
+    def net(self, rings):
+        """One net of all strands, and for every point its colour."""
+        n, s, a = rings.shape[:3]; i = np.arange(n*s*a).reshape(n, s, a); q = np.stack([i[:, :-1], np.roll(i, -1, 2)[:, :-1], np.roll(i, -1, 2)[:, 1:], i[:, 1:]], -1).reshape(-1, 4)
+        grain = 1+.07*np.where(np.arange(a) % 2, 1, -1)
+        c = np.array([.80, .77, .70])+(np.array([.60, .20, .17])-np.array([.80, .77, .70]))*self.colour[:, :, None, None]
+        return rings.reshape(-1, 3), q, np.broadcast_to(c*grain[None, None, :, None], (*rings.shape[:3], 3)).reshape(-1, 3)
+
+    def volume(self, r=None):
+        r = self.r if r is None else r; area = .5*np.sin(2*np.pi/AROUND)*(r*np.roll(r, 1, 2)).sum(2); return area.mean(1)*self.long
+
+
+def seen_from(line, a, b):
+    d = B.unit(b-a); t = np.clip((line-a)@d, 0, np.linalg.norm(b-a)); return B.unit(line-a-t[:, None]*d)
+
+
+@lru_cache(None)
+def body():
+    """Skeleton, muscles and bare skin."""
+    import audit
+    skin = audit.Bare(); s = B.Skeleton(); return s, Muscles(s, (skin.v.astype(float), skin.q)), skin
+
+
+def look(out, names, views=('left', 'front', 'top'), px=16, fine=2):
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image
+    import audit_bones as Q
+    import motion
+    s, m, skin = body(); rows = []
+    for pose in names:
+        k, _, at = pose.partition('@'); b, l = (Q.large(k) if k in Q.LARGE else motion.CLIPS[k].at(float(at)) if at else motion.STILLS[k]())[:2]
+        v, q = B.joined(s.lay(b, l.mouth)); mv, mq, mc = m.net(m.lay(b, l.mouth)); c = np.vstack([np.tile([.93, .90, .80], (len(v), 1)), mc]); q = np.vstack([q, mq+len(v)]); v = np.vstack([v, mv])
+        with ThreadPoolExecutor(3) as pool:
+            rows.append(list(pool.map(lambda w: painted(v, q, c, Q.VIEWS[w], px, fine), views)))
+    sheet = Image.new('RGB', (max(sum(i.width for i in r) for r in rows), sum(max(i.height for i in r) for r in rows)), (230, 232, 237)); y = 0
+    for r in rows:
+        h = max(i.height for i in r); x = 0
+        for i in r:
+            sheet.paste(i, (x, y+h-i.height)); x += i.width
+        y += h
+    Path(out).parent.mkdir(parents=True, exist_ok=True); sheet.save(out); print(out)
+
+
+def painted(v, q, c, view, px, fine):
+    from PIL import Image
+    import audit_bones as Q
+    ax = np.array(view, float); px = px*fine; a = v@ax.T[:, :2]; low = a.min(0)-1; size = tuple(int(x) for x in np.ceil((a.max(0)+1-low)*px/fine)*fine)
+    on, n = Q.laid_from(v, q, ax, low, px, size, c); light = np.clip(.32+.68*np.clip(n[..., :3]@np.array([.35, .55, .76]), 0, 1), 0, 1)[..., None]
+    im = np.where(on[..., None], np.clip(n[..., 3:]*light*1.1, 0, 1), np.array([.90, .91, .93])); return Image.fromarray((255*im).astype('u1')).resize((size[0]//fine, size[1]//fine), Image.LANCZOS)
+
+
+if __name__ == '__main__':
+    look(sys.argv[1], sys.argv[2:] or ['stand'])

@@ -103,17 +103,17 @@ def close(laid):
     return out
 
 
-def laid_from(v, q, ax, low, px, size):
-    """Depth and direction of the skin at every point of a picture, seen along the third axis."""
-    a = v@ax.T; n = (mesh.normals(v, q)[0]@ax.T).astype('f4'); p = np.c_[(a[:, :2]-low)*px, a[:, 2]].astype('f4'); p[:, 1] = size[1]-1-p[:, 1]
-    Z, N = np.full(size[0]*size[1], -1e9, 'f4'), np.zeros((size[0]*size[1], 3), 'f4')
+def laid_from(v, q, ax, low, px, size, more=None):
+    """Where a picture shows the net, seen along the third axis, and the direction of its skin there; `more`: numbers of every point, a colour, that are read off too."""
+    a = v@ax.T; n = (mesh.normals(v, q)[0]@ax.T).astype('f4'); n = n if more is None else np.c_[n, more].astype('f4'); p = np.c_[(a[:, :2]-low)*px, a[:, 2]].astype('f4'); p[:, 1] = size[1]-1-p[:, 1]
+    Z, N = np.full(size[0]*size[1], -1e9, 'f4'), np.zeros((size[0]*size[1], n.shape[1]), 'f4')
     long = np.maximum(np.ptp(p[q, 0], axis=1), np.ptp(p[q, 1], axis=1)); before = -1.
     for most in (1, 2, 4, 8, 16, 32, 64):
         i = np.flatnonzero((long > before) & (long <= most)); before = most; t = np.linspace(0, 1, most+2, dtype='f4'); s_, t = (x.ravel() for x in np.meshgrid(t, t)); w = np.stack([(1-s_)*(1-t), s_*(1-t), s_*t, (1-s_)*t], 1)
         for c in np.array_split(i, len(i)*len(w)//2000000+1):
-            x = np.einsum('sk,ckj->csj', w, p[q[c]]).reshape(-1, 3); m = np.einsum('sk,ckj->csj', w, n[q[c]]).reshape(-1, 3); k = np.round(x[:, :2]).astype(int); at = k[:, 1]*size[0]+k[:, 0]
+            x = np.einsum('sk,ckj->csj', w, p[q[c]]).reshape(-1, 3); m = np.einsum('sk,ckj->csj', w, n[q[c]]).reshape(-1, n.shape[1]); k = np.round(x[:, :2]).astype(int); at = k[:, 1]*size[0]+k[:, 0]
             o = np.argsort(x[:, 2]); at, z, m = at[o], x[o, 2], m[o]; on = z > Z[at]; at, z, m = at[on], z[on], m[on]; Z[at] = z; N[at] = m
-    return Z.reshape(size[::-1]) > -1e8, N.reshape(*size[::-1], 3)
+    return Z.reshape(size[::-1]) > -1e8, N.reshape(*size[::-1], n.shape[1])
 
 
 def drawn(v, q, bones_, view, px, fine=2):
