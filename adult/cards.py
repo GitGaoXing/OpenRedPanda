@@ -178,7 +178,7 @@ def part_hairs(c, y, x, noise, ok, tail, reach=50):
 def sources():
     """All that the picture of the coat is made from."""
     text = b''.join((mesh.HERE/f).read_bytes() for f in ('coat.py', 'fur.py', 'paint.py', 'shape.py', 'topo.py', 'lips.py', 'unwrap.py'))+(paint.LAYER.read_bytes() if paint.LAYER.exists() else b'')
-    text += b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'lines.json'))
+    text += b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))
     text += ''.join(map(inspect.getsource, (coat_picture, part_hairs, headed, ringed, grain, warm, pale, expose, shaded, uneven))).encode()+repr((GAIN, OPEN, SHADE, RINGS, BROW)).encode()
     return text
 
@@ -434,13 +434,13 @@ class Cards:
         """Short hairs and cards lie on the lifted skin, not half in it: there they would show as broken lines."""
         long = root.at(self.coat.length); short = np.clip((1.25-long)/.5, 0, 1)[:, None]
         want = root.at(self.deep)[:, None]+np.linspace(least, .045, line.shape[1])*np.clip(long/.5, .3, 1)[:, None]
-        return line+root.n[:, None]*(np.maximum(want-((line-root.p[:, None])*root.n[:, None]).sum(-1), 0)*short)[..., None]
+        return line+root.n[:, None]*(np.maximum(want-((line-root.foot[:, None])*root.n[:, None]).sum(-1), 0)*short)[..., None]
 
     def risen(self, line, root, r):
         """Cards that would begin below the lifted skin begin on it."""
         long = np.clip(root.at(self.coat.length)/.8, .2, 1); tail = np.clip((root.at(self.tail)-.2)/.2, 0, 1)
         want = root.at(self.deep)[:, None]+(self.L['rise']*root.at(self.coat.depth)*r.uniform(.25, 1, len(line))*long*(1+BLACK*root.at(self.black)))[:, None]*np.linspace(0, 1, line.shape[1])**1.2
-        now = ((line-root.p[:, None])*root.n[:, None]).sum(-1); add = np.maximum(want-now, 0)
+        now = ((line-root.foot[:, None])*root.n[:, None]).sum(-1); add = np.maximum(want-now, 0)
         add[:, 0] = (1-tail)*add[:, 0]+tail*(root.at(self.deep)-SINK-now[:, 0])
         return line+root.n[:, None]*add[..., None]
 

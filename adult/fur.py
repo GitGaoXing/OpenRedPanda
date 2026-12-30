@@ -98,10 +98,24 @@ def table(layer, steps=128):
     return np.array(out)
 
 
+def facing(v, q, n, deep):
+    """Normals of the base of the outer coat and the area of its faces. Where it lies on the skin the normals are those of the skin."""
+    f = np.cross(v[q[:, 2]]-v[q[:, 0]], v[q[:, 3]]-v[q[:, 1]])
+    out = np.stack([np.bincount(q.ravel(), np.repeat(f[:, k], 4), len(v)) for k in range(3)], 1)
+    out /= np.linalg.norm(out, axis=1)[:, None]+1e-12
+    out = n+np.clip(deep/.2, 0, 1)[:, None]*(out-n)
+    return out/(np.linalg.norm(out, axis=1)[:, None]+1e-12), np.linalg.norm(f, axis=1)/2
+
+
 class Skin:
     """Surface of the skin with everything hair needs: `depth`, `length`, direction and colours at each vertex."""
     def __init__(self, vertices, quads, normals, area, coat):
         self.v, self.q, self.n, self.area = vertices, quads, normals, area
+        # Hair is laid out on the base of the outer coat, `deep` above the skin, and goes on from there straight down to its root: so what one sees does not depend on how lean the body below is.
+        self.deep = coat.deep
+        self.base = vertices + self.deep[:, None]*normals
+        vertices, normals, self.wide = self.base, *facing(self.base, quads, normals, self.deep)
+        self.rise = normals
         self.depth, self.length, self.colour, self.bare = coat.depth, coat.length, coat.colour, coat.bare.astype(float)
         self.beyond = coat.beyond
         self.wider = np.ones(len(quads))                  # how many times as large each face grows when the lids shut: it needs as many more hairs
@@ -128,7 +142,7 @@ class Skin:
 
     def roots(self, density, rng, power, most, seen=None, more=1.):
         """Random points, denser where the coat is shorter: `size` to the `power`, at most `most` times as many, times `more`."""
-        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.area*self.wider*density*(self.bare[self.q].mean(1) < .4)*(self.beyond[self.q].max(1) > 0)
+        rate = (more*np.ones(len(self.v)))[self.q].mean(1)*np.clip(self.size**power, .6, most)[self.q].mean(1)*self.wide*self.wider*density*(self.bare[self.q].mean(1) < .4)*(self.beyond[self.q].max(1) > 0)
         if seen is not None:
             rate = rate*seen
         f = np.repeat(np.arange(len(self.q)), rng.poisson(rate))
@@ -144,8 +158,8 @@ class Skin:
         w /= w.sum(1)[:, None]
         mix = lambda a: np.einsum('ij,ijk->ik', w, a[i])
         unit = lambda a: a/(np.linalg.norm(a, axis=1)[:, None]+1e-9)
-        n, up, way = unit(mix(self.n)), unit(mix(self.up)), mix(self.way)
-        off = np.einsum('ij,ij->i', w, np.einsum('ijk,ijk->ij', p[:, None]-self.v[i], self.n[i]))
+        n, up, way = unit(mix(self.rise)), unit(mix(self.up)), mix(self.way)
+        off = np.einsum('ij,ij->i', w, np.einsum('ijk,ijk->ij', p[:, None]-self.base[i], self.rise[i]))
         return p-off[:, None]*n, up, unit(way-np.einsum('ij,ij->i', way, up)[:, None]*up)
 
 
@@ -153,7 +167,8 @@ class Roots:
     """Points on the skin, and the values of the skin at them."""
     def __init__(self, corners, weights, skin):
         self.c, self.w, self.skin = corners, weights, skin
-        self.p, self.n = self.at(skin.v), self.at(skin.n)
+        self.p, self.n = self.at(skin.base), self.at(skin.rise)
+        self.foot = self.at(skin.v)
         self.size, self.depth = self.at(skin.size), self.at(skin.depth)
 
     def __len__(self):
@@ -308,6 +323,7 @@ def grow(skin, style=STYLE, seed=1, share=1., seen=None, part=200000):
                 phase = rng.uniform(0, 2*np.pi, n)[:, None]
                 swing = np.sin(phase+2*np.pi*s[None]*(long/(l.wave[1]*size))[:, None])-np.sin(phase)
                 c += ((much*l.wave[0]*size*calm)[:, None]*swing*s[None]**.6*rng.uniform(.4, 1.6, n)[:, None])[..., None]*axis
+            c[:, 0] = root.foot                       # the hidden part of the hair, down to the skin
             radius = (l.radius*share**-.6*np.clip(size, .15, 1.6)**.3*np.exp(.15*g()))[:, None]*np.interp(s, *l.shape)[None]
             shift = np.clip(s[None]+.05*g()[:, None], 0, 1)
             # Each hair has one colour, and neighbours in a wisp mostly share it, so edges between colours interlock.

@@ -17,10 +17,10 @@ LONG = 24.
 # `eggs`: height of the middle, half axes, degrees tipped up in front and turned up on the outer side of the flesh of each thigh.
 UP = dict(hips=(0, 0, S.HIPS), pelvis=S.PELVIS, bends=(-4.7, -10.9, -14., -9.4, 8, 14), yaws=(0,)*7, rolls=(0,)*7, turned=0., lying=0.,
           course=((0, 184), (6, 181), (14, 180), (40, 180)), sway=((0, 0), (4, -8), (8, -18), (13, -30), (24, -43), (40, -54)),
-          seat=(1.2, 0., 7.4, 8.3, 8.8, 7.0, 16.5, 5.8), eggs=((S.THIGH[0][2], *S.THIGH[1], S.THIGH[2], 0.),)*2, knees=((.5, .5, 1.), (.5, -.5, 1.)))
+          seat=(*S.SEAT[0], *S.SEAT[1], *S.SEAT[2:]), eggs=((S.THIGH[0][2], *S.THIGH[1], S.THIGH[2], 0.),)*2, knees=((.5, .5, 1.), (.5, -.5, 1.)))
 DOWN = dict(hips=(0, 0, 7.2), pelvis=40., bends=(-14, -17, -16, -9, 4, 16), yaws=(-14, -6, 8, 32, 62, 88, 104), rolls=(40, 38, 32, 24, 16, 8, 4), turned=-14., lying=1.,
             course=((0, 210), (6, 190), (14, 181), (40, 180)), sway=((0, -34), (4, -76), (8, -124), (13, -160), (24, -178), (40, -190)),
-            seat=(.5, 0, 6.6, 7.6, 8.6, 6.2, 12., 3.), eggs=((9.6, 7.4, 4.2, 6.4, 8., 30.), (6.0, 7.4, 4.2, 6.4, 8., -20.)), knees=((.5, .55, 1.), (1., -.42, .6)))
+            seat=(.5, 0, 6.6, 7.2, 7.9, 6.2, 11.7, 3.), eggs=((9.4, 6.9, 3.8, 6.1, 8., 30.), (5.8, 6.9, 3.8, 6.1, 8., -20.)), knees=((.5, .55, 1.), (1., -.42, .6)))
 RING = ((0, -8), (4, -40), (8, -84), (13, -128), (24, -170), (40, -190))        # the tail laid round to the front while the rump still sits upright: its root bends less sharply
 FEET = ((13.6, 7.4, 20.), (13.6, -7.4, 20.))
 # The hands: place of the wrist, turn, degrees of the shoulder blade and pole of the elbow. The inner one goes from the ground onto the tail, the outer one takes a step inwards under the chin.

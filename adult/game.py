@@ -186,7 +186,7 @@ class Game:
     def deep(self, level):
         """So far the skin is lifted into the fur, in centimetres. At level 0 it lies higher under the rings: seen from behind, hairs would otherwise stand over the skin of the next ring and break the rings up. At level 3 it is all one sees, and lies lower there, or the tail were thicker than at the others."""
         s, coat, L = self.x.s, self.x.coat, cards.LEVELS[level]
-        deep = L['lift']*coat.depth*self.furred*np.clip(coat.length/.6, 0, 1)*(1-.6*coat.ear)*(1+[.75, 0, 0, -.16][level]*coat.rings)*self.free*(1-.85*self.sole)
+        deep = (coat.deep+L['lift']*coat.depth*np.clip(coat.length/.6, 0, 1))*self.furred*(1-.6*coat.ear)*(1+[.75, 0, 0, -.16][level]*coat.rings)*self.free*(1-.85*self.sole)
         if L.get('white'):                              # on the white of the ear, where its fur parts, there are few hairs to stand over it
             deep = deep*(1-cards.parted(s, coat, self.white))
         if 'rise' in L:                                 # not where the lock comes out below the ear, and less at the end of the tail, where the coarse net would be a flat face
@@ -243,13 +243,13 @@ class Game:
     def shells(self, level):
         """Thin layers one above the other over the skin, each cut out where no hair reaches so high: between the skin and the cards the fur has depth."""
         x = self.x; s, coat = x.s, x.coat; q = unwrap.coarser(s.q); at = unwrap.coarser(unwrap.places(q)); q = unwrap.coarser(q); out = []; base = 0; layers = cards.LEVELS[level].get('shells', {})
-        high = baked.REACH*coat.depth*self.furred*self.free*(1-.7*self.lid); way = unit(s.way)*(self.furred*np.interp(coat.length, (0, .35, 1.6), (0, .55, 1)))[:, None]; head = s.v[q].mean(1)[:, 0] > cards.HEAD
+        high = (coat.deep+baked.REACH*coat.depth)*self.furred*self.free*(1-.7*self.lid); way = unit(s.way)*(self.furred*np.interp(coat.length, (0, .35, 1.6), (0, .55, 1)))[:, None]; head = s.v[q].mean(1)[:, 0] > cards.HEAD
         for part, on in (('head', head), ('body', ~head)):
             on = on & (self.sole[q].max(1) < .2) & (high[q].max(1) > .04) & (self.furred[q].min(1) > .1) & (coat.ear[q].max(1) < .3)         # the ear has its fringe
             for j, f in enumerate(layers.get(part, ())):
                 points, places = q[on].ravel(), at[on].reshape(-1, 2); i = np.arange(len(points)).reshape(-1, 4); t = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
                 _, first, i = np.unique(np.c_[points, np.round(places*1e5)], axis=0, return_index=True, return_inverse=True); k, uv, t = points[first], places[first], i.ravel()[t]
-                d = (f*high)[:, None]; v = s.v+s.n*d; n = mesh.normals(v, s.q)[0]
+                d = (coat.deep+f*(high-coat.deep))[:, None]; v = s.v+s.n*d; n = mesh.normals(v, s.q)[0]
                 comes = np.clip((s.v[k, 0]-cards.HEAD)/5, 0, 1) if part == 'head' and j < len(layers['head'])-len(layers['body']) else np.ones(len(k))            # a layer that only the head has comes in gently
                 out.append(dict(p=v[k], n=n[k], t=t+base, W=self.W[k], uv=np.c_[uv[:, 0], 1-uv[:, 1]], tint=np.c_[np.ones((len(k), 3)), CUT/f*comes], way=np.c_[way[k], np.full(len(k), 1/cards.TONE.max())], sh=self.depth(v[k]+n[k]*.12),
                                 shapes={name: ((p+self.normals[name]*d-v)[k], None) for name, (p, _) in self.poses.items()})); base += len(k)

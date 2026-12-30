@@ -54,12 +54,24 @@ def far(p, line):
     return out
 
 
+def hidden(skin, p):
+    """How far below the base of the outer coat the skin lies: this much longer is the hair than the part of it that is seen. Points with y >= 0. Not on the head, whose skin lies where that base is."""
+    q, h = skin.coat.parts(p, 3.), own(p)
+    head = np.minimum(q['skull'][0], q['jaw'][0])+1.
+    d = -skin.body(p, True)[0]-.05
+    throat = step((1.5-h[:, 0])/2)*step((19-p[:, 2])/2)
+    return np.clip(.5*(d+np.sqrt(d*d+.01)), 0, 3.5)*np.where(p[:, 0] > 33, np.maximum(step(head/2.), throat), 1)
+
+
 class Map:
     """Hair at each vertex of the skin: `depth`, `length`, direction `way`, share of each colour, and `bare` skin."""
     def __init__(self, skin, v, n):
         self.skin, self.v, self.n = skin, v, n
         self.side = s = np.where(v[:, 1] < 0, -1., 1.)
         p, m = v*np.c_[s*0+1, s, s*0+1], n*np.c_[s*0+1, s, s*0+1]         # everything is worked out on the left side
+        # The hair of trunk and legs is longer than what one sees of it. All that follows is worked out for the outer coat, whose base lies `deep` above the skin.
+        self.deep = hidden(skin, p)
+        p = p+self.deep[:, None]*m
         self.p, self.m = p, m
         h = own(p)
         self.h = h

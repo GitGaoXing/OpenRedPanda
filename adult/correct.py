@@ -232,7 +232,7 @@ def shapes():
     """Everything the file needs, kept in out/: for every region the chosen poses, their reach, their shares in the shapes, and the shapes on the net of mesh.PLAIN."""
     import tempfile
     skip = {'blend.py', 'studio.py', 'film.py', 'web.py', 'coat.py', 'fur.py', 'paint.py', 'unwrap.py', 'take.py', 'panel.py', 'handles.py'}
-    text = b''.join(p.read_bytes() for p in sorted(HERE.glob('*.py')) if p.name not in skip)+b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'lines.json'))
+    text = b''.join(p.read_bytes() for p in sorted(HERE.glob('*.py')) if p.name not in skip)+b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'skin.py', 'lines.json'))
     text += made_()
     path = mesh.KEPT/f'correct_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if path.exists():

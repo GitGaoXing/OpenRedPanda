@@ -27,7 +27,7 @@ def normals(v, q):
 
 def kept(name, files, make):
     """What `make` returns, a dictionary of names and nets: from out/ if the code and the drawings are the same as when it was made."""
-    text = b''.join((HERE/f).read_bytes() for f in files)+b''.join((S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'lines.json'))
+    text = b''.join((HERE/f).read_bytes() for f in files)+b''.join((S.DRAWINGS/f).read_bytes() for f in ('panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))
     path = lambda name: KEPT/f'{name}_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if not path(name).exists():
         KEPT.mkdir(exist_ok=True)

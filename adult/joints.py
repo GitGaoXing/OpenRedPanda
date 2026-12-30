@@ -168,7 +168,7 @@ class Fit:
 def joints():
     """Shares `W` of all joints at the points of the net of level 1, `parent` and `place` of the helpers, and their matrices `M` in the `frames` of every clip. Kept in out/."""
     text = repr((HELPERS, ROUNDS, MOMENTS, EVERY)).encode()+b''.join(p.read_bytes() for p in sorted(HERE.glob('*.py')) if p.name not in SKIP)
-    text += b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'lines.json'))+b''.join(p.read_bytes() for p in sorted((HERE/'clips').glob('*.npz')))
+    text += b''.join((mesh.S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'skin.py', 'lines.json'))+b''.join(p.read_bytes() for p in sorted((HERE/'clips').glob('*.npz')))
     path = mesh.KEPT/f'joints_{hashlib.sha1(text).hexdigest()[:8]}.npz'
     if not path.exists():
         import animal

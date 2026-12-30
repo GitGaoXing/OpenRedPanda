@@ -3,6 +3,7 @@
 Every part of the table becomes a closed mesh, every mesh a signed distance (negative inside), and the parts are joined with fillets.
 Axes as in panda.py: +x nose, +y the animal's left, +z up, centimetres, ground at z = 0. The animal is symmetric, so points are folded to y >= 0.
 """
+import ast
 import hashlib
 import sys
 from pathlib import Path
@@ -449,6 +450,29 @@ class Paw:
 GRIDS = '_body', '_ears', '_fore', '_hind', '_muzzle'
 
 
+def drawn():
+    """The tables of the drawing of the skin, read as they stand there: importing skin.py would need the fonts of the sheets."""
+    out = {}
+    for a in ast.parse((DRAWINGS/'skin.py').read_text(encoding='utf-8')).body:
+        if isinstance(a, ast.Assign) and getattr(a.targets[0], 'id', '') in ('TRUNK', 'FORE', 'HIND'):
+            out[a.targets[0].id] = np.array(ast.literal_eval(a.value.args[0]), float)
+    return out['TRUNK'][:, [0, 1, 3, 2]], out['FORE'], out['HIND']            # place, then the two opposite sides, then the flanks
+
+
+D_TRUNK, D_FORE, D_HIND = drawn()
+
+
+def share(t, a, b, c):
+    """Mean of the three columns of `t`, weighted by how far the surface looks towards `a`, towards `b` and sideways."""
+    w = np.c_[np.maximum(a, 0)**2, np.maximum(b, 0)**2, c**2]+1e-6
+    return (t*w).sum(1)/w.sum(1)
+
+
+# The root of the tail: how much deeper than by the tables the skin lies at each x, above, below and at the sides. With these the bare tail is thickest where it leaves the rump and grows
+# evenly thinner behind; by the tables alone it had a neck there, with a hump behind it. The outer coat does not change.
+ROOT = np.array([(-6, 0, 0, 0), (-4, .1, -.05, 0), (-2, .25, -.15, 0), (0, .1, -.8, -.1), (2, -.1, -1.1, -.2), (4, -.1, -1.15, -.1), (6, .05, -1.1, 0), (8, .15, -.6, 0), (10, .1, -.2, 0), (12, 0, 0, 0)], float)
+
+
 class Skin:
     """Distance to the surface the hair grows from, in the animal's own measure."""
     TRUNK, TAIL, LEG, FOOT, CROWN, CHEEK, MUZZLE = 2.0, 2.3, 1.9, .42, 1.0, 1.5, .17
@@ -460,7 +484,7 @@ class Skin:
         self.nostril = A.NOSTRIL
         b = P.standing()
         self.flesh = {k: muscles.lines(b, k, muscles.DEEP) for k in ('foreL', 'hindL')}
-        text = b''.join(f.read_bytes() for f in (Path(__file__), HERE/'muscles.py', *(DRAWINGS/k for k in ('panda.py', 'surface.py', 'mouth.py', 'sheet.py', 'lines.json'))))
+        text = b''.join(f.read_bytes() for f in (Path(__file__), HERE/'muscles.py', *(DRAWINGS/k for k in ('panda.py', 'surface.py', 'mouth.py', 'sheet.py', 'skin.py', 'lines.json'))))
         path = HERE/'out'/f'field_{hashlib.sha1(text).hexdigest()[:8]}.npz'
         if path.exists():
             k = np.load(path)
@@ -500,24 +524,42 @@ class Skin:
         t = t+(.24-t)*chin
         return t
 
-    def leg_fur(self, z, kind):
+    def outer_fur(self, x):
+        """Depth of the outer coat on the trunk and tail: of all the hair one sees. Style, colours and lengths in coat.py and fur.py are given for it."""
+        return self.TAIL+(self.TRUNK-self.TAIL)*step((x+3)/14)-.3*step((x-33)/12)-.5*np.exp(-((x+.5)/4)**2)
+
+    def outer_leg(self, z, kind):
         return PchipInterpolator((0, 2.5, 5, 8, 12, 17, 22), (.40, .5, .75, 1.0, 1.4, self.LEG, self.LEG) if kind == 'fore' else (.40, .5, .7, 1.0, 1.42, self.LEG, self.LEG))(np.clip(z, 0, 22))
 
-    def body(self, p):
-        """Without the features of the head. Points with y >= 0."""
+    def body_fur(self, x, n):
+        """Depth of the whole coat there. On the trunk it is that of the drawing of the skin (docs/turnaround/skin.py): back, flank and belly each have
+        their own. The tail has only the outer coat: how thin it is below its fur is an estimate, and it stays as it was approved."""
+        t = PchipInterpolator(D_TRUNK[:, 0], D_TRUNK[:, 1:])(np.clip(x, -1., 44.6))
+        tail = self.outer_fur(x)
+        more = PchipInterpolator(ROOT[:, 0], ROOT[:, 1:])(np.clip(x, *ROOT[[0, -1], 0]))
+        return tail+(share(t, n[:, 2], -n[:, 2], n[:, 1])-tail)*step((x+1.)/8)+share(more, n[:, 2], -n[:, 2], n[:, 1])
+
+    def leg_fur(self, z, kind, n):
+        """The same on a leg: in front, behind and on the sides."""
+        q = D_FORE if kind == 'fore' else D_HIND
+        return share(PchipInterpolator(q[:, 0], q[:, 1:])(np.clip(z, 0, q[-1, 0])), n[:, 0], -n[:, 0], n[:, 1])
+
+    def body(self, p, outer=False):
+        """Without the features of the head: the skin, or the base of the `outer` coat over it. Points with y >= 0."""
         C = self.coat
         q = C.parts(p, 3.)
         less = lambda k, t: (q[k][0]+t, q[k][1])
         x, z = p[:, 0], p[:, 2]
         body, n = blend(*less('trunk', .8*step((-1.-x)/7)), *less('tail', 5*step((x+1.)/6)), 4.)          # one coat over rump and tail, and one depth of hair below it
-        body = body+self.TAIL+(self.TRUNK-self.TAIL)*step((x+3)/14)-.3*step((x-33)/12)-.5*np.exp(-((x+.5)/4)**2), n
+        body = body+(self.outer_fur(x) if outer else self.body_fur(x, n)), n
         for kind in ('hind', 'fore'):
-            a, m = less(kind, self.leg_fur(z, kind))
+            a, m = less(kind, self.outer_leg(z, kind) if outer else self.leg_fur(z, kind, q[kind][1]))
             foot = less(kind+'foot', self.FOOT+.30*step((x-(41.0 if kind == 'fore' else 11.8))/1.2))
             foot = -smin(-foot[0]-.5*step(((34.2 if kind == 'fore' else 3.7)+1.6-x)/1.6), z-.20, .8), foot[1]                  # the wool of the sole
             if kind == 'hind':
                 foot = np.maximum(foot[0], heel(p)+.35), foot[1]
-            body = blend(*body, *join(np.maximum(a, 1.-z), m, *foot, 1.6), 3.4)
+            wide = 3.4+2.4*step((z-13)/4)*step((9-x)/5) if kind == 'hind' and not outer else 3.4                 # below the tail the thigh runs up into the rump without a crease
+            body = blend(*body, *join(np.maximum(a, 1.-z), m, *foot, 1.6), wide)
         return body
 
     def fleshed(self, p, d):
@@ -561,7 +603,7 @@ class Skin:
             skull_, jaw_ = self.coat.skull(p[k], 3.), self.coat.jaw(p[k], 3.)
             t = self.head_fur(h)
             head = join(skull_[0]+t, skull_[1], jaw_[0]+np.minimum(t, .24+.17*np.maximum(10-h[:, 0], 0)), jaw_[1], 1.2)
-            d[k], n[k] = blend(d[k], n[k], *head, np.interp(p[k, 2], (15, 21), (4.5, 7.)))
+            d[k], n[k] = blend(d[k], n[k], *head, np.interp(p[k, 2], (15, 21), (6.5, 7.)))
         return d, n
 
     def __call__(self, p, features=True):
