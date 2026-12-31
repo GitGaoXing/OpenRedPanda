@@ -1,4 +1,4 @@
-"""The bare skin laid over the bones (bones.py) and the muscles (anatomy.py). Called by rig.py for the lean skin only: the base of the fur knows nothing of it.
+"""The bare skin laid over the bones (bones.py) and the muscles (anatomy.py). Called by rig.py for the lean skin only; the base of the fur follows that skin (`carried` in rig.py).
 
 Wherever a bone or a muscle would stand out of the body in a pose, the skin next to it comes up over it, and round about it is drawn tight like a cloth. Flesh that lies within the body, also within
 another part of it, as a thigh against the belly, moves nothing. It depends on the pose alone.

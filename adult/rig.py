@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import copy
 import hashlib
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 import numpy as np
 from scipy.sparse import coo_matrix, diags
@@ -168,6 +169,8 @@ CHIN = (44.8, 16.3), 2.5, 30, 1.05, .1, 7.                 # where the chin meet
 CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6, 50, 1.1, .1     # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on, or elbow and knee would be worn off; rounds and the last two as in UNFOLD
 POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
+CARRIED = 60, 3., 20, 30, 1.03, (38., 42.)              # the base of the fur follows the bare skin below it: from how many neighbours and how far about its turn is read, cm; rounds in which the way it goes is evened out,
+                                                        # for fur bridges what is narrower than it is deep; rounds in which folded skin is laid flat, and up to what agreement of its normals; from where to where along x the throat goes over to its own form (`bowed`)
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
 
@@ -239,6 +242,9 @@ def plate(x, a, b, c):
     return best
 
 
+LOCK = threading.Lock()
+
+
 class Flesh:
     """Keeps joints round. Weights alone let the inner side of a bent joint collapse; here, on a coarse copy of the skin, small forms are put back on the smoothed pose
     and the skin is held outside the balls that poses.py lays into every leg. What that adds is a smooth field, read back by the fine skin."""
@@ -297,6 +303,13 @@ class Flesh:
             self.over[k] = i, near, self.height(v[i], n[i], m, near), step((y[i]+.5)/1.5)*self.free[i]*step((v[i, 2]-1.5)/2.5)*np.maximum(step((y[i]-self.k.within)/1.6), step((10.5-v[i, 2])/1.5))
         body = self.w[:, 28:28+TAILS].sum(1)+self.w[:, :7].sum(1)
         self.root = step((6.5-v[:, 0])/5)*step(body/.5), cKDTree(rig.rest.tail_line).query(v, workers=8)[1]
+        self.under = None
+        if not self.lean:
+            low = Under(); T = matrices(rig.rest, rig.rest).astype('f'); reads = read(low.flesh.v, low.flesh.n, v, n); skin = reads@low.flesh.shape(rig.rest, T)[0]
+            near = cKDTree(v).query(v, k=CARRIED[0], distance_upper_bound=CARRIED[1], workers=8)[1]; near = np.where(near < len(v), near, np.arange(len(v))[:, None])
+            self.behind = self.smooth(1-np.clip(self.w[:, 8:18].sum(1)+self.w[:, 46:50].sum(1), 0, 1)[:, None], 10)[:, 0]          # all but the forelegs
+            self.loose = 1-step((v[:, 0]-CARRIED[5][0])/(CARRIED[5][1]-CARRIED[5][0]))*step((21-v[:, 2])/3)*(1-np.clip(self.w[:, 8:18].sum(1), 0, 1))
+            self.under = low, reads, self.shape(rig.rest, T)[0]-skin, skin[near]-skin[near].mean(1, keepdims=True), near
 
     def smooth(self, x, times):
         for _ in range(times):
@@ -462,7 +475,25 @@ class Flesh:
             new = self.fat(new, 1-getattr(b, 'lying', 0.))
             new = self.fat.even(self.laid.covered(new))
             new = self.wrapped(new, b)
+        elif self.under is not None:
+            new = self.carried(new, b, T, sits)
         return new, U@V
+
+    def carried(self, new, b, T, sits):
+        """The base of the fur follows the bare skin below it, with its bones, muscles and fat: knees, elbows, thighs and belly show in the fur of an animal that moves. It keeps the distance from the skin that it has in the standing
+        animal, which therefore looks as it did. The haunches of one that sits stay the round cushion that they are, and curled up asleep nothing is changed."""
+        much = (1-sits*self.behind)*(1-getattr(b, 'lying', 0.))
+        if not much.any():
+            return new
+        rig, reads, off, middle, near = self.under
+        with LOCK:                                      # `place` runs in several threads at once, and laid.py keeps the flesh of the last pose
+            skin = reads@rig.flesh.shape(b, T)[0]
+        U, _, V = np.linalg.svd(np.einsum('ijk,ijl->ikl', skin[near]-skin[near].mean(1, keepdims=True), middle)); U[:, :, 2] *= np.sign(np.linalg.det(U@V))[:, None]
+        go = self.smooth((much*self.loose)[:, None]*(skin+np.einsum('ijk,ik->ij', U@V, off)-new), CARRIED[2])*self.free[:, None]; new, far = new+go, step(np.linalg.norm(go, axis=1)/.3)
+        for _ in range(CARRIED[3]):                     # skin that folds over by that is laid flat again, as in `unfolded`
+            agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
+            new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((CARRIED[4]-agree)/.1)*far)[:, None], 2)*1.5, 1)
+        return new
 
     def wrapped(self, new, b):
         """A raised arm: the skin lies close round the upper arm, which stands clear of the chest, instead of spanning the gaps between arm, forearm and trunk like a cape."""
@@ -992,26 +1023,7 @@ class Rig:
 
     def __init__(self, skin, coat, v, q, n, kept=None):
         self.skin, self.coat, self.v, self.q, self.n = skin, coat, v, q, n
-        self.rest = P.standing()
-        # Values are averaged over a net of even cells, so that it does not matter how close the points of the skin lie.
-        e, f = mesh.even(*self.CELLS, skin.lean)
-        self.even = e, mesh.normals(e, f)[0], averages(f, len(e))
-        self.from_even = read(e, self.even[1], v, n)
-        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'muscles.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))+str(len(v)).encode()
-        name = f'{"lean" if skin.lean else "weights"}_{len(v)}'
-        path = HERE/'out'/f'{name}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
-        if path.exists():
-            self.w = np.load(path)
-        else:
-            self.w = self._weights()
-            path.parent.mkdir(exist_ok=True)
-            for old in path.parent.glob(f'{name}_*.npy'):
-                old.unlink()
-            np.save(path, self.w)
-        w = helped(self.w)
-        own_, more = digits.shares(v, w[:, :46], averages(q, len(v)))
-        self.led = np.c_[own_, w[:, 46:], more]          # the shares of bones, helper bones and digits
-        self.flesh = Flesh(self)
+        self.founded('lean' if skin.lean else 'weights')
         self.h = own(v)
         self.lips = Lips(skin)
         self.up = coat.up                               # height above the line of the mouth, 9 away from it
@@ -1027,6 +1039,30 @@ class Rig:
         self.mimic = np.flatnonzero((x > 9.) & (y < 5) & (self.h[:, 2] > -9.5) & (self.h[:, 2] < 0))
         self.neck = step((v[:, 0]-33)/9)*(self.w[:, :7].sum(1))
         self.ribs = np.exp(-((v[:, 0]-27)/8.)**2)*self.w[:, :7].sum(1)*np.clip(.55-.45*n[:, 2], 0, 1)
+
+    def founded(self, name):
+        """The bones of the skin and the soft forms round its joints."""
+        skin, v, q, n = self.skin, self.v, self.q, self.n
+        self.rest = P.standing()
+        # Values are averaged over a net of even cells, so that it does not matter how close the points of the skin lie.
+        e, f = mesh.even(*self.CELLS, skin.lean)
+        self.even = e, mesh.normals(e, f)[0], averages(f, len(e))
+        self.from_even = read(e, self.even[1], v, n)
+        text = b''.join((HERE/f).read_bytes() for f in ('rig.py', 'shape.py', 'muscles.py', 'mesh.py', 'grid.py', 'topo.py', 'lips.py'))+b''.join((S.DRAWINGS/f).read_bytes() for f in ('poses.py', 'panda.py', 'surface.py', 'mouth.py', 'skin.py', 'lines.json'))+str(len(v)).encode()
+        name = f'{name}_{len(v)}'
+        path = HERE/'out'/f'{name}_{hashlib.sha1(text).hexdigest()[:8]}.npy'
+        if path.exists():
+            self.w = np.load(path)
+        else:
+            self.w = self._weights()
+            path.parent.mkdir(exist_ok=True)
+            for old in path.parent.glob(f'{name}_*.npy'):
+                old.unlink()
+            np.save(path, self.w)
+        w = helped(self.w)
+        own_, more = digits.shares(v, w[:, :46], averages(q, len(v)))
+        self.led = np.c_[own_, w[:, 46:], more]          # the shares of bones, helper bones and digits
+        self.flesh = Flesh(self)
 
     def handed(self):
         """The points of the hands, for `closed` and `combed`."""
@@ -1364,6 +1400,13 @@ class Rig:
     def head(self, b):
         f = b.head
         return lambda p: np.asarray(p)@f.R.T+f.new-f.R@f.old
+
+
+class Under(Rig):
+    """The bare animal below the base of the fur: only what moves its skin, without face, hands and hair."""
+    def __init__(self):
+        self.skin = S.Skin(True); self.v, self.q = mesh.build(mesh.PLAIN, True); self.n = mesh.normals(self.v, self.q)[0]
+        self.founded('under')
 
 
 def carry(points, corners, weights, maps, part=60000):
