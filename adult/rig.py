@@ -146,7 +146,8 @@ FOLDED = 45, 80                                         # degrees: an elbow fold
 SHANK = 1.6, 1.5, .7                                   # cm: least distance of the skin from the shin bone of an animal that sits, at the knee and at the ankle; how much less of that there is on the side of the thigh
 ELBOW = 4.2, .4, 1.25, 10, 1.7, .35, .3                 # cm round the point of the elbow where the skin is made round, share of the forearm down which that goes, how thick the round end is; in how many turns the skin is evened out;
                                                         # how thick the round end becomes at the joint, how much thicker it is in a folded elbow, and what share of the evening out is left there
-WAIST = -.3, .95, 1.2, 60                               # the forearm of a folded arm: between which parts of its length no waist stays, how strongly it is filled, and in how many rounds small waves are taken out
+CAP = 8, .25, 70, 130                                    # rounds in which the skin at last comes up over the end of the ulna again, and how much farther than its round end in a bent elbow, cm; degrees: an elbow bent like that, and one that is not
+WAIST = -.3, .95, 1.2, 60, .2                              # the forearm of a folded arm: between which parts of its length no waist stays, how strongly it is filled, and in how many rounds small waves are taken out; from where on the inner side of a bent wrist is left alone
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -725,10 +726,17 @@ class Flesh:
                 u = d/np.linalg.norm(d); to = unit((g[o]-g[m if o < m else n])[None])[0]; bent = step((to@u*(1 if o < m else -1)+.3)/.8); to = unit((to-to@u*u)[None])[0]
                 at = e@to/far; on = on*(1-GIRTH[3][k in KINDS[2:]]*bent*step((at+.2)/.7)); r = r*(1+GIRTH[5][k in KINDS[2:]]*bent*np.clip(1-at**2, 0, 1))              # less on the side where it lies against the next part of a folded leg, more beside that
                 if k in KINDS[:2]:                       # nor close to an elbow that is folded altogether
-                    open_ = float(step((b.legs[k].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); on = on*(open_+(1-open_)*away)
+                    open_ = float(step((b.legs[k].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); on = on*(open_+(1-open_)*away)*(self.creased(new[i], g) if n == 3 else 1)
                 push[i] += (np.clip(GIRTH[0][k in KINDS[2:]]*r-far, 0, 1.5)*on/far)[:, None]*e
             new = new+self.smooth(push, 6)*.7; new[:, 2] = np.maximum(new[:, 2], .02)
         return new
+
+    @staticmethod
+    def creased(p, g):
+        """0 on the side of the wrist to which the hand is bent, 1 elsewhere: skin that is pushed out there would hang over the crease as a lip."""
+        d = g[3]-g[2]; u = d/np.linalg.norm(d); over = unit((g[4]-g[3])[None])[0]; over = over-over@u*u
+        e = p-g[2]; s = e@d/(d@d); e = e-(e@u)[:, None]*u
+        return 1-step((s-WAIST[4])/.3)*step(2*(e@over)/(np.linalg.norm(e, axis=1)+1e-6))
 
     def shanked(self, new, b, much):
         """The shank of an animal that sits does not become thinner than this towards the ankle."""
@@ -747,7 +755,7 @@ class Flesh:
         s = self.laid.s; bones = s.lay(b)
         for j, side in enumerate('LR'):
             tip = bones[f'ulna.{side}'][0][self.tips[j]].mean(0); g = b.legs[KINDS[j]].joints
-            open_ = float(step((b.legs[KINDS[j]].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); thick = ELBOW[2]+(1-open_)*ELBOW[5]
+            open_ = float(step((b.legs[KINDS[j]].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); round_ = 1-float(step((b.legs[KINDS[j]].angles['elbow']-CAP[2])/(CAP[3]-CAP[2]))); thick = ELBOW[2]+round_*ELBOW[5]
             c = tip+unit((g[2]-tip)[None])[0]*(thick-.05); near = step((ELBOW[0]-np.linalg.norm(new-tip, axis=1))/1.5)*step((self.w[:, 8+5*j:13+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1)-.3)/.3)
             for turn in range(ELBOW[3]+4):               # little by little: evened out at once, the skin would shrink off the bone
                 new = new+(self.smooth(new, 3)-new)*near[:, None]*(turn < ELBOW[3])*(ELBOW[6]+(1-ELBOW[6])*open_)
@@ -756,6 +764,9 @@ class Flesh:
                     new = new+self.smooth((np.maximum(thick+(ELBOW[4]-thick)*m-r, 0)*near/r)[:, None]*d, 2)
             if open_ < 1:
                 new = self.unwaisted(new, g, j, 1-open_)
+            for _ in range(CAP[0]):                      # that has drawn the skin in over the end of the bone: it comes back up over it
+                d = new-c; r = np.linalg.norm(d, axis=1)+1e-6
+                new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
         return new
 
     def unwaisted(self, new, g, j, much):
@@ -769,6 +780,7 @@ class Flesh:
             for b in range(a+2, 16):
                 f = np.arange(1, b-a)[:, None]/(b-a); full[a+1:b] = np.maximum(full[a+1:b], far[a]*(1-f)+far[b]*f)
         lack = (near*(full-far)).sum((1, 2))/(near.sum((1, 2))+1e-9)*step((own[i]-.5)/.4)*(1-step((x[i]/r[i]-.1)/.5))*much             # not where it lies against the upper arm
+        lack = lack*self.creased(new[i], g)
         push = np.zeros_like(new); push[i] = (lack/r[i])[:, None]*(x[i, None]*to+y[i, None]*side)
         new = new+self.smooth(push, 3)*WAIST[2]; on = (much*step((own-.5)/.4)*step((s-WAIST[0]+.2)/.25)*step((1.3-s)/.25))[:, None]
         for _ in range(WAIST[3]):                        # small waves are taken out, the thickness stays
