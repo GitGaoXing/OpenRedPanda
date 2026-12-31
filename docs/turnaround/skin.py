@@ -17,13 +17,13 @@ from sheet import BONE, DARK, GUIDE, INK, RUST, SOFT, Sheet, each
 
 SKIN, SKINLINE = '#f3d9cf', '#a8574a'
 # Depth of the fur from the skin to the outer edge, cm. Trunk: place along x, on the back, on the flank, on the belly.
-TRUNK = np.array([(-8.2, 0.7, 1.1, 0.3), (-4.5, 2.5, 2.7, 2.3), (-1, 2.4, 2.8, 2.2), (3, 1.9, 2.4, 3.3), (8, 1.5, 2.3, 4.3), (15, 1.7, 2.4, 5), (21.89, 2.1, 2.4, 4.9), (28.51, 2.4, 2.5, 4.3), (34, 2.8, 2.8, 4.1), (39.8, 3.5, 3.6, 4.7), (44.6, 2.9, 2.8, 3.4), (47.2, 1, 0.4, 0.6)])
+TRUNK = np.array([(-8.2, 0.7, 1.1, 0.3), (-4.5, 2.5, 2.7, 2.3), (-1, 2.4, 2.8, 2.2), (3, 1.9, 2.4, 3.3), (8, 1.5, 2.3, 4.), (15, 1.7, 2.4, 4.2), (21.89, 2.1, 2.4, 4.2), (28.51, 2.4, 2.5, 4.3), (34, 2.8, 2.8, 4.1), (39.8, 3.5, 3.6, 4.7), (44.6, 2.9, 2.8, 3.4), (47.2, 1, 0.4, 0.6)])
 # Head, x from HEAD: crown or bridge of the nose, cheek, throat or chin.
 HEAD = np.array([(-2.2, .4, .3, .4), (0, 1.4, 2.2, 2.2), (4, 1.6, 2.8, 2.2), (7.6, 1.3, 2.6, 1.6), (10, .8, 1.6, 1.0), (12.3, .4, .7, .6), (13.8, .15, .4, .4), (15.16, .02, .05, .1)])
 JAW = np.array([(5.6, 0, .5, .6), (10, 0, .6, .7), (13.62, 0, .3, .3)])
 # Legs, height above the ground: in front, behind, on the sides. The hair is short in front of the knee and the shin, long behind them.
 FORE = np.array([(0, .35, .35, .4), (2.5, .9, .9, 1.1), (6, 1.3, 1.1, 1.4), (10, 2.3, 1.1, 1.7), (15, 3.1, 2.5, 2.3), (21.5, 2.7, 2.5, 2.3)])
-HIND = np.array([(0, .35, .35, .4), (2.5, .8, .7, 1.15), (4.4, .9, .75, 1.4), (6, .85, 1.7, 1.45), (8.5, .4, 3.4, 1.6), (10.5, .35, 3.7, 1.7), (15, 1.8, 3.6, 2.2), (22, 2.2, 2.7, 2.2)])
+HIND = np.array([(0, .35, .35, .4), (2.5, .8, .7, 1.15), (4.4, .9, .75, 1.4), (6, .85, 1.7, 1.45), (8.5, .4, 3.4, 1.6), (10.5, .35, 3.7, 1.7), (15, 1.8, 3.6, 1.9), (22, 2.2, 2.7, 1.9)])
 FOOT = (.55, .55, .35)                      # over the toes, at the sides, wool of the sole
 TAIL = np.array([(0, 1.75), (4, 2.85), (12, 3.65), (25, 3.95), (34.9, 3.45), (37.2, 2.47), (38.4, 0.74)])
 
@@ -154,7 +154,8 @@ def legs_across(x, skin):
 
 def whole(x, skin):
     g, l = across('trunk', x, skin), legs_across(x, skin)
-    return unary_union([g, l, shapely.affinity.scale(l, -1, 1, origin=(0, 0))]).buffer(1.2).buffer(-2.1).buffer(.9)
+    g = unary_union([g, l, shapely.affinity.scale(l, -1, 1, origin=(0, 0))]).buffer(1.2).buffer(-2.1).buffer(.9)
+    return g.intersection(shapely.affinity.scale(g, -1, 1, origin=(0, 0)))        # rounding the corners can leave a knob on one side
 
 
 def lengthwise(view, skin):

@@ -137,7 +137,7 @@ LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
             plate=np.array([3.1, 1.2, 1.1]), taut=.5,    # half thickness of a folded hind leg, and how far the skin over it is drawn tight: knee and shank show a little, as on a cat without fur
             hock=((6., 6.2, 5.), (7., 4.6, 9.2), 3.8), ham=12.2, full=1., throat=.4,      # the throat in its full form would push the lean neck against the open jaw
             seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, -.6]), np.array([-.3, .3, -.9])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
-HAUNCH = 2.4, 5., np.array([.95, .95, 1.06]), 1., 14, 24, .6       # a bare animal that sits: cm that the thigh is thick at knee and hip, how large its cushion is beside that of the fur, how softly they run into each other,
+HAUNCH = 3.6, 5.6, np.array([.95, .95, 1.06]), 1., 14, 24, .8       # a bare animal that sits: cm that the thigh is thick at knee and hip, how large its cushion is beside that of the fur, how softly they run into each other,
                                                         # in how many turns the skin comes out to them, and rounds of smoothing at the end
 HEEL = np.array([-1.5, 0, -.5]), 3.5, 12                 # where the back of the heel lies beside the ankle, how far round about the skin is evened out, cm, and in how many rounds
 GIRTH = (.95, 1.05), .1, 5, (1., .92), (2.2, 3.2), (0., .2), .6 # share of its thickness at rest that a leg keeps between two joints (fore, hind), how far beyond the joints that reaches, in how many turns;
@@ -159,7 +159,12 @@ ARM = 1.8, 2.4, .3, .2, 10, 3, -.25, .6, 1.2            # the roll of a raised u
 UNFOLD = 6., 40, 1., .15                                # the bend of a raised arm: cm round it within which folded skin is laid flat, in how many rounds; how far the normals round a point must disagree for that (1: they do not), and over what range
 SHOULDER = .35, 2.6, 4., 2.5, 40, .3                    # the front of a raised shoulder: how far down the upper arm and how many cm towards the forearm the middle of the place lies where shoulder and arm run into each other, cm round it, and over which that fades; rounds; what share of the shrinking is taken back
 SAGS = (15., 10.5), (3., 1.8)                          # the belly of a trunk that stands upright: middle and half length of the place where it comes out, along x at rest; how far it comes out there, in front and at the sides, cm
+HAMS = 1.6, .45, .9, 14                                 # the thighs of a trunk that stands upright: how far they swell outwards, cm; where between hip and knee most, and over what share of that way it fades; rounds
+BELLY = np.array([(3, 0), (8, .4), (12, .9), (22, .9), (30, 0)])          # the same upwards, for the belly between the thighs
 FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
+CHIN = (44.8, 16.3), 3.5, 50, 1.1, .1, 6.                 # where the chin meets the throat at rest, x and z; cm round it within which folded skin is laid flat, in how many rounds; as in UNFOLD; how far from the middle, or the cheeks grow thin
+CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6   # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on: the skin of the legs would lose its elbow and knee
+POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -254,7 +259,8 @@ class Flesh:
         self.free *= 1-step((1.6-v[:, 2])/1.)
         self.balls = {k: np.max([rig.skin.leg_fur(P.LEGS[k][0][:, 2], k, np.tile(way, (len(P.LEGS[k][0]), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k in ('fore', 'hind')}
         self.n_ = n
-        self.flank = self.smooth((-np.interp(v[:, 0], *FLANK.T)*np.clip(v[:, 1]/4, -1, 1)*(1-step((n[:, 2]-.2)/.6))*self.w[:, :7].sum(1))[:, None], 6)*[0, 1, 0]          # the back stays as broad as it is
+        lift = np.interp(v[:, 0], *BELLY.T)*step(-n[:, 2]/.8)
+        self.flank = self.smooth(np.c_[0*lift, -np.interp(v[:, 0], *FLANK.T)*np.clip(v[:, 1]/4, -1, 1)*(1-step((n[:, 2]-.2)/.6)), lift]*self.w[:, :7].sum(1)[:, None], 6)          # the back stays as broad as it is
         self._raised()
         at = v*[1, 0, 1]+np.abs(v)*[0, 1, 0]
         self.slack = []                                  # skin that is pushed together where an upper bone swings towards it
@@ -513,6 +519,23 @@ class Flesh:
             for _ in range(UNFOLD[1]):
                 agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
                 new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((UNFOLD[2]-agree)/UNFOLD[3])*near)[:, None], 2)*1.5, 1)
+        sits = (getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.)*(1-getattr(b, 'lying', 0.))
+        if sits and POCKET[2]:
+            near = 0.
+            for k in KINDS[2:]:
+                hip, knee = (np.asarray(x, float) for x in b.legs[k].joints[:2])
+                near = np.maximum(near, step((POCKET[1]-np.linalg.norm(new-knee-POCKET[0]*(hip-knee), axis=1))/2.)*sits)
+            guard = step((self.w[:, 19]+self.w[:, 24]-POCKET[6])/.3)
+            for _ in range(POCKET[2]):
+                up = self.smooth(mesh.normals(new, self.q)[0], 2); agree = np.linalg.norm(up, axis=1); up = self.smooth(up, POCKET[5]); up = up/(np.linalg.norm(up, axis=1)[:, None]+1e-6)
+                go = self.smooth(new, 2)-new; go = go-(np.minimum(np.einsum('ij,ij->i', go, up), 0)*guard)[:, None]*up          # on knee and shank hollows are filled, but nothing is worn off
+                new = new+go*np.minimum(self.smooth((step((POCKET[3]-agree)/POCKET[4])*near)[:, None], 2)*1.5, 1)
+            new = new+(self.smooth(new, 6)-new)*self.smooth((near*POCKET[7])[:, None], 4); new = self.shanked(new, b, sits)
+        near = step((CHIN[1]-np.hypot(self.v[:, 0]-CHIN[0][0], self.v[:, 2]-CHIN[0][1]-.055*self.v[:, 1]**2))/1.5)*step((CHIN[5]-np.abs(self.v[:, 1]))/2)*step((.4-self.n_[:, 2])/.3)
+        near = np.maximum(near, step((CORNERS[1]-np.linalg.norm((self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0])[:, None]-CORNERS[0], axis=2).min(1))/1.5)*step((self.w[:, :7].sum(1)-CORNERS[2])/.3)*(1-getattr(b, 'lying', 0.)))
+        for _ in range(CHIN[2]):
+            agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
+            new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((CHIN[3]-agree)/CHIN[4])*near)[:, None], 2)*1.5, 1)
         return new
 
     def sagged(self, new, b):
@@ -521,10 +544,15 @@ class Flesh:
         up = float(step(np.clip((b.back[1].R[2, 0]/2+b.back[2].R[2, 0]/2-.35)/.55, 0, 1)))*(1-getattr(b, 'lying', 0.))*(1-(getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.))
         if not up:
             return new
-        x, _, z = self.v.T; (at, half), (out, wide) = SAGS; front = step((19-z)/3)
+        x, y, z = self.v.T; (at, half), (out, wide) = SAGS; front = step((19-z)/3)
         rise = step(1-np.abs(x-at)/half)*(out*front+wide*(1-front))
         n = self.smooth(mesh.normals(new, self.q)[0], 12); n /= np.linalg.norm(n, axis=1, keepdims=True)
-        return new+self.smooth((rise*(1-step((1-self.w[:, :7].sum(1))/.6))*step((24.5-z)/5)*up)[:, None], 20)*n
+        new = new+self.smooth((rise*(1-step((1-self.w[:, :7].sum(1))/.6))*step((24.5-z)/5)*up)[:, None], 20)*n
+        for j, s in ((2, 1), (3, -1)):                   # the thighs carry the whole animal and are as broad as the belly above them
+            hip, knee = (np.asarray(p, float) for p in b.legs[KINDS[j]].joints[:2]); d = knee-hip; side = b.pelvis.R[:, 1]*s
+            m = (new-hip)@d/(d@d); face = unit(new-hip-m[:, None]*d)@side
+            new = new+self.smooth((HAMS[0]*up*step(1-np.abs(m-HAMS[1])/HAMS[2])*step(np.clip(face, 0, 1)/.8)*step((y*s-1.5)/1.5))[:, None], HAMS[3])*side
+        return new
 
     def webbed(self, new, b):
         """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""
