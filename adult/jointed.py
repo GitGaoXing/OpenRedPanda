@@ -212,6 +212,7 @@ def unpacked(d, lips=None):
         a = np.zeros((len(r.v), int(d[f'{k}_n'])), 'f'); a[d[f'{k}_i'], d[f'{k}_j']] = d[f'{k}_x']
         setattr(r, k, a)
     r.lids, r.mimic, r.lips = {}, np.zeros(0, int), lips
+    r.handed()
     kept, mesh.even = mesh.even, lambda *_: (d['evenv'].astype(float), d['evenq'].astype(int))
     try:
         r.flesh = rig.Flesh(r)

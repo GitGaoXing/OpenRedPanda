@@ -94,7 +94,7 @@ A white model with a checkerboard on its bare skin, and a slider for every way i
 Under each slider: where the skin breaks when this joint alone turns (measured beforehand), the limits of the joint, and what the ten motions use. Any second of a motion can be the start.
 
 ```sh
-.venv/bin/python -W ignore jointpage.py                                     # about 2 minutes; fetches 30 MB once
+.venv/bin/python -W ignore jointpage.py                                     # about 15 minutes; fetches 30 MB once
 .venv/bin/python -m http.server 8794 --bind 127.0.0.1 --directory out/joints
 ```
 

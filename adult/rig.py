@@ -939,13 +939,18 @@ class Rig:
         self.scalp = np.maximum(self.scalp, self.pinna**2)
         self.nape = np.flatnonzero((self.scalp > 1e-3) | (self.pinna > 1e-3))
         self.around = np.isin(np.arange(len(v)), self.nape)
+        self.handed()
+        self.mimic = np.flatnonzero((x > 9.) & (y < 5) & (self.h[:, 2] > -9.5) & (self.h[:, 2] < 0))
+        self.neck = step((v[:, 0]-33)/9)*(self.w[:, :7].sum(1))
+        self.ribs = np.exp(-((v[:, 0]-27)/8.)**2)*self.w[:, :7].sum(1)*np.clip(.55-.45*n[:, 2], 0, 1)
+
+    def handed(self):
+        """The points of the hands, for `closed` and `combed`."""
+        v, q = self.v, self.q
         self.palm = step((sum(self.w[:, 8+5*j+k] for j in (0, 1) for k in (3, 4))-.5)/.4)        # the hands
         self.palms = np.flatnonzero(self.palm > 0)
         self.knuckles = q[(self.palm[q] > 0).any(1)]
         g = averages(q, len(v))[self.palms][:, self.palms]; self.near = diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1e-6))@g
-        self.mimic = np.flatnonzero((x > 9.) & (y < 5) & (self.h[:, 2] > -9.5) & (self.h[:, 2] < 0))
-        self.neck = step((v[:, 0]-33)/9)*(self.w[:, :7].sum(1))
-        self.ribs = np.exp(-((v[:, 0]-27)/8.)**2)*self.w[:, :7].sum(1)*np.clip(.55-.45*n[:, 2], 0, 1)
 
     def smooth(self, x, times, keep=1.):
         """Averages values at the points of the even net over their neighbours, and reads them at the points of the skin."""
