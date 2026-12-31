@@ -286,7 +286,7 @@ def fore(s, carry, k, n):
     s.con(f'mch_space_hand.{n}', 'ARMATURE', [('ctl_root', 'a<.5'), ('mch_chest', 'a>.5 and a<1.5'), ('mch_head', 'a>1.5')], driven=dict(a=(ctl, 'space')))
     s.bone(ctl, at, f'mch_space_hand.{n}', long=3)
     s.prop(ctl, 'space', 0, 0, 2, '手跟着谁走：0 地面，1 胸，2 头')
-    s.prop(ctl, 'raise', 0., 0, 1, '举手：肘贴着肋骨，前臂竖起，往外斜 30 度')
+    s.prop(ctl, 'raise', 0., 0, 1, '举手：大臂往外打开，前臂竖起，往外斜 30 度')
     s.prop(ctl, 'free', 0., 0, 1, '0：拖手，臂自己弯；1：转大臂和前臂')
     s.prop(ctl, 'twist', .5, 0, 1, '手转的时候前臂跟着转多少')
     s.prop(ctl, 'fist', 0., -.3, 1, '握')
@@ -312,12 +312,13 @@ def fore(s, carry, k, n):
         s.drive(f'mch_shoulder.{n}', 'location', i, 'a' if c != 'Z' else 'a*.3 if a>0 else a', a=(f'mch_shoulder_seen.{n}', f'LOC_{c}'))
     s.con(f'mch_shoulder.{n}', 'COPY_ROTATION', blade, influence=.5)
     elbow = aim(s, 'fore', k, n, blade)
-    # The way of a raised hand, kept as an action that the slider runs through; the control on it moves the raised hand a little.
+    # The way of a raised hand, kept as an action that the slider runs through; the controls on it move the raised hand and the point its elbow faces a little.
     s.bone(f'mch_way.{n}', at, f'mch_aim_fore.{n}')
     s.con(f'mch_way.{n}', 'ACTION', driven=('a', dict(a=raised)))
     s.bone(f'ctl_raised.{n}', at, f'mch_way.{n}', long=3)
     s.bone(f'mch_way_elbow.{n}', sho+POLE*unit(side(BEND['fore'], k)), f'mch_aim_fore.{n}')
     s.con(f'mch_way_elbow.{n}', 'ACTION', driven=('a', dict(a=raised)))
+    s.bone(f'ctl_raised_elbow.{n}', sho+POLE*unit(side(BEND['fore'], k)), f'mch_way_elbow.{n}', long=3)
     # The free arm: upper arm, forearm and hand turned one by one.
     s.bone(f'ctl_free_upperarm.{n}', sho, blade, to=elb)
     s.bone(f'ctl_free_forearm.{n}', elb, f'ctl_free_upperarm.{n}', to=wri)
@@ -326,7 +327,7 @@ def fore(s, carry, k, n):
     s.bone(f'mch_hold.{n}', at, 'ctl_root')
     s.bone(f'mch_hold_elbow.{n}', sho+POLE*unit(side(BEND['fore'], k)), 'ctl_root')
     into = f'smoothstep(0,.3,a)', dict(a=raised)
-    for b, kind, (one, two, three) in ((f'mch_hold.{n}', 'COPY_TRANSFORMS', (ctl, f'ctl_raised.{n}', f'mch_free_front.{n}')), (f'mch_hold_elbow.{n}', 'COPY_LOCATION', (elbow, f'mch_way_elbow.{n}', f'ctl_free_forearm.{n}'))):
+    for b, kind, (one, two, three) in ((f'mch_hold.{n}', 'COPY_TRANSFORMS', (ctl, f'ctl_raised.{n}', f'mch_free_front.{n}')), (f'mch_hold_elbow.{n}', 'COPY_LOCATION', (elbow, f'ctl_raised_elbow.{n}', f'ctl_free_forearm.{n}'))):
         s.con(b, kind, one); s.con(b, kind, two, driven=into); s.con(b, kind, three, driven=('a', dict(a=free)))
     roll, front = foot_(s, 'fore', k, n, f'mch_hold.{n}', free)
     up, low, skin = limb(s, ('upperarm', 'forearm'), n, blade, [sho, elb, wri], roll, f'mch_hold_elbow.{n}', ctl)
@@ -479,6 +480,7 @@ class Values:
         c = f'ctl_hand.{s}'
         self.put(c, space=np.zeros(n), free=np.zeros(n), twist=np.array([g.share for g in legs]), fist=np.zeros(n), thumb=np.zeros(n), blade=np.ones(n), **{'raise': np.zeros(n)})
         self.put(f'ctl_raised.{s}', location=np.zeros((n, 3)), rotation=np.zeros((n, 3)))
+        self.put(f'ctl_raised_elbow.{s}', location=np.zeros((n, 3)))
         for q in ('upperarm', 'forearm', 'hand'):
             self.put(f'ctl_free_{q}.{s}', rotation=np.zeros((n, 3)))
         for i in range(5):

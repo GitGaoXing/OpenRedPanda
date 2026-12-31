@@ -287,11 +287,11 @@ def paint(s, b, view):
             gap = Polygon([(m*6.9, tip+6), (m*6.8, tip+3), (m*(inner[0]-.35), tip)]+[(m*x, z) for x, z in zip(inner, np.arange(tip, tip+6.1, .5))])
             whole = whole.difference(gap.buffer(0).difference(limb))
         whole = whole.buffer(.3).buffer(-.3)
-        for n in ('foreR', 'foreL'):                    # the forearm runs into the chest in one slope, no bulge outside the elbow (red strokes of the review; from the joint, outwards and up)
+        for n in ('foreR', 'foreL'):                    # the forearm runs into the chest in one slope, no bulge outside the elbow (red strokes of the review, drawn when the elbow lay closer to the ribs; from the joint, outwards and up)
             m, e = (1 if n[-1] == 'L' else -1), b.legs[n].joints[2]@V[:2].T
             slope = S.curve([(7., 6.6), (5.9, 5.7), (4.75, 4.4), (3.85, 2.8), (3.05, .9), (2.2, -1.4), (1.5, -3.8), (1., -6.2)], 60)
             off = Polygon(np.r_[slope, [(12, -6.2), (12, 6.6)]]*[m, 1]+e).buffer(0)
-            near = box(*(e+[-9, -8]), *(e+[9, 6.2])).difference(box(-abs(e[0])+.5, -9, abs(e[0])-.5, 999))
+            x = abs(e[0])-.5; near = box(*(e+[-9, -8]), *(e+[9, 6.2])).difference(unary_union([box(-x, e[1], x, 999), box(-min(x, 7.), -9, min(x, 7.), e[1])]))          # below the elbow as far in as the flank, however far out the elbow stands
             cutdown = whole.difference(off)
             whole = unary_union([cutdown.difference(near), soften(cutdown.buffer(.8).buffer(-3.3).buffer(2.5), .9).intersection(near.buffer(.02))]).buffer(.02).buffer(-.02)
     s.fill(whole, DARK)
@@ -530,7 +530,7 @@ def threat(stem='9-threat'):
     s = Sheet(3560, 2060, k)
     b = P.threat()
     s.text(60, 66, '站起来恐吓', 36, bold=True)
-    s.text(60, 106, '骨头和肉的尺寸全部来自五视图的尺寸表，只转关节。单位厘米，量到毛的外沿。后脚整个脚掌踩平，后腿接近伸直；骨盆前倾，腰往后弯，胸口竖直；尾巴斜着拖到地上。大臂垂在胸口两侧，小臂往上、往外举，手在头两边。', 23, SOFT)
+    s.text(60, 106, '骨头和肉的尺寸全部来自五视图的尺寸表，只转关节。单位厘米，量到毛的外沿。后脚整个脚掌踩平，后腿接近伸直；骨盆前倾，腰往后弯，胸口竖直；尾巴斜着拖到地上。大臂在胸口两侧往下、往外，小臂往上、往外举，手在头两边。', 23, SOFT)
     gy = 1920
     crown = b.skull[..., 2].max()
     ears = b.head(A.grown(A.LINES['ear_tip']))[:, 2].max()+.6
@@ -565,8 +565,8 @@ def threat(stem='9-threat'):
         s.text(x, yy, a, 22); s.text(x+760, yy, v, 22, anchor='end', bold=True); s.raw(x, yy+13, x+760, yy+13, '#ddd5ca', 1, '')
     yy = y+50+len(rows)*44+30
     out = f.joints[2]-f.joints[1]
-    for q in (f'大臂往下垂，只向外张开 {np.degrees(np.arctan2(out[1], -out[2])):.0f}°，大半被胸口的毛盖住；',
-              '举起来的是小臂。手肘在胸廓旁边，比下巴低，从这里往外才看得到手臂。',
+    for q in (f'大臂往下、往外，张开 {np.degrees(np.arctan2(out[1], -out[2])):.0f}°，离开胸口，看得出单独的一段；',
+              '举起来的是小臂。手肘比下巴低，离开胸廓，手在耳朵外侧。',
               '小臂从侧面看是竖直的，从正面看往外斜 30°，手掌比它竖一点。',
               f'骨盆只抬起 43°（四脚站是 0°），剩下的靠腰往后弯，所以后腰是凹的。',
               '身体和腿的角度照用户给的侧面照片；',

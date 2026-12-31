@@ -479,9 +479,9 @@ def walk(t, much=1.):
     return b
 
 
-# Directions of upper arm and forearm of a raised hand, left side: the upper arm hangs down and outwards beside the ribs, the elbow is closed, the forearm stands upright from the side and leans 30 degrees outwards from the front
+# Directions of upper arm and forearm of a raised hand, left side: the upper arm hangs down and outwards beside the ribs, 36 degrees from them, or it would be squeezed against the chest and the forearm would seem to grow out of the body; the elbow is closed, the forearm stands upright from the side and leans 30 degrees outwards from the front
 # (Bilibili BV1aw411R7Y7 9 s: 27 and 34 degrees; BV1VvWC6rENZ 64 s; an animal that holds its head instead, BV1oq4y1f7tJ 5.2 s, has them upright).
-RAISED = (.260, .346, -.901), (-.030, .495, .868)
+RAISED = (.260, .588, -.766), (-.030, .495, .868)
 LEAN = 24                                               # degrees by which a raised hand tips outwards with its forearm
 
 

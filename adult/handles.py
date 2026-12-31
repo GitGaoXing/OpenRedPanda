@@ -65,6 +65,7 @@ def table():
             f'ctl_elbow.{s}': ('ball', (.9,)*3, (0, 0, 0), (0, 0, 0), None, MAIN, ALL, ''),
             f'ctl_blade.{s}': ('side', (1, 3.4, 3.4), (k*5.5, 0, 0), (0, 0, 0), None, MAIN, ALL, ALL),
             f'ctl_raised.{s}': ('box', (2.4, 2.6, .5), (0, 1.4, .9), (0, 0, 0), None, FINE, ALL, ALL),
+            f'ctl_raised_elbow.{s}': ('ball', (.6,)*3, (0, 0, 0), (0, 0, 0), None, FINE, ALL, ''),
             f'ctl_free_upperarm.{s}': ('ring', (4, 1, 4), (0, 5, 0), (0, 0, 0), None, FREE, '', ALL),
             f'ctl_free_forearm.{s}': ('ring', (3.4, 1, 3.4), (0, 5, 0), (0, 0, 0), None, FREE, '', ALL),
             f'ctl_free_hand.{s}': ('box', (2.6, 2.6, .8), (0, -2, 0), (0, 0, 0), None, FREE, '', ALL)})

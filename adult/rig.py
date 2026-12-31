@@ -153,7 +153,11 @@ WRAP = 5.5, 2.5, 1.2, .35, .5, 25, 100                   # cm from the bones of 
                                                         # rounds; rounds over which the way of the skin is evened out: with fewer, points in the armpit jump from arm to trunk between two frames
 WEB = .3, 3.5, 1.3, 1.8, 12, 5., 2., 15, .5, 1.2, 3.5, 30, 1., 1.5, .3, .25, .5  # the muscle from the elbow to the chest: how far up the upper arm and how many cm towards the middle it ends, how thick it is at the elbow and at the chest, cm; rounds; cm round the elbow within which it lifts the skin;
                                                         # by how many cm its skin rather goes down than up; rounds over which its lift is evened out; how deep its end lies in the chest where it begins to show, and how much deeper until it is all there, cm; how far beside it the skin is evened out, cm, and in how many rounds; cm round the point of the elbow that stay as they are, and over which that fades; what share of the shrinking is taken back; how much thinner the muscle is in the rounds after that, cm; how far outside the elbow this reaches, cm: the outer side of the arm stays as it is, or the elbow is a knob again
-CREASE = 4., 4., 2., 40, .5                             # the bend of the elbow of a raised arm: cm in front of the joint, cm round about and cm over which it fades; rounds in which its skin is evened out, and what share of the shrinking is taken back
+CREASE = 3., 3., 1.5, 30, .3                             # the bend of the elbow of a raised arm: cm in front of the joint, cm round about and cm over which it fades; rounds in which its skin is evened out, what share of the shrinking is taken back. More of it would wipe out the upper arm
+ARM = 1.8, 2.4, .3, .2, 10, 3, -.25, .6, 1.2            # the roll of a raised upper arm: how thick it is at the elbow and at the shoulder and how much more in the middle, cm; how far its middle lies on the side to which the elbow bends, cm; rounds; how far a push spreads;
+                                                        # how far it stays away from the plane in which its skin meets that of the forearm, cm; how far beyond that plane skin still belongs to the upper arm, and over what length that fades
+UNFOLD = 6., 40, 1., .15                                # the bend of a raised arm: cm round it within which folded skin is laid flat, in how many rounds; how far the normals round a point must disagree for that (1: they do not), and over what range
+SHOULDER = .35, 2.6, 4., 2.5, 40, .3                    # the front of a raised shoulder: how far down the upper arm and how many cm towards the forearm the middle of the place lies where shoulder and arm run into each other, cm round it, and over which that fades; rounds; what share of the shrinking is taken back
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -362,10 +366,10 @@ class Flesh:
                 new = new+(self.shape(b, T, True)[0]-new)*step(lying) if lying else new
             else:
                 new, turn = self.shape(b, T, True)
-            pressed, new = new, self.limbed(new, b)
+            pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.webbed(self.elbowed(new, b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
@@ -473,6 +477,40 @@ class Flesh:
             new = new+self.smooth(much*(goal-new), int(WRAP[6]))
         return new
 
+    def armed(self, new, b):
+        """The upper arm of a raised arm is a full roll of its own, all round, up to the plane in which its skin meets that of the forearm. The flesh alone lies so close to the ribs that the skin runs straight on from the back over the arm
+        to the chest, and in the bend of the elbow it dives down to the bone: the forearm seems to grow out of the body. The skin only comes out to it, as to the thighs of an animal that sits (`fleshed`)."""
+        for j, k in enumerate(KINDS[:2]):
+            up = self.lifted(b, k)*(1-getattr(b, 'lying', 0.))
+            if not up:
+                continue
+            g = b.legs[k].joints; d = g[1]-g[2]; u, f = unit(d[None])[0], unit((g[3]-g[2])[None])[0]; bend, side = unit((f-f@u*u)[None])[0], unit((u-f)[None])[0]; was = new
+            own = step((self.v[:, 1]*(1-2*j)+.5)/1.5)*(1-step(self.w[:, 7]/.3))*(1-step(self.w[:, [11+5*j, 12+5*j, 47+2*j]].sum(1)/.5))*(1-step(self.w[:, 18:28].sum(1)/.3))
+            own *= self.smooth(step(((new-g[2])@side+ARM[7])/ARM[8])[:, None], 2)[:, 0]
+            for _ in range(ARM[4]):
+                m = np.clip((new-g[2])@d/(d@d), 0, 1); belly = np.sin(np.pi*m); e = new-g[2]-m[:, None]*d-(ARM[3]*belly)[:, None]*bend; r = np.linalg.norm(e, axis=1)+1e-6; go = e/r[:, None]
+                room = np.maximum((new-g[2])@side+ARM[6], 0)/np.maximum(-go@side, .05)          # as far as the plane
+                new = new+self.smooth((np.minimum(np.maximum(ARM[0]+(ARM[1]-ARM[0])*m+ARM[2]*belly-r, 0), room)*own*.6)[:, None]*go, ARM[5])
+            new = was+(new-was)*up
+        return new
+
+    def unfolded(self, new, b):
+        """The shoulder of a raised arm runs into the upper arm, and does not sit on it like a ball. Where the skin in the bend of the elbow has folded over, and only there, it is laid flat again;
+        evening out the whole bend would take the upper arm away with the fold."""
+        for k in KINDS[:2]:
+            up = self.lifted(b, k)*(1-getattr(b, 'lying', 0.))
+            if not up:
+                continue
+            g = b.legs[k].joints; d = g[2]-g[1]; bend = g[3]-g[2]; bend = unit((bend-bend@d/(d@d)*d)[None])[0]; c = g[1]+SHOULDER[0]*d+SHOULDER[1]*bend
+            soft = self.smooth(step((SHOULDER[2]-np.linalg.norm(new-c, axis=1))/SHOULDER[3])[:, None], 4)*(1-step(self.w[:, 7]/.3))[:, None]*up
+            for _ in range(SHOULDER[4]):
+                new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*SHOULDER[5]
+            near = step((UNFOLD[0]-np.linalg.norm(new-g[2]-.25*(g[1]-g[2])-.1*(g[3]-g[2]), axis=1))/2.)*(1-step(self.w[:, 7]/.3))*up
+            for _ in range(UNFOLD[1]):
+                agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
+                new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((UNFOLD[2]-agree)/UNFOLD[3])*near)[:, None], 2)*1.5, 1)
+        return new
+
     def webbed(self, new, b):
         """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""
         bones = self.laid.s.lay(b); trunk = np.flatnonzero(self.w[:, :7].sum(1) > .95); n = mesh.normals(new, self.q)[0]
@@ -481,7 +519,7 @@ class Flesh:
             if not up:
                 continue
             g = b.legs[k].joints; tip = bones[f'ulna.{"LR"[j]}'][0][self.tips[j]].mean(0); c = tip+unit((g[2]-tip)[None])[0]*(WEB[2]-.05)
-            crook = unit((unit((g[1]-g[2])[None])+unit((g[3]-g[2])[None])))[0]; before = new; soft = self.smooth((step((CREASE[1]-np.linalg.norm(new-g[2]-CREASE[0]*crook, axis=1))/CREASE[2]))[:, None], 4)*(1-step(self.w[:, 7]/.3))[:, None]
+            crook = unit((unit((g[1]-g[2])[None])+unit((g[3]-g[2])[None])))[0]; before = new; soft = self.smooth(step((CREASE[1]-np.linalg.norm(new-g[2]-CREASE[0]*crook, axis=1))/CREASE[2])[:, None], 4)*(1-step(self.w[:, 7]/.3))[:, None]
             for _ in range(CREASE[3]):                    # the skin that is gathered in the bend of the elbow lies in a soft crease and not in many small ones
                 new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*CREASE[4]
             new = before+(new-before)*up
