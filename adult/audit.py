@@ -13,6 +13,8 @@ What is measured in every motion:
     floating   cm that the lowest point of the animal hangs above it
     sliding    cm that a foot which stands moves over the ground from one frame to the next
     jerk       cm by which a joint leaves its way from one frame to the next: a knee or an elbow that snaps
+    beyond     degrees by which a joint bends or stretches farther than that of a cat can (`RANGE` in poses.py)
+    aside      degrees by which an elbow or a knee gives way sideways, out of the plane of its hinge
     seam       cm between the last picture of a loop and its first
 
 Numbers do not say whether it looks like a red panda. Look at the bare skin in the worst places, which the table names, before the fur goes on.
@@ -44,7 +46,7 @@ LIPS = 50., 22.                                         # in front of this x and
 REACH = 6.                                              # cm within which the other skin is looked for
 STANDS = .12                                            # cm above its place at rest up to which a toe counts as standing
 # How much worse than the mark a number may be before the check fails, and below what it is never a fault.
-ROOM = dict(through=(.10, .2), folded=(3, 6), stretched=(.10, 1.5), under=(.05, .1), floating=(.05, .6), sliding=(.02, .05), jerk=(.05, .3), seam=(.02, .05))
+ROOM = dict(through=(.10, .2), folded=(3, 6), stretched=(.10, 1.5), under=(.05, .1), floating=(.05, .6), sliding=(.02, .05), jerk=(.05, .3), beyond=(.5, 5.), aside=(.5, 5.), seam=(.02, .05))
 
 
 def clips(names=()):
@@ -155,10 +157,30 @@ def bones(b, shift):
     return np.concatenate([*(b.legs[k].joints for k in rig.KINDS), [b.head.new], b.tail_line[::max(len(b.tail_line)//12, 1)]])+np.asarray(shift, float)
 
 
+def beyond(b):
+    """How many degrees every joint of the legs lies outside of what it can do."""
+    for k, g in b.legs.items():
+        now = dict(g.angles)
+        if k[:4] == 'fore':                             # an upper arm that has gone past the line of the blade is bent backwards
+            f, (S, E) = g.frames[0], g.joints[1:3]; past = f.R.T@np.cross(f(f.old+(P.FORE[0]-P.FORE[1])*[1, 1 if k[-1] == 'L' else -1, 1])-S, E-S)
+            now['shoulder'] = 360-now['shoulder'] if past[1] > 0 else now['shoulder']
+        for j, (low, high) in P.RANGE.items():
+            if j in now:
+                yield f'{j}.{k[-1]}', max(low-now[j], now[j]-high, 0.)
+
+
+def aside(b):
+    """How many degrees forearm and shank stand out of the plane in which elbow and knee bend."""
+    for k, g in b.legs.items():
+        fore = k[:4] == 'fore'; i = 1 if fore else 0; at = np.array((P.FORE if fore else P.HIND)[i:i+3])*[1, 1 if k[-1] == 'L' else -1, 1]
+        n = np.cross(at[1]-at[0], at[2]-at[1]); low = np.subtract(g.joints[i+2], g.joints[i+1])
+        yield f'{"elbow" if fore else "knee"}.{k[-1]}', float(np.degrees(np.arcsin(min(abs(g.frames[1].R@n@low)/np.linalg.norm(n)/np.linalg.norm(low), 1.))))
+
+
 def moved(name):
     """What only shows from one frame to the next, read from the bones in every frame."""
     c = motion.CLIPS[name]; n, _ = frames(c)
-    p = np.array([bones(*(lambda x: (x[0], x[2]))(c.at(i/c.rate))) for i in range(n+1)])
+    at = [c.at(i/c.rate) for i in range(n+1)]; p = np.array([bones(x[0], x[2]) for x in at])
     names = [f'{k} {j}' for k, js in ((k, ('blade', 'shoulder', 'elbow', 'wrist', 'toe') if k[:4] == 'fore' else ('hip', 'knee', 'ankle', 'ball', 'toe')) for k in rig.KINDS) for j in js]
     names += ['head']+['tail']*(p.shape[1]-len(names)-1)
     out = {}
@@ -174,6 +196,8 @@ def moved(name):
     d = np.linalg.norm((p[1:, toes]-p[:-1, toes]-ground)[..., :2], axis=2)*stand
     i, j = np.unravel_index(d.argmax(), d.shape)
     out['sliding'] = float(d.max()), f'{rig.KINDS[j]} @{(i % max(n, 1))/c.rate:.2f}'
+    for k, far in ('beyond', beyond), ('aside', aside):
+        out[k] = max((float(g), f'{j} @{i/c.rate:.2f}') for i, x in enumerate(at) for j, g in far(x[0]))
     return out
 
 
@@ -196,7 +220,7 @@ def work(part, path, names):
 
 
 def measured(names):
-    mesh.build(mesh.PLAIN, True); Bare()                 # what is kept in out/ is there before the workers look for it
+    mesh.build(mesh.PLAIN, True); Bare().lay(*motion.CLIPS['idle'].at(0.))      # what is kept in out/, also bones and muscles, is there before the workers look for it
     env = {**os.environ, **dict.fromkeys(('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'), '1')}
     with tempfile.TemporaryDirectory() as t:
         ps = [subprocess.Popen([sys.executable, '-W', 'ignore', __file__, 'part', str(i), f'{t}/{i}.json', *names], stdin=subprocess.DEVNULL, cwd=HERE, env=env) for i in range(WORKERS)]

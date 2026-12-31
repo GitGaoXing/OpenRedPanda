@@ -156,7 +156,7 @@ class Muscles:
         self.trunk = np.array([x for places in self.at for p, x in places if p == 'trunk'])
         rest = P.standing(); self.first, self.share = None, []; line, out, T = self.lines(rest); self.sole = [np.array([[f/max(w, 1e-9) if w else f for f, w in zip(row, ws)] for row, ws in zip(x, y)]) for x, y in zip(T, self.share)]; u, _ = self.axes(line, out); self.first = u, np.gradient(line, axis=1)
         self.long = np.linalg.norm(np.diff(line, axis=1), axis=2).sum(1)
-        key_ = hashlib.sha256(Path(__file__).read_bytes()+Path(B.__file__).read_bytes()+np.round(skin[0], 3).tobytes()).hexdigest()[:8]; kept = Path(__file__).resolve().parent/'out'/f'anatomy_{key_}.npz'
+        key_ = hashlib.sha256(Path(__file__).read_bytes()+Path(B.__file__).read_bytes()+skin[0].astype('f4').tobytes()).hexdigest()[:8]; kept = Path(__file__).resolve().parent/'out'/f'anatomy_{key_}.npz'
         self.colour = np.array([[self.tendon(j, u) for u in np.linspace(0, 1, STATIONS)] for j in range(len(self.names))])
         if kept.exists():
             z = np.load(kept); self.r, self.off = z['r'], z['off']; return

@@ -14,6 +14,8 @@ length = lambda chain: [float(np.linalg.norm(b-a)) for a, b in zip(chain, chain[
 SKULL = np.array(A.BALLS['head'][0])                    # the head turns about the middle of its ball
 PIVOT = .05                                             # the shoulder blade turns about a point this far down from its upper edge, as in other small mammals (Fischer et al. 2002, doi 10.1242/jeb.205.9.1315)
 SLACK = dict(fore=(.45, 20.), hind=(0., 20.))           # see `slack`: chosen by how few folds the bare skin has in all motions, not measured on an animal
+# How far joints bend and stretch, degrees between the bones: median of awake cats (Jaeger et al. 2007, doi 10.2460/ajvr.68.8.822), for want of a red panda.
+RANGE = dict(shoulder=(32, 164), elbow=(22, 162), wrist=(22, 198), hip=(32, 166), knee=(24, 166), ankle=(22, 167))
 TWIST = .2                                              # what the forearm of a raised arm takes of the turn of the hand: nothing where the hand stands on the ground, .5 where it is turned far to hold something
 
 
@@ -211,6 +213,23 @@ def hand(q):
     return q
 
 
+def over(x, end, wide):
+    """How far x goes beyond `end`, setting in gently `wide` before it."""
+    d = max(x-end+wide, 0)
+    return d*d/(4*wide) if d < 2*wide else d-wide
+
+
+def yielding(f, sho, wrist, l1, l2):
+    """The shoulder blade of a foreleg that reaches far. Muscles and ligaments stop the elbow before the leg is a straight line (RANGE); from there on the blade slides on the rib cage towards the hand."""
+    longest = np.sqrt(l1*l1+l2*l2-2*l1*l2*np.cos(np.radians(RANGE['elbow'][1])))
+    for _ in range(6):
+        d = wrist-f(sho); far = over(np.linalg.norm(d), longest, .4)
+        if far < 1e-4:
+            break
+        f = Frame(f.old, f.new+d/np.linalg.norm(d)*far, f.R)
+    return f
+
+
 def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=None, glide=0., yaw=0., rolls=True, twist=0.):
     """Foreleg from the chest frame. Either `wrist` is a place and the elbow follows, or `aim` gives directions of upper arm and forearm.
     `blade` turns the shoulder blade (degrees, lower end forward), `glide` shifts it forward on the rib cage. `paw` is the turn of the hand, `yaw` how far it then points outwards.
@@ -224,7 +243,10 @@ def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=
     S = f0(sho)
     l1, l2 = length(FORE)[1:3]
     if aim is None:
-        E, g.stretch = reach(S, wrist, l1, l2, bend((sho, elb, wri)) if pole is None else pole)
+        way = bend((sho, elb, wri)) if pole is None else pole
+        f0 = yielding(f0, sho, np.asarray(wrist, float), l1, l2)
+        S = f0(sho)
+        E, g.stretch = reach(S, wrist, l1, l2, way)
         W = wrist
     else:
         u, v = [np.asarray(k, float)*m/np.linalg.norm(k) for k in aim]
