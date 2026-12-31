@@ -91,6 +91,8 @@ FIST = (55., 85.), .2, (.15, -.15), 2.6                   # a closed hand: degre
                                                         # lies at least and the palm at most, and how far along the foot that reaches
 HIDDEN = .95                                            # share of its length that the hair in the fold of a closed hand loses: it would come out through the back
 COMBED = 10., 30.                                       # degrees between hair and skin, from which on it is combed along the skin, and altogether
+SUNK = 18., 40.                                         # degrees by which the hair of trunk and thighs runs into the skin, from which on it is laid along the skin, and altogether
+FLAT = .4                                               # how high it then stands against the hair about it: at its full height a haunch pushed together would swell
 UP = (0., 1., 0.), (0., 1., 0.)                          # both ears raised: so the skin is built, and an ear at rest is one that has settled
 
 
@@ -1253,7 +1255,7 @@ class Rig:
         R = G[:, :, :3].copy()
         if J is not None:
             R[ids] = R[ids]@J
-        self.combed(out, R); R[self.palms] *= (1-HIDDEN*pressed)[:, None, None]
+        self.combed(out, R); self.unsunk(out, R); R[self.palms] *= (1-HIDDEN*pressed)[:, None, None]
         t = out-np.einsum('ijk,ik->ij', R, v)
         return out, np.concatenate([R, t[..., None]], 2)
 
@@ -1289,6 +1291,38 @@ class Rig:
             turn = onto(old[k], n[k])@R[i[k]]
             much = (np.clip((off[k]-COMBED[0])/(COMBED[1]-COMBED[0]), 0, 1)*self.palm[i[k]])[:, None, None]
             R[i[k]] = (R[i[k]]*(1-much)+turn*much).astype('f')
+
+    def unsunk(self, out, R):
+        """The fur of trunk and thighs does not run under the skin. Where the haunch of a sitting animal is pushed together the skin turns far from the way of its bones, and hair that keeps to the bones runs into it and leaves it bare.
+        There the skin itself carries the way of the hair, as it does from the standing animal to this pose. Turning the hair only until it is free of the skin would leave a whorl."""
+        if self.skin.lean:                              # the bare skin has no fur
+            return
+        if not hasattr(self, 'lying'):
+            e, m, g = self.even; a, b = self.q.ravel(), np.roll(self.q, 1, 1).ravel(); a, b = np.r_[a, b], np.r_[b, a]
+            way = unit(self.coat.way-np.einsum('ij,ij->i', self.coat.way, self.n)[:, None]*self.n); d = self.v[b]-self.v[a]
+            along = coo_matrix((np.einsum('ij,ij->i', d, way[a])/np.maximum(np.einsum('ij,ij->i', d, d), 1e-8), (a, b)), (len(self.v),)*2).tocsr()          # what a step along the hair does to a value kept on the skin
+            along = (along-diags(np.asarray(along.sum(1)).ravel())).astype('f')
+            where = np.clip((self.w[:, :7].sum(1)+self.w[:, 18:28].sum(1)-.6)/.3, 0, 1)*np.clip((self.v[:, 2]-6)/3, 0, 1)
+            self.lying = way, along, where, read(self.v, self.n, e, m)                   # set when it is complete: `place` runs in several threads at once
+        way, along, where, to_even = self.lying; g = self.even[2]
+        n = mesh.normals(out, self.q)[0]; sunk = np.degrees(np.arcsin(np.clip(-np.einsum('ij,ij->i', unit(np.einsum('ijk,ik->ij', R, way)), n), -1, 1)))
+        much = np.clip((sunk-SUNK[0])/(SUNK[1]-SUNK[0]), 0, 1)*where
+        if not much.any():
+            return
+        much = np.clip(to_even@much.astype('f'), 0, 1)
+        for _ in range(5):                              # a margin round about
+            much = np.maximum(much, g@much)
+        for _ in range(4):
+            much = g@much
+        much = np.clip(self.from_even@much, 0, 1)*where; k = np.flatnonzero(much > .01)
+        lay, up = to_even@unit((lambda x: x-np.einsum('ij,ij->i', x, n)[:, None]*n)(along@out)).astype('f'), to_even@n.astype('f')
+        for _ in range(60):
+            lay = g@lay
+        for _ in range(8):
+            up = g@up
+        up = unit((self.from_even@up)[k]); lay = (self.from_even@lay)[k]; lay = unit(lay-np.einsum('ij,ij->i', lay, up)[:, None]*up)
+        F = np.stack([lay, np.cross(up, lay), up*FLAT], 2)@np.stack([way[k], np.cross(self.n[k], way[k]), self.n[k]], 1)
+        R[k] += ((F-R[k])*much[k][:, None, None]).astype('f')
 
     def unposed(self, b):
         """Where the vertices would have to stand in the standing pose for bones and helper bones alone to bring them to where `place` puts them: for programs that only have bones and shape keys."""
