@@ -162,8 +162,8 @@ SAGS = (15., 10.5), (3., 1.8)                          # the belly of a trunk th
 HAMS = 1.6, .45, .9, 14                                 # the thighs of a trunk that stands upright: how far they swell outwards, cm; where between hip and knee most, and over what share of that way it fades; rounds
 BELLY = np.array([(3, 0), (8, .4), (12, .9), (22, .9), (30, 0)])          # the same upwards, for the belly between the thighs
 FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
-CHIN = (44.8, 16.3), 3.5, 50, 1.1, .1, 7.                 # where the chin meets the throat at rest, x and z; cm round it within which folded skin is laid flat, in how many rounds; as in UNFOLD; how far from the middle, or the cheeks grow thin
-CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6   # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on: the skin of the legs would lose its elbow and knee
+CHIN = (44.8, 16.3), 2.5, 30, 1.05, .1, 7.                 # where the chin meets the throat at rest, x and z; cm round it within which folded skin is laid flat, in how many rounds; as in UNFOLD; how far from the middle, or the cheeks grow thin
+CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6, 50, 1.1, .1     # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on, or elbow and knee would be worn off; rounds and the last two as in UNFOLD
 POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
@@ -531,11 +531,12 @@ class Flesh:
                 go = self.smooth(new, 2)-new; go = go-(np.minimum(np.einsum('ij,ij->i', go, up), 0)*guard)[:, None]*up          # on knee and shank hollows are filled, but nothing is worn off
                 new = new+go*np.minimum(self.smooth((step((POCKET[3]-agree)/POCKET[4])*near)[:, None], 2)*1.5, 1)
             new = new+(self.smooth(new, 6)-new)*self.smooth((near*POCKET[7])[:, None], 4); new = self.shanked(new, b, sits)
-        near = step((CHIN[1]-np.hypot(self.v[:, 0]-CHIN[0][0], self.v[:, 2]-CHIN[0][1]-.055*self.v[:, 1]**2))/1.5)*step((CHIN[5]-np.abs(self.v[:, 1]))/2)*step((.4-self.n_[:, 2])/.3)
-        near = np.maximum(near, step((CORNERS[1]-np.linalg.norm((self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0])[:, None]-CORNERS[0], axis=2).min(1))/1.5)*step((self.w[:, :7].sum(1)-CORNERS[2])/.3)*(1-getattr(b, 'lying', 0.)))
-        for _ in range(CHIN[2]):
-            agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
-            new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((CHIN[3]-agree)/CHIN[4])*near)[:, None], 2)*1.5, 1)
+        chin = step((CHIN[1]-np.hypot(self.v[:, 0]-CHIN[0][0], self.v[:, 2]-CHIN[0][1]-.055*self.v[:, 1]**2))/1.5)*step((CHIN[5]-np.abs(self.v[:, 1]))/2)*step((.4-self.n_[:, 2])/.3)
+        pits = step((CORNERS[1]-np.linalg.norm((self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0])[:, None]-CORNERS[0], axis=2).min(1))/1.5)*step((self.w[:, :7].sum(1)-CORNERS[2])/.3)*(1-getattr(b, 'lying', 0.))
+        for near, rounds, most, over in ((chin, *CHIN[2:5]), (pits, *CORNERS[3:])):
+            for _ in range(rounds):
+                agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
+                new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((most-agree)/over)*near)[:, None], 2)*1.5, 1)
         return new
 
     def sagged(self, new, b):
