@@ -159,7 +159,7 @@ ARM = 1.8, 2.4, .3, .2, 10, 3, -.25, .6, 1.2            # the roll of a raised u
 UNFOLD = 6., 40, 1., .15                                # the bend of a raised arm: cm round it within which folded skin is laid flat, in how many rounds; how far the normals round a point must disagree for that (1: they do not), and over what range
 SHOULDER = .35, 2.6, 4., 2.5, 40, .3                    # the front of a raised shoulder: how far down the upper arm and how many cm towards the forearm the middle of the place lies where shoulder and arm run into each other, cm round it, and over which that fades; rounds; what share of the shrinking is taken back
 SAGS = (15., 10.5), (3., 1.8)                          # the belly of a trunk that stands upright: middle and half length of the place where it comes out, along x at rest; how far it comes out there, in front and at the sides, cm
-FLANK = np.array([(3, 0), (6, .9), (12, 2.4), (17, 2.4), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee
+FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -254,7 +254,7 @@ class Flesh:
         self.free *= 1-step((1.6-v[:, 2])/1.)
         self.balls = {k: np.max([rig.skin.leg_fur(P.LEGS[k][0][:, 2], k, np.tile(way, (len(P.LEGS[k][0]), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k in ('fore', 'hind')}
         self.n_ = n
-        self.flank = self.smooth((-np.interp(v[:, 0], *FLANK.T)*n[:, 1]*np.abs(n[:, 1])*self.w[:, :7].sum(1))[:, None], 6)*[0, 1, 0]
+        self.flank = self.smooth((-np.interp(v[:, 0], *FLANK.T)*np.clip(v[:, 1]/4, -1, 1)*(1-step((n[:, 2]-.2)/.6))*self.w[:, :7].sum(1))[:, None], 6)*[0, 1, 0]          # the back stays as broad as it is
         self._raised()
         at = v*[1, 0, 1]+np.abs(v)*[0, 1, 0]
         self.slack = []                                  # skin that is pushed together where an upper bone swings towards it
