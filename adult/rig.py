@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import splu
+from scipy import ndimage
 from scipy.spatial import cKDTree
 import shape as S
 import digits
@@ -148,6 +149,11 @@ ELBOW = 4.2, .4, 1.25, 10, 1.7, .35, .3                 # cm round the point of 
                                                         # how thick the round end becomes at the joint, how much thicker it is in a folded elbow, and what share of the evening out is left there
 CAP = 8, .25, 70, 130                                    # rounds in which the skin at last comes up over the end of the ulna again, and how much farther than its round end in a bent elbow, cm; degrees: an elbow bent like that, and one that is not
 WAIST = -.3, .95, 1.2, 60, .2                              # the forearm of a folded arm: between which parts of its length no waist stays, how strongly it is filled, and in how many rounds small waves are taken out; from where on the inner side of a bent wrist is left alone
+WRAP = 5.5, 2.5, 1.2, .35, .5, 25, 100                   # cm from the bones of a raised arm within which its skin is laid anew, and over which that fades; the ball that closes gaps between muscles; skin over the flesh; how far the form is evened out, cm;
+                                                        # rounds; rounds over which the way of the skin is evened out: with fewer, points in the armpit jump from arm to trunk between two frames
+WEB = .3, 3.5, 1.3, 1.8, 12, 5., 2., 15, .5, 1.2, 3.5, 30, 1., 1.5, .3, .25, .5  # the muscle from the elbow to the chest: how far up the upper arm and how many cm towards the middle it ends, how thick it is at the elbow and at the chest, cm; rounds; cm round the elbow within which it lifts the skin;
+                                                        # by how many cm its skin rather goes down than up; rounds over which its lift is evened out; how deep its end lies in the chest where it begins to show, and how much deeper until it is all there, cm; how far beside it the skin is evened out, cm, and in how many rounds; cm round the point of the elbow that stay as they are, and over which that fades; what share of the shrinking is taken back; how much thinner the muscle is in the rounds after that, cm; how far outside the elbow this reaches, cm: the outer side of the arm stays as it is, or the elbow is a knob again
+CREASE = 4., 4., 2., 40, .5                             # the bend of the elbow of a raised arm: cm in front of the joint, cm round about and cm over which it fades; rounds in which its skin is evened out, and what share of the shrinking is taken back
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -359,7 +365,7 @@ class Flesh:
             pressed, new = new, self.limbed(new, b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.elbowed(new, b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.webbed(self.elbowed(new, b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
@@ -439,7 +445,62 @@ class Flesh:
                 self.fat = fat.Fat(self)
             new = self.fat(new, 1-getattr(b, 'lying', 0.))
             new = self.fat.even(self.laid.covered(new))
+            new = self.wrapped(new, b)
         return new, U@V
+
+    def wrapped(self, new, b):
+        """A raised arm: the skin lies close round the upper arm, which stands clear of the chest, instead of spanning the gaps between arm, forearm and trunk like a cape."""
+        flesh = self.laid.last[0]; h = .3
+        for j, k in enumerate(KINDS[:2]):
+            up = self.lifted(b, k)*(1-getattr(b, 'lying', 0.))          # curled up asleep there is no room for it, as for the thickness of the legs
+            if not up:
+                continue
+            g = b.legs[k].joints; end = g[2]+.55*(g[3]-g[2]); far = np.full(len(new), 99.)
+            for a, c in ((g[1], g[2]), (g[2], end)):
+                s = np.clip((new-a)@(c-a)/((c-a)@(c-a)), 0, 1); far = np.minimum(far, np.linalg.norm(new-a-s[:, None]*(c-a), axis=1))
+            hand = self.w[:, [11+5*j, 12+5*j, 47+2*j]].sum(1); side = self.v[:, 1]*(1-2*j)
+            much = up*step((WRAP[0]-far)/WRAP[1])*step((side+.5)/1.5)*(1-step(self.w[:, 7]/.3))*(1-step(hand/.5)); much = self.smooth(much[:, None], 6); i = np.flatnonzero(much[:, 0] > .005)
+            corners = np.array([g[1], g[2], end]); low = corners.min(0)-WRAP[0]-3; n = np.ceil((corners.max(0)+WRAP[0]+3-low)/h).astype(int)
+            c = np.round((flesh-low)/h).astype(int); c = c[((c >= 0) & (c < n)).all(1)]; on = np.ones(n, bool); on[tuple(c.T)] = False
+            ball = WRAP[2]; way = ndimage.distance_transform_edt(on)*h; deep = np.where(way < ball, ball-ndimage.distance_transform_edt(way < ball)*h, way); deep = ndimage.gaussian_filter(deep, WRAP[4]/h)          # 0 on the flesh, its gaps closed as far as a ball does not reach into them
+            slope = np.gradient(deep, h); read = lambda f, x: ndimage.map_coordinates(f, ((x-low)/h).T, order=1, mode='nearest'); goal = new.copy()
+            for turn in range(WRAP[5]):
+                x = goal[i]; d = np.stack([read(f, x) for f in slope], 1); d /= np.maximum(np.linalg.norm(d, axis=1), .3)[:, None]
+                goal[i] = x-np.clip(read(deep, x)-WRAP[3], -.3, .3)[:, None]*d
+                if turn < WRAP[5]-3:                     # and spreads evenly along it
+                    slide = (self.smooth(goal, 2)-goal)[i]; slide -= np.einsum('ij,ij->i', slide, d)[:, None]*d*.8
+                    goal[i] += slide
+            new = new+self.smooth(much*(goal-new), int(WRAP[6]))
+        return new
+
+    def webbed(self, new, b):
+        """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""
+        bones = self.laid.s.lay(b); trunk = np.flatnonzero(self.w[:, :7].sum(1) > .95); n = mesh.normals(new, self.q)[0]
+        for j, k in enumerate(KINDS[:2]):
+            up = self.lifted(b, k)
+            if not up:
+                continue
+            g = b.legs[k].joints; tip = bones[f'ulna.{"LR"[j]}'][0][self.tips[j]].mean(0); c = tip+unit((g[2]-tip)[None])[0]*(WEB[2]-.05)
+            crook = unit((unit((g[1]-g[2])[None])+unit((g[3]-g[2])[None])))[0]; before = new; soft = self.smooth((step((CREASE[1]-np.linalg.norm(new-g[2]-CREASE[0]*crook, axis=1))/CREASE[2]))[:, None], 4)*(1-step(self.w[:, 7]/.3))[:, None]
+            for _ in range(CREASE[3]):                    # the skin that is gathered in the bend of the elbow lies in a soft crease and not in many small ones
+                new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*CREASE[4]
+            new = before+(new-before)*up
+            end = g[2]+WEB[0]*(g[1]-g[2])-(1-2*j)*WEB[1]*b.chest.R[:, 1]; a = end-c
+            i = trunk[np.argpartition(np.linalg.norm(new[trunk]-end, axis=1), 40)[:40]]; up *= float(step((np.einsum('ij,ij->i', new[i]-end, n[i]).mean()-WEB[8])/WEB[9]))          # an arm held out in front of the chest has nothing there to fasten it to
+            if up:
+                near = step((WEB[5]-np.linalg.norm(new-g[2], axis=1))/1.5)*(1-step(self.w[:, 7]/.3))*(1-step(self.w[:, [11+5*j, 12+5*j, 47+2*j]].sum(1)/.5))
+                down = unit(((crook@a)/(a@a)*a-crook)[None])[0]*WEB[6]; before = was = new
+                for _ in range(WEB[4]):
+                    m = np.clip((new-c)@a/(a@a), 0, 1); d = new-c-m[:, None]*a; r = np.linalg.norm(d, axis=1)+1e-6
+                    new = new+self.smooth((np.maximum(WEB[2]+(WEB[3]-WEB[2])*m-r, 0)*near)[:, None]*unit(d+down), 2)          # rather down than up: a point in the middle of the muscle would else jump from one side to the other
+                new = was+self.smooth(new-was, WEB[7])
+                tip = step((np.linalg.norm(new-c, axis=1)-WEB[12])/WEB[13])*step((WEB[16]-(1-2*j)*(new-c)@b.chest.R[:, 1])/1.5); soft = self.smooth((near*tip*step((WEB[2]+WEB[10]-r)/WEB[10]))[:, None], 4)*tip[:, None]          # it has no edge against the arm and the chest; the point of the elbow stays as it is
+                for _ in range(WEB[11]):
+                    new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*WEB[14]
+                    m = np.clip((new-c)@a/(a@a), 0, 1); d = new-c-m[:, None]*a; r = np.linalg.norm(d, axis=1)+1e-6
+                    new = new+self.smooth((np.maximum(WEB[2]+(WEB[3]-WEB[2])*m-WEB[15]-r, 0)*near)[:, None]*unit(d+down), 2)
+                new = before+(new-before)*up          # all of it in the measure in which the arm is raised: rounds that each start a little would come on at once
+        return new
 
     def over_flesh(self, new, b):
         """The bare skin over bones and muscles (laid.py)."""
@@ -750,12 +811,29 @@ class Flesh:
             new = new+self.smooth(push, 3)
         return new
 
+    @staticmethod
+    def thick(b, j):
+        """Radius of the round point of an elbow, and how far the elbow is folded for it, 0 to 1."""
+        round_ = 1-float(step((b.legs[KINDS[j]].angles['elbow']-CAP[2])/(CAP[3]-CAP[2])))
+        return ELBOW[2]+round_*ELBOW[5], round_
+
+    def capped(self, new, b):
+        """What lays the skin over the arm draws it in over the end of the ulna: here it comes back up over it."""
+        bones = self.laid.s.lay(b)
+        for j, side in enumerate('LR'):
+            tip = bones[f'ulna.{side}'][0][self.tips[j]].mean(0); g = b.legs[KINDS[j]].joints; thick, round_ = self.thick(b, j); c = tip+unit((g[2]-tip)[None])[0]*(thick-.05)
+            near = step((ELBOW[0]-np.linalg.norm(new-tip, axis=1))/1.5)*step((self.w[:, 8+5*j:13+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1)-.3)/.3)
+            for _ in range(CAP[0]):
+                d = new-c; r = np.linalg.norm(d, axis=1)+1e-6
+                new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
+        return new
+
     def elbowed(self, new, b):
         """The point of the elbow is round: skin slides over the end of the ulna and does not follow its edges."""
         s = self.laid.s; bones = s.lay(b)
         for j, side in enumerate('LR'):
             tip = bones[f'ulna.{side}'][0][self.tips[j]].mean(0); g = b.legs[KINDS[j]].joints
-            open_ = float(step((b.legs[KINDS[j]].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); round_ = 1-float(step((b.legs[KINDS[j]].angles['elbow']-CAP[2])/(CAP[3]-CAP[2]))); thick = ELBOW[2]+round_*ELBOW[5]
+            open_ = float(step((b.legs[KINDS[j]].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); thick = self.thick(b, j)[0]
             c = tip+unit((g[2]-tip)[None])[0]*(thick-.05); near = step((ELBOW[0]-np.linalg.norm(new-tip, axis=1))/1.5)*step((self.w[:, 8+5*j:13+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1)-.3)/.3)
             for turn in range(ELBOW[3]+4):               # little by little: evened out at once, the skin would shrink off the bone
                 new = new+(self.smooth(new, 3)-new)*near[:, None]*(turn < ELBOW[3])*(ELBOW[6]+(1-ELBOW[6])*open_)
@@ -764,9 +842,6 @@ class Flesh:
                     new = new+self.smooth((np.maximum(thick+(ELBOW[4]-thick)*m-r, 0)*near/r)[:, None]*d, 2)
             if open_ < 1:
                 new = self.unwaisted(new, g, j, 1-open_)
-            for _ in range(CAP[0]):                      # that has drawn the skin in over the end of the bone: it comes back up over it
-                d = new-c; r = np.linalg.norm(d, axis=1)+1e-6
-                new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
         return new
 
     def unwaisted(self, new, g, j, much):
