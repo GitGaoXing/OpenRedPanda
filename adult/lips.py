@@ -53,13 +53,14 @@ def _on_the_bone(p, q, angle, up):
     if not len(i):
         return q
     rim = M.rim()
-    if angle not in _LIP:
+    go = _LIP.get(angle)                                # looked up once: another thread may clear the store in between
+    if go is None:
         if len(_LIP) > 400: _LIP.clear()
-        _LIP[angle] = M.turn(follow(rim, angle, bone=False), -angle)-rim          # way of the lip over the bone
+        _LIP[angle] = go = M.turn(follow(rim, angle, bone=False), -angle)-rim          # way of the lip over the bone
     d = np.linalg.norm(p[i][:, None]-rim[None], axis=2)
     s = d.min(1)
     w = np.exp(-(d-s[:, None])**2/(2*(.12+.35*s[:, None])**2)); w /= w.sum(1)[:, None]
-    go = (w@_LIP[angle])*(1-step(s/REACH))[:, None]
+    go = (w@go)*(1-step(s/REACH))[:, None]
     q = q.copy()
     q[i] += (M.turn(p[i]+go, angle)-q[i])*on[i][:, None]
     return q
