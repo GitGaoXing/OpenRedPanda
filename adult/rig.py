@@ -355,10 +355,11 @@ class Flesh:
                 new = new+(self.shape(b, T, True)[0]-new)*step(lying) if lying else new
             else:
                 new, turn = self.shape(b, T, True)
-            new = self.limbed(new, b)
+            pressed, new = new, self.limbed(new, b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            return self.elbowed(new, b), turn
+            new = self.elbowed(new, b); new[:, 2] = np.maximum(new[:, 2], .02)
+            return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
         U, _, V = np.linalg.svd(G[:, :, :3])
@@ -725,8 +726,6 @@ class Flesh:
                 at = e@to/far; on = on*(1-GIRTH[3][k in KINDS[2:]]*bent*step((at+.2)/.7)); r = r*(1+GIRTH[5][k in KINDS[2:]]*bent*np.clip(1-at**2, 0, 1))              # less on the side where it lies against the next part of a folded leg, more beside that
                 if k in KINDS[:2]:                       # nor close to an elbow that is folded altogether
                     open_ = float(step((b.legs[k].angles['elbow']-FOLDED[0])/(FOLDED[1]-FOLDED[0]))); on = on*(open_+(1-open_)*away)
-                else:                                    # curled up asleep the hind legs lie under the body
-                    on = on*(1-getattr(b, 'lying', 0.))
                 push[i] += (np.clip(GIRTH[0][k in KINDS[2:]]*r-far, 0, 1.5)*on/far)[:, None]*e
             new = new+self.smooth(push, 6)*.7; new[:, 2] = np.maximum(new[:, 2], .02)
         return new
