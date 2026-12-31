@@ -158,6 +158,8 @@ ARM = 1.8, 2.4, .3, .2, 10, 3, -.25, .6, 1.2            # the roll of a raised u
                                                         # how far it stays away from the plane in which its skin meets that of the forearm, cm; how far beyond that plane skin still belongs to the upper arm, and over what length that fades
 UNFOLD = 6., 40, 1., .15                                # the bend of a raised arm: cm round it within which folded skin is laid flat, in how many rounds; how far the normals round a point must disagree for that (1: they do not), and over what range
 SHOULDER = .35, 2.6, 4., 2.5, 40, .3                    # the front of a raised shoulder: how far down the upper arm and how many cm towards the forearm the middle of the place lies where shoulder and arm run into each other, cm round it, and over which that fades; rounds; what share of the shrinking is taken back
+SAGS = (15., 10.5), (3., 1.8)                          # the belly of a trunk that stands upright: middle and half length of the place where it comes out, along x at rest; how far it comes out there, in front and at the sides, cm
+FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
@@ -252,6 +254,7 @@ class Flesh:
         self.free *= 1-step((1.6-v[:, 2])/1.)
         self.balls = {k: np.max([rig.skin.leg_fur(P.LEGS[k][0][:, 2], k, np.tile(way, (len(P.LEGS[k][0]), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k in ('fore', 'hind')}
         self.n_ = n
+        self.flank = self.smooth((-np.interp(v[:, 0], *FLANK.T)*np.clip(v[:, 1]/4, -1, 1)*(1-step((n[:, 2]-.2)/.6))*self.w[:, :7].sum(1))[:, None], 6)*[0, 1, 0]          # the back stays as broad as it is
         self._raised()
         at = v*[1, 0, 1]+np.abs(v)*[0, 1, 0]
         self.slack = []                                  # skin that is pushed together where an upper bone swings towards it
@@ -360,7 +363,7 @@ class Flesh:
         sits, lying = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0., getattr(b, 'lying', 0.)
         if self.lean and not plain:
             if sits and lying < 1:                       # the round cushion of the fur would bury thigh, knee and shank of a bare animal: its legs follow the bones, and flesh is laid on after that
-                legs = copy.copy(b); legs.sits = legs.lying = 0.
+                legs = copy.copy(b); legs.sits = legs.lying = 0.; legs.squeezed = sits*(1-lying)
                 new, turn = self.shape(legs, T, True)
                 new = self.fleshed(new, b, sits)
                 new = new+(self.shape(b, T, True)[0]-new)*step(lying) if lying else new
@@ -369,10 +372,11 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
-        p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
+        rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
+        p = np.einsum('ijk,ik->ij', G[:, :, :3], rest)+G[:, :, 3]
         U, _, V = np.linalg.svd(G[:, :, :3])
         new = self.smooth(p, self.TIMES)+np.einsum('ijk,ik->ij', U@V, self.delta)
         new = p+(new-p)*self.free[:, None]
@@ -510,6 +514,17 @@ class Flesh:
                 agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
                 new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((UNFOLD[2]-agree)/UNFOLD[3])*near)[:, None], 2)*1.5, 1)
         return new
+
+    def sagged(self, new, b):
+        """What fills the belly is soft. In a trunk that stands upright it sinks towards the pelvis and comes out in front and at the sides, so that the trunk grows wider from the chest down.
+        Without that it is a tube, for on four feet the belly hangs between chest and pelvis and is as deep as the chest. An animal that sits rests its belly on its lap and is left as it is."""
+        up = float(step(np.clip((b.back[1].R[2, 0]/2+b.back[2].R[2, 0]/2-.35)/.55, 0, 1)))*(1-getattr(b, 'lying', 0.))*(1-(getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.))
+        if not up:
+            return new
+        x, _, z = self.v.T; (at, half), (out, wide) = SAGS; front = step((19-z)/3)
+        rise = step(1-np.abs(x-at)/half)*(out*front+wide*(1-front))
+        n = self.smooth(mesh.normals(new, self.q)[0], 12); n /= np.linalg.norm(n, axis=1, keepdims=True)
+        return new+self.smooth((rise*(1-step((1-self.w[:, :7].sum(1))/.6))*step((24.5-z)/5)*up)[:, None], 20)*n
 
     def webbed(self, new, b):
         """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""

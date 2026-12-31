@@ -1,6 +1,7 @@
 """The muscles of the whole body on the bones of `bones.py`: where each one begins and ends, how it swells when it shortens, and how they fill the room between bones and skin.
 
     python anatomy.py OUT POSE [POSE ...]          bones and muscles without skin; POSE as in audit_bones.py
+    python anatomy.py measure POSE [POSE ...]      how far the muscles stand out of the skin of a pose, before and after they give way to it, and what that does to their volume
 
 Attachments: foreleg and shoulder Fisher et al. 2009 (doi 10.1111/j.1469-7580.2009.01156.x), hind leg as in `muscles.py`, after Fisher et al. 2008 (doi 10.1111/j.1469-7580.2008.00987.x), dissections of
 four red pandas; back, neck and belly as in the cat, for want of a dissection. Weights: foreleg Burkholder & Prilutsky 2024 (see muscles.py); all others are estimates that only set the largest thickness.
@@ -8,7 +9,8 @@ four red pandas; back, neck and belly as in the cat, for want of a dissection. W
 A muscle is one strand or several. A strand is a line through places that are fixed to bones, with rings round it. In the standing animal every ring grows until it meets the skin (less the fat), a bone or a
 neighbour, and never beyond what its weight allows: so the muscles lie against each other as they do in a body. In a pose the line runs through the places where the bones have taken them, and the
 rings keep the volume: a strand of half the length is thicker by the root of two. The outer side of a strand is the one it has in the standing animal, carried along by its bones: worked out anew in every
-pose it would jump over where a strand comes near the middle of the body. Nothing else enters, no motion and no time, so that the same pose always gives the same muscles.
+pose it would jump over where a strand comes near the middle of the body. The skin is laid over these muscles (`laid.py`); where it is drawn so tight that one would still stand out, the muscle gives way
+(`Muscles.under`). Nothing else enters, no motion and no time, so that the same pose always gives the same muscles.
 """
 import hashlib
 import sys
@@ -27,6 +29,7 @@ S_, E_, W_, K_, N_ = F[1], F[2], F[3], H[1], H[2]
 near = muscles.along
 FAT = .22                                               # skin and what lies between it and the muscles, cm
 STATIONS, AROUND = 30, 14
+UNDER, SLIDE, PRESSED, SHEET = .12, .6, 4, 3.                      # under the skin of a pose (`Muscles.under`): the least that lies between it and a muscle, cm; share of the way that a whole strand slides in one turn; turns in which it is pressed flat; cm over which the wall of the belly moves as one
 bl = lambda t, f=0., s=0.: ('blade', near(F[0], S_, t, f, s))
 hu = lambda t, f=0., s=0.: ('arm', near(S_, E_, t, f, s))
 ul = lambda t, f=0., s=0.: ('ulna', near(E_, W_, t, f, s))
@@ -123,6 +126,7 @@ TABLE = {
 # Between the ribs: one strand in every gap.
 _ribs = [B.rib_at(k) for k in range(B.CHEST)]
 TABLE['between the ribs'] = (.9*(B.CHEST-1), .3, (0, 1), [[tr(*(a[i]+b[i])/2) for i in (2, 12, 24, 38)] for a, b in zip(_ribs, _ribs[1:])])
+BELLY = 'rectus abdominis', 'oblique of the belly'     # the wall of the belly: it goes with what it holds
 WALL = 'between the ribs', 'oblique of the belly'      # these reach from one strand to the next, however far that is
 
 # Broad muscles are sheets: between two of their strands lie this many more, on the straight way from one to the other.
@@ -137,7 +141,7 @@ def key(part, n):
 class Muscles:
     """Lines, rings and nets of all muscles of a pose. `skin` is the bare skin at rest, (points, faces)."""
     def __init__(self, skeleton, skin):
-        self.s = skeleton; self.names, self.at, self.cap = [], [], []
+        self.s = skeleton; self.skin = skin[0]; self.names, self.at, self.cap = [], [], []
         for name, (grams, flat, belly, strands) in TABLE.items():
             for i, places in enumerate(strands):
                 for side, n in SIDES:
@@ -279,6 +283,37 @@ class Muscles:
         k = np.sqrt(self.long/np.linalg.norm(np.diff(line, axis=1), axis=2).sum(1))[:, None, None]; r = self.r*k; o = self.off*k
         return (line+o[..., :1]*u+o[..., 1:]*w)[:, :, None]+r[..., None]*(u[:, :, None]*np.cos(a)[None, None, :, None]+w[:, :, None]*np.sin(a)[None, None, :, None])
 
+    def under(self, rings, skin):
+        """The rings of a pose as they lie under its skin, (points, faces). Skin is drawn tight over a bent limb and presses on what lies below: a muscle slides inwards there, all along its strand but for the ends, which are fixed to the bone,
+        and where that is not enough it is pressed flat and grows as much on its free sides, so that every cross-section keeps its area. The wall of the belly comes out with the belly where that sinks (`Flesh.sagged` in rig.py):
+        it lies no deeper below the skin than in the standing animal. The skin itself is not changed. Only what lies outside the whole body moves: flesh in a fold, as of a thigh against the belly, stays."""
+        from laid import Hull
+        v, q = skin; n = mesh.normals(v, q)[0]; tree = cKDTree(v); R = rings.copy(); inside = np.zeros(rings.shape[:3], bool); fade = np.clip(np.minimum(np.arange(STATIONS), np.arange(STATIONS)[::-1])/4, 0, 1)[None, :, None]
+        self.hull = getattr(self, 'hull', None) or Hull(self.skin.astype(float), q); self.hull.set(v); even = lambda x: (x[:, 2:]+2*x[:, 1:-1]+x[:, :-2])/4
+
+        def bare(least=0.):
+            """Which points stand out, or lie less than `least` below the skin, and the way from every one to the place on the skin next to it."""
+            p = R.reshape(-1, 3); k = tree.query(p)[1]; h = np.einsum('ij,ij->i', p-v[k], n[k]).reshape(inside.shape); far = (h > 0) & ~inside; far[far] = self.hull.outside(R[far])
+            inside[(h > 0) & ~far] = True; return far | ((h > -least) & (h <= 0)), (v[k]-least*n[k]-p).reshape(R.shape)          # what was found inside of a fold is not asked for again
+        i = np.flatnonzero([x[0] in BELLY for x in self.names]); c = rings[i].mean(2)
+        if not hasattr(self, 'depth'):
+            self.depth = cKDTree(self.skin).query(self.lay(P.standing())[i].mean(2))[0]
+        for _ in range(3):                              # as one sheet: what one strand needs its neighbours do too
+            d, k = tree.query(c); go = ((v[k]-c)*np.clip(1-(self.depth+.2)/np.maximum(d, 1e-6), 0, 1)[..., None]).reshape(-1, 3); x = c.reshape(-1, 3); w = np.exp(-((x[:, None]-x[None])**2).sum(2)/SHEET**2)
+            go = (w@go/w.sum(1)[:, None]).reshape(c.shape)*fade; c = c+go; R[i] += go[:, :, None]
+        for _ in range(3):
+            out, way = bare(); way = np.where(out[..., None], way, 0); most = np.linalg.norm(way, axis=3).argmax(2); slide = np.take_along_axis(way, most[..., None, None], 2)[:, :, 0]*SLIDE
+            for _ in range(4):
+                slide[:, 1:-1] = even(slide)
+            R += (slide*fade)[:, :, None]
+        want = areas(rings); inside[:] = False
+        for turn in range(PRESSED):
+            inside &= turn < PRESSED-1; out, way = bare(UNDER); R += np.where(out[..., None], way, 0)
+            if turn < PRESSED-1:
+                free = out.any(2, keepdims=True) & ~(out | np.roll(out, 1, 2) | np.roll(out, -1, 2)); grow = np.clip(want/np.maximum(areas(R), 1e-6), 1, 1.8)**.75; c = R.mean(2, keepdims=True); R = np.where(free[..., None], c+(R-c)*grow[..., None, None], R)
+                near = out.any(2); near = near | np.roll(near, 1, 1) | np.roll(near, -1, 1); R[:, 1:-1] = np.where(near[:, 1:-1, None, None], even(R), R[:, 1:-1])
+        return R
+
     def net(self, rings):
         """One net of all strands, and for every point its colour."""
         n, s, a = rings.shape[:3]; i = np.arange(n*s*a).reshape(n, s, a); q = np.stack([i[:, :-1], np.roll(i, -1, 2)[:, :-1], np.roll(i, -1, 2)[:, 1:], i[:, 1:]], -1).reshape(-1, 4)
@@ -288,6 +323,11 @@ class Muscles:
 
     def volume(self, r=None):
         r = self.r if r is None else r; area = .5*np.sin(2*np.pi/AROUND)*(r*np.roll(r, 1, 2)).sum(2); return area.mean(1)*self.long
+
+
+def areas(rings):
+    """Area of every ring, cm2."""
+    x = rings-rings.mean(2, keepdims=True); return .5*np.linalg.norm(np.cross(x, np.roll(x, -1, 2)).sum(2), axis=2)
 
 
 def seen_from(line, a, b):
@@ -301,15 +341,31 @@ def body():
     skin = audit.Bare(); s = B.Skeleton(); return s, Muscles(s, (skin.v.astype(float), skin.q)), skin
 
 
+def posed(pose, s, m, skin):
+    """The net of the bones, the rings of the muscles as the bones carry them and as they lie under the skin, and the skin."""
+    import audit_bones as Q
+    import motion
+    k, _, at = pose.partition('@'); b, l = (Q.large(k) if k in Q.LARGE else motion.CLIPS[k].at(float(at)) if at else motion.STILLS[k]())[:2]
+    v, r = np.asarray(skin.lay(b, l, (0, 0, 0)), float), m.lay(b, l.mouth); return B.joined(s.lay(b, l.mouth)), r, m.under(r, (v, skin.q)), v
+
+
+def measure(names):
+    s, m, skin = body()
+    for pose in names:
+        _, was, now, v = posed(pose, s, m, skin); n = mesh.normals(v, skin.q)[0]; tree = cKDTree(v); m.hull.set(v); print(pose)
+        for word, r in (('as the bones carry them', was), ('under the skin', now)):
+            p = r.reshape(-1, 3); d, k = tree.query(p); j = np.flatnonzero(np.einsum('ij,ij->i', p-v[k], n[k]) > .02); j = j[m.hull.outside(p[j])]; out = np.zeros(len(p)); out[j] = d[j]; out = out.reshape(r.shape[:3]); far = out.max((1, 2)); i = np.argsort(-far)[:4]
+            print(f'  {word:24} {far.max():5.2f} cm, {100*(out > .1).mean():.2f} % of all points  ', ', '.join(f'{m.names[k][0]}.{m.names[k][2]} {far[k]:.2f}' for k in i if far[k] > .02))
+        size = areas(now).mean(1)/areas(was).mean(1); print(f'  volume of a strand {size.min():.2f} to {size.max():.2f} of what it was, all together {areas(now).sum()/areas(was).sum():.3f}', flush=True)
+
+
 def look(out, names, views=('left', 'front', 'top'), px=16, fine=2):
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
     import audit_bones as Q
-    import motion
     s, m, skin = body(); rows = []
     for pose in names:
-        k, _, at = pose.partition('@'); b, l = (Q.large(k) if k in Q.LARGE else motion.CLIPS[k].at(float(at)) if at else motion.STILLS[k]())[:2]
-        v, q = B.joined(s.lay(b, l.mouth)); mv, mq, mc = m.net(m.lay(b, l.mouth)); c = np.vstack([np.tile([.93, .90, .80], (len(v), 1)), mc]); q = np.vstack([q, mq+len(v)]); v = np.vstack([v, mv])
+        (v, q), _, rings, _ = posed(pose, s, m, skin); mv, mq, mc = m.net(rings); c = np.vstack([np.tile([.93, .90, .80], (len(v), 1)), mc]); q = np.vstack([q, mq+len(v)]); v = np.vstack([v, mv])
         with ThreadPoolExecutor(3) as pool:
             rows.append(list(pool.map(lambda w: painted(v, q, c, Q.VIEWS[w], px, fine), views)))
     sheet = Image.new('RGB', (max(sum(i.width for i in r) for r in rows), sum(max(i.height for i in r) for r in rows)), (230, 232, 237)); y = 0
@@ -330,4 +386,4 @@ def painted(v, q, c, view, px, fine):
 
 
 if __name__ == '__main__':
-    look(sys.argv[1], sys.argv[2:] or ['stand'])
+    measure(sys.argv[2:] or ['stand']) if sys.argv[1] == 'measure' else look(sys.argv[1], sys.argv[2:] or ['stand'])

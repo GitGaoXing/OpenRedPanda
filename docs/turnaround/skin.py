@@ -3,6 +3,7 @@
 The outline of every other sheet is the outer edge of the fur. Here the skin is that outline moved inwards by a depth of fur that changes along the animal.
 Three things hold the depth down to a narrow range: the bones of the size table must lie inside the skin, the ribcage of the mounted skeleton is 9.5 cm wide,
 and the volume of the skin has to weigh what an adult weighs (3.7 to 6.2 kg, animaldiversity.org; nine captive adults 3.7 to 6.0, mean 4.65, Makungu 2015).
+The flank is no deeper in fur than the back: with 4 cm there the waist was 8.5 cm wide and 13 cm deep, and the animal looked starved from the front.
 The lower hind leg follows the soft-tissue edge on the radiographs of the same paper, scaled by the length of the tibia. The rest of the skin was not measured on any animal."""
 import numpy as np
 from scipy.interpolate import PchipInterpolator
@@ -16,7 +17,7 @@ from sheet import BONE, DARK, GUIDE, INK, RUST, SOFT, Sheet, each
 
 SKIN, SKINLINE = '#f3d9cf', '#a8574a'
 # Depth of the fur from the skin to the outer edge, cm. Trunk: place along x, on the back, on the flank, on the belly.
-TRUNK = np.array([(-8.2, 0.7, 1.1, 0.3), (-4.5, 2.5, 2.7, 2.3), (-1, 2.4, 2.8, 2.2), (3, 1.9, 2.6, 3.3), (8, 1.5, 3, 4.3), (15, 1.7, 4.1, 5), (21.89, 2.1, 4.1, 4.9), (28.51, 2.4, 3.4, 4.3), (34, 2.8, 3.3, 4.1), (39.8, 3.5, 3.8, 4.7), (44.6, 2.9, 2.8, 3.4), (47.2, 1, 0.4, 0.6)])
+TRUNK = np.array([(-8.2, 0.7, 1.1, 0.3), (-4.5, 2.5, 2.7, 2.3), (-1, 2.4, 2.8, 2.2), (3, 1.9, 2.4, 3.3), (8, 1.5, 2.3, 4.3), (15, 1.7, 2.4, 5), (21.89, 2.1, 2.4, 4.9), (28.51, 2.4, 2.5, 4.3), (34, 2.8, 2.8, 4.1), (39.8, 3.5, 3.6, 4.7), (44.6, 2.9, 2.8, 3.4), (47.2, 1, 0.4, 0.6)])
 # Head, x from HEAD: crown or bridge of the nose, cheek, throat or chin.
 HEAD = np.array([(-2.2, .4, .3, .4), (0, 1.4, 2.2, 2.2), (4, 1.6, 2.8, 2.2), (7.6, 1.3, 2.6, 1.6), (10, .8, 1.6, 1.0), (12.3, .4, .7, .6), (13.8, .15, .4, .4), (15.16, .02, .05, .1)])
 JAW = np.array([(5.6, 0, .5, .6), (10, 0, .6, .7), (13.62, 0, .3, .3)])
@@ -196,7 +197,7 @@ ROWS = [  # place, depth of the fur, length of the hair, where it comes from
     ('后背', row(TRUNK, 21.9)[1], '4.7–5.6', '毛长有文献；厚度由脊柱和体重夹出来'),
     ('肩背', row(TRUNK, 34)[1], '约 5', '厚度估；毛长照后背'),
     ('后颈', row(TRUNK, 39.8)[1], '约 5', '估；伸长脖子时贴下去'),
-    ('体侧', row(TRUNK, 21.9)[2], '约 5', '胸廓宽 9.5（骨架）加肌肉，剩下是毛'),
+    ('体侧', row(TRUNK, 21.9)[2], '约 5', '胸廓宽 9.5（骨架）加肌肉、脂肪，剩下是毛'),
     ('肚子', row(TRUNK, 21.9)[3], '5–6', '体重反推；毛往下垂，几乎和毛长一样厚'),
     ('胸口、喉咙', row(TRUNK, 39.8)[3], '约 5', '估'),
     ('臀部上面', row(TRUNK, 8)[1], '约 4', '脊柱贴着皮，毛不能更厚'),
@@ -268,8 +269,8 @@ def coat(stem='12-coat'):
     s.text(x, yy, '怎么定出来的', 27, bold=True)
     for w in (f'外形里面一共约 {out:.0f} 升，成年小熊猫只有 3.7–6.2 公斤（9 只实测平均 4.65），',
               '所以外形的一大半是毛和毛里的空气。',
-              f'图上皮肤里面 {ins:.1f} 升，约合 {ins-.3:.1f} 公斤（扣掉肺里的空气约 0.3 升），比平均重。',
-              '没有再收，因为胸廓宽 9.5，骨头必须全在皮肤里。',
+              f'图上皮肤里面 {ins:.1f} 升，约合 {ins-.3:.1f} 公斤（扣掉肺里的空气约 0.3 升）；',
+              '头、尾和肚子有意夸张，约占 0.9 升，折成真实比例约 5.7 公斤，在成年的上半段。',
               '',
               '小腿和踝：照成年小熊猫的 X 光片，按胫骨长 11.0 缩放。',
               '踝宽约 2.6；小腿下段前后厚约 3.4；膝前的皮肤离关节中心约 1.3。',
