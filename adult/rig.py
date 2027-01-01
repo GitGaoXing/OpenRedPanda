@@ -173,6 +173,7 @@ BELLY = np.array([(3, 0), (8, .4), (12, .9), (22, .9), (30, 0)])          # the 
 FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
 CHIN = (44.8, 16.3), 2.5, 30, 1.05, .1, 7.                 # where the chin meets the throat at rest, x and z; cm round it within which folded skin is laid flat, in how many rounds; as in UNFOLD; how far from the middle, or the cheeks grow thin
 CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6, 50, 1.1, .1     # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on, or elbow and knee would be worn off; rounds and the last two as in UNFOLD
+BEHIND = (43., 4.3, 22.), 4., 40, 1.05, .1                 # the same right behind the foot of the ear, where the neck comes up against it as the head turns back
 POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
 CARRIED = 60, 3., 20, 30, 1.03, (38., 42.)              # the base of the fur follows the bare skin below it: from how many neighbours and how far about its turn is read, cm; rounds in which the way it goes is evened out,
@@ -572,7 +573,8 @@ class Flesh:
             new = new+(self.smooth(new, 6)-new)*self.smooth((near*POCKET[7])[:, None], 4); new = self.shanked(new, b, sits)
         chin = step((CHIN[1]-np.hypot(self.v[:, 0]-CHIN[0][0], self.v[:, 2]-CHIN[0][1]-.055*self.v[:, 1]**2))/1.5)*step((CHIN[5]-np.abs(self.v[:, 1]))/2)*step((.4-self.n_[:, 2])/.3)
         pits = step((CORNERS[1]-np.linalg.norm((self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0])[:, None]-CORNERS[0], axis=2).min(1))/1.5)*step((self.w[:, :7].sum(1)-CORNERS[2])/.3)*(1-getattr(b, 'lying', 0.))
-        for near, rounds, most, over in ((chin, *CHIN[2:5]), (pits, *CORNERS[3:])):
+        nape = step((BEHIND[1]-np.linalg.norm(self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0]-BEHIND[0], axis=1))/1.5)
+        for near, rounds, most, over in ((chin, *CHIN[2:5]), (pits, *CORNERS[3:]), (nape, *BEHIND[2:])):
             new = self.laid_flat(new, near, rounds, most, over)
         return new
 
