@@ -154,7 +154,7 @@ CAP = 8, .25, 70, 130                                    # rounds in which the s
 WAIST = -.3, .95, 1.2, 60, .2                              # the forearm of a folded arm: between which parts of its length no waist stays, how strongly it is filled, and in how many rounds small waves are taken out; from where on the inner side of a bent wrist is left alone
 WRAP = 5.5, 2.5, 1.2, .35, .5, 25, 100                   # cm from the bones of a raised arm within which its skin is laid anew, and over which that fades; the ball that closes gaps between muscles; skin over the flesh; how far the form is evened out, cm;
                                                         # rounds; rounds over which the way of the skin is evened out: with fewer, points in the armpit jump from arm to trunk between two frames
-WEB = .3, 3.5, 1.3, 1.8, 12, 5., 2., 15, .5, 1.2, 3.5, 30, 1., 1.5, .3, .25, .5  # the muscle from the elbow to the chest: how far up the upper arm and how many cm towards the middle it ends, how thick it is at the elbow and at the chest, cm; rounds; cm round the elbow within which it lifts the skin;
+WEB = .3, 3.5, 1.6, 2.4, 12, 5., 2., 15, .5, 1.2, 3.5, 30, 1., 1.5, .3, .25, .5  # the muscle from the elbow to the chest: how far up the upper arm and how many cm towards the middle it ends, how thick it is at the elbow and at the chest, cm; rounds; cm round the elbow within which it lifts the skin;
                                                         # by how many cm its skin rather goes down than up; rounds over which its lift is evened out; how deep its end lies in the chest where it begins to show, and how much deeper until it is all there, cm; how far beside it the skin is evened out, cm, and in how many rounds; cm round the point of the elbow that stay as they are, and over which that fades; what share of the shrinking is taken back; how much thinner the muscle is in the rounds after that, cm; how far outside the elbow this reaches, cm: the outer side of the arm stays as it is, or the elbow is a knob again
 CREASE = 3., 3., 1.5, 30, .3                             # the bend of the elbow of a raised arm: cm in front of the joint, cm round about and cm over which it fades; rounds in which its skin is evened out, what share of the shrinking is taken back. More of it would wipe out the upper arm
 ARM = 1.8, 2.4, .3, .2, 10, 3, -.25, .6, 1.2            # the roll of a raised upper arm: how thick it is at the elbow and at the shoulder and how much more in the middle, cm; how far its middle lies on the side to which the elbow bends, cm; rounds; how far a push spreads;
@@ -172,6 +172,11 @@ INWARD = 4.5, 7.5, .5                                    # cm beside the middle 
 CARRIED = 60, 3., 20, 30, 1.03, (38., 42.)              # the base of the fur follows the bare skin below it: from how many neighbours and how far about its turn is read, cm; rounds in which the way it goes is evened out,
                                                         # for fur bridges what is narrower than it is deep; rounds in which folded skin is laid flat, and up to what agreement of its normals; from where to where along x the throat goes over to its own form (`bowed`)
 FURRED = dict(slack=SLACK['fore'], plate=PLATE, taut=1., hock=PITS['hock'], ham=10.2, full=FULL, throat=1., within=2.6, seat=(np.zeros(3), 0.), thigh=(np.zeros(3), np.zeros(3)))
+FILM = .45, 8, 6, 2, .12, 32, 3., .6                             # loose skin runs across narrow gaps (`filmed`): width of the cells in which balls are looked for, cm; rounds; how far the skin is drawn tight and a push spreads in each; over what length the nearest balls count together, cm, and how many;
+                                                        # a ball that only just fits counts as this much smaller, and it counts in full when it could be larger by the other length, cm: else the film would drop into a gap from one frame to the next when the gap grows wide enough for a ball
+FLAP = 1.9, 6., .15, 1., 2., 4.5                        # between knee and flank: radius of the ball, how far about its middle this reaches, cm; how far from knee to hip that lies and how many cm towards the middle; how many cm before the knee and below it nothing is filled
+SLIT = .9, 5., np.array([3., 0, 1.]), 1.5, .5           # between an elbow and the ribs: the same two; its middle seen from the elbow; how many cm before the elbow it begins, and how far below it, or the elbow would grow onto the belly
+RUMP = np.array([4.5, 3.6, .8]), 4.5, 3., 80             # beside the root of the tail of a trunk that stands upright the skin is evened out: middle of the place, seen from there; how far this reaches and over what length it fades, cm; rounds
 HELPED = (1, 2, 2), (2, 3, 3)                           # helper bones of a foreleg: between upper arm and forearm at the elbow, between forearm and hand at the wrist; the last number is the joint in poses.FORE
 
 
@@ -252,7 +257,7 @@ class Flesh:
 
     def __init__(self, rig):
         self.lean, self.k = rig.skin.lean, SimpleNamespace(**(LEAN if rig.skin.lean else FURRED))
-        self.fine, self.laid, self.fat, self.girth = (rig.v, rig.q), None, None, None
+        self.fine, self.laid, self.fat, self.girth, self.films = (rig.v, rig.q), None, None, None, {}
         v, q = mesh.even(self.STEP, self.STEP, self.lean)
         n, _ = mesh.normals(v, q)
         reads = read(rig.v, rig.n, v, n)
@@ -393,7 +398,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.filmed(new, b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -549,9 +554,7 @@ class Flesh:
             for _ in range(SHOULDER[4]):
                 new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*SHOULDER[5]
             near = step((UNFOLD[0]-np.linalg.norm(new-g[2]-.25*(g[1]-g[2])-.1*(g[3]-g[2]), axis=1))/2.)*(1-step(self.w[:, 7]/.3))*up
-            for _ in range(UNFOLD[1]):
-                agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
-                new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((UNFOLD[2]-agree)/UNFOLD[3])*near)[:, None], 2)*1.5, 1)
+            new = self.laid_flat(new, near, UNFOLD[1], *UNFOLD[2:])
         sits = (getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.)*(1-getattr(b, 'lying', 0.))
         if sits and POCKET[2]:
             near = 0.
@@ -559,17 +562,34 @@ class Flesh:
                 hip, knee = (np.asarray(x, float) for x in b.legs[k].joints[:2])
                 near = np.maximum(near, step((POCKET[1]-np.linalg.norm(new-knee-POCKET[0]*(hip-knee), axis=1))/2.)*sits)
             guard = step((self.w[:, 19]+self.w[:, 24]-POCKET[6])/.3)
-            for _ in range(POCKET[2]):
-                up = self.smooth(mesh.normals(new, self.q)[0], 2); agree = np.linalg.norm(up, axis=1); up = self.smooth(up, POCKET[5]); up = up/(np.linalg.norm(up, axis=1)[:, None]+1e-6)
-                go = self.smooth(new, 2)-new; go = go-(np.minimum(np.einsum('ij,ij->i', go, up), 0)*guard)[:, None]*up          # on knee and shank hollows are filled, but nothing is worn off
-                new = new+go*np.minimum(self.smooth((step((POCKET[3]-agree)/POCKET[4])*near)[:, None], 2)*1.5, 1)
+            new = self.laid_flat(new, near, *POCKET[2:5], guard)
             new = new+(self.smooth(new, 6)-new)*self.smooth((near*POCKET[7])[:, None], 4); new = self.shanked(new, b, sits)
         chin = step((CHIN[1]-np.hypot(self.v[:, 0]-CHIN[0][0], self.v[:, 2]-CHIN[0][1]-.055*self.v[:, 1]**2))/1.5)*step((CHIN[5]-np.abs(self.v[:, 1]))/2)*step((.4-self.n_[:, 2])/.3)
         pits = step((CORNERS[1]-np.linalg.norm((self.v*[1, 0, 1]+np.abs(self.v)*[0, 1, 0])[:, None]-CORNERS[0], axis=2).min(1))/1.5)*step((self.w[:, :7].sum(1)-CORNERS[2])/.3)*(1-getattr(b, 'lying', 0.))
         for near, rounds, most, over in ((chin, *CHIN[2:5]), (pits, *CORNERS[3:])):
-            for _ in range(rounds):
-                agree = np.linalg.norm(self.smooth(mesh.normals(new, self.q)[0], 2), axis=1)
-                new = new+(self.smooth(new, 2)-new)*np.minimum(self.smooth((step((most-agree)/over)*near)[:, None], 2)*1.5, 1)
+            new = self.laid_flat(new, near, rounds, most, over)
+        return new
+
+    def laid_flat(self, new, near, rounds, most, over, guard=None):
+        """Skin that has folded over is evened out, in `rounds`, where `near` is above nothing: there the normals round a point disagree, from `most` on and altogether by `over` less. Where `guard` is 1 hollows are filled, but nothing is worn off.
+        Only this piece of the net is reckoned, with so many rings about it that the result is the same."""
+        on = near > 0
+        if not on.any():
+            return new
+        for _ in range(8 if guard is None else 10+POCKET[5]):
+            on = on | (self.g@on.astype('f') > 0)
+        k = np.flatnonzero(on); at = np.zeros(len(new), int); at[k] = np.arange(len(k)); q, g = at[self.q[on[self.q].all(1)]], self.g[k][:, k]; x, near = new[k], near[k]
+
+        def smooth(x, times):
+            for _ in range(times):
+                x = .5*x+.5*(g@x)
+            return x
+        for _ in range(rounds):
+            up = smooth(mesh.normals(x, q)[0], 2); agree = np.linalg.norm(up, axis=1); go = smooth(x, 2)-x
+            if guard is not None:
+                up = smooth(up, POCKET[5]); up = up/(np.linalg.norm(up, axis=1)[:, None]+1e-6); go = go-(np.minimum(np.einsum('ij,ij->i', go, up), 0)*guard[k])[:, None]*up
+            x = x+go*np.minimum(smooth((step((most-agree)/over)*near)[:, None], 2)*1.5, 1)
+        new = new.astype(x.dtype); new[k] = x
         return new
 
     def sagged(self, new, b):
@@ -586,6 +606,9 @@ class Flesh:
             hip, knee = (np.asarray(p, float) for p in b.legs[KINDS[j]].joints[:2]); d = knee-hip; side = b.pelvis.R[:, 1]*s
             m = (new-hip)@d/(d@d); face = unit(new-hip-m[:, None]*d)@side
             new = new+self.smooth((HAMS[0]*up*step(1-np.abs(m-HAMS[1])/HAMS[2])*step(np.clip(face, 0, 1)/.8)*step((y*s-1.5)/1.5))[:, None], HAMS[3])*side
+        tail = self.w[:, 28:28+TAILS].sum(1); root = new[(tail > .3) & (tail < .7)].mean(0)
+        for s in (1, -1):
+            near = step((RUMP[1]-np.linalg.norm(new-root-RUMP[0]*[1, s, 1], axis=1))/RUMP[2])*up; new = new+(self.smooth(new, RUMP[3])-new)*self.smooth(near[:, None], 6)
         return new
 
     def webbed(self, new, b):
@@ -941,6 +964,67 @@ class Flesh:
             for _ in range(CAP[0]):
                 d = new-c; r = np.linalg.norm(d, axis=1)+1e-6
                 new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
+        return new
+
+    def rolled(self, new, c, reach, r):
+        """Balls of radius `r` or a little more round c that touch the skin from outside: their middles, and how far each is from the skin."""
+        h, far = FILM[0], reach+r+1.2; on = np.linalg.norm(new-c, axis=1) < far+r+1.5; q = self.q[on[self.q].all(1)]; at = np.arange(-far, far+h, h)
+        x = np.stack(np.meshgrid(at, at, at, indexing='ij'), -1)+c; on_ = np.linalg.norm(x-c, axis=3) < far; d = np.zeros(on_.shape); d[on_] = cKDTree(np.r_[new[on], new[q].mean(1)]).query(x[on_], distance_upper_bound=r+FILM[7]+2*h+.1)[0]; of, n = ndimage.label(d > r); out = np.zeros(of.shape, bool)
+        t = new[np.concatenate([self.q[:, [0, 1, 2]], self.q[:, [0, 2, 3]]])]
+        for k in range(1, n+1):                          # a ball may lie inside the body too: there the skin fills the whole sphere round its middle
+            e = t-x[np.unravel_index(np.where(of == k, d, 0).argmax(), d.shape)]; l = np.linalg.norm(e, axis=2); i, j, k_ = e[:, 0], e[:, 1], e[:, 2]; dot = lambda m, o: np.einsum('ij,ij->i', m, o)
+            if abs(np.arctan2(dot(i, np.cross(j, k_)), l.prod(1)+dot(i, j)*l[:, 2]+dot(j, k_)*l[:, 0]+dot(k_, i)*l[:, 1]).sum()) < np.pi:
+                out |= of == k
+        out &= d < r+FILM[7]+2*h
+        x, d = x[out], d[out]; full = d >= r+FILM[7]
+        return [(cKDTree(x[k]), x[k], d[k]-FILM[6]*np.clip((r+FILM[7]-d[k])/FILM[7], 0, 1)) for k in (full, ~full) if k.sum() >= FILM[5]]
+
+    @staticmethod
+    def sunk(p, *balls):
+        """How far these points lie below the nearest balls, and the way up to them."""
+        g, go, d = [], [], []
+        for tree, x, size in balls:
+            far, k = tree.query(p, k=FILM[5]); g.append(far); go.append(x[k]-p[:, None]); d.append(size[k])
+        g, go, d = np.hstack(g), np.hstack(go), np.hstack(d); m = g-d; w = np.exp(-(m-m.min(1)[:, None])/FILM[4]); w /= w.sum(1)[:, None]
+        return (w*m).sum(1), unit(np.einsum('ij,ijk->ik', w/np.maximum(g, 1e-6), go)+1e-9)
+
+    def film(self, new, c, near, reach, r, rest=None):
+        """Loose skin runs across every gap round c into which a ball of radius `r` does not go, like the web between the fingers. The skin that lies in the gap, often in several layers through one another, is first drawn tight between its edges like a
+        soap film and then lifted until it touches the balls. `rest`: how far it lies below them when the animal stands, for that is its form."""
+        i = np.flatnonzero(near > .01); found = self.rolled(new, c, reach, r)
+        if not len(i) or not found:
+            return new
+        low = 0. if rest is None else np.maximum(rest[i], 0); deep, way = self.sunk(new[i], *found); hid = np.zeros((len(new), 1)); hid[i, 0] = step((deep-low-.1)/.4)*near[i]; hid = np.minimum(self.smooth(hid, 3)*1.3, 1)
+        if hid.max() > .3:
+            k, rest_ = np.flatnonzero(hid[:, 0] > .3), np.flatnonzero(hid[:, 0] <= .3); g = self.g[k].astype(float); tight = splu((diags(np.ones(len(k)))-g[:, k]).tocsc()).solve(g[:, rest_]@new[rest_].astype(float))
+            new = new.copy(); new[k] += (tight-new[k])*step((hid[k]-.3)/.3); deep, way = self.sunk(new[i], *found)
+        for turn in range(FILM[1]):
+            push = np.zeros_like(new); push[i] = (np.clip(deep-low-.03, -.3*(hid[i, 0] > .3), 3)*near[i])[:, None]*way; new = new+self.smooth(push, FILM[3])
+            if turn < FILM[1]-1:
+                new = new+(self.smooth(new, FILM[2])-new)*hid; deep, way = self.sunk(new[i], *found)
+        return new
+
+    def gaps(self, new, b):
+        """Where `film` is laid: name, middle, share of every point, reach and radius."""
+        held, sits = 1-getattr(b, 'lying', 0.), getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.
+        about = lambda c, reach: step((reach-np.linalg.norm(new-c, axis=1))/2.)
+        for j, s in ((2, 1), (3, -1)):                   # the fold of skin from the knee to the flank
+            hip, knee = (np.asarray(x, float) for x in b.legs[KINDS[j]].joints[:2]); c = knee+FLAP[2]*(hip-knee)-[0, s*FLAP[3], 0]
+            yield KINDS[j], c, about(c, FLAP[1])*step((FLAP[4]-new[:, 0]+knee[0])/2)*step((new[:, 2]-knee[2]+FLAP[5])/2)*held, FLAP[1], FLAP[0]
+        if sits*held < 1:
+            for j, k in enumerate(KINDS[:2]):
+                elbow = np.asarray(b.legs[k].joints[2], float); c = elbow+SLIT[2]
+                yield k, c, about(c, SLIT[1])*step((new[:, 0]-elbow[0]-SLIT[3])/2)*step(new[:, 2]-elbow[2]+SLIT[4])*(1-self.lifted(b, k))*(1-sits)*held, SLIT[1], SLIT[0]
+
+    def filmed(self, new, b):
+        """Between knee and flank and between elbow and ribs a mammal has loose skin; without it two parts that come close leave a deep hole between them. The standing animal changes by no more than a millimetre."""
+        if not self.films:
+            v = self.v.astype(float)
+            for name, c, near, reach, r in self.gaps(v, P.standing()):
+                i = np.flatnonzero(near > .01); self.films[name] = np.zeros(len(v)); self.films[name][i] = self.sunk(v[i], *self.rolled(v, c, reach, r))[0]
+        for name, c, near, reach, r in self.gaps(new, b):
+            if near.max() > .01:
+                new = self.film(new, c, near, reach, r, self.films[name])
         return new
 
     def elbowed(self, new, b):
