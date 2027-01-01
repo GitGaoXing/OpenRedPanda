@@ -171,13 +171,13 @@ def sleek(shape, a, z, width=3.2, step=.15):
 
 
 def claws(s, b, n, fill=DARK, line=INK):
-    """Toes and claws of one foot from the left side, moved with the foot and with its toes, which roll over the tip of the sole."""
+    """Toes and claws of one foot from the left side, moved with the foot and with its toes, which bend at their knuckles."""
     g, kind, k = b.legs[n], n[:4], 1 if n[-1] == 'L' else -1
 
     def put(q, y):
         q = np.asarray(q, float)
         p = np.c_[q[:, 0], np.full(len(q), k*y), q[:, 1]]
-        w = np.clip((p[:, 0]-P.TIP[kind][0]+1.4)/2.2, 0, 1)[:, None]
+        w = P.front(p[:, 0], kind)[:, None]
         return ((1-w)*g.frames[3](p)+w*g.toes(p))@SEEN['side'][:2].T
     S.toes(s, 'side', k, kind, put=put, fill=fill, line=line, width=max(s.k/22, .55))
 

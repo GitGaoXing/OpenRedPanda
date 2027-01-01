@@ -300,7 +300,7 @@ def told(groups, ways, sweep, index):
                 joints=[dict(bone=j.bone, parent=j.parent, at=j.at.tolist(), axes=j.axes.tolist()) for j in J.JOINTS],
                 clips={k: dict(name=CLIPS.get(k) or getattr(c, 'title', k), long=round(c.long, 2)) for k, c in motion.CLIPS.items() if k not in audit.SAME},
                 fore=np.array(P.FORE).tolist(), hind=np.array(P.HIND).tolist(), tip=np.array(P.TIP['fore']).tolist(), helped=[list(h) for h in rig.HELPED], slack=P.SLACK,
-                digits=dict(root=np.array(digits.ROOT).tolist(), middle=np.array(digits.MIDDLE).tolist(), go=np.array(digits.GO).tolist(), press=digits.PRESS.tolist(), upper=digits.UPPER, closed=digits.CLOSED, first=digits.FIRST, short=digits.SHORT))
+                digits=dict(root=np.array(digits.ROOT).tolist(), middle=np.array(digits.MIDDLE).tolist(), go=np.array(digits.GO).tolist(), press=digits.PRESS.tolist(), upper=digits.UPPER, closed=digits.CLOSED, first=digits.FIRST, laid=digits.LAID.tolist(), short=digits.SHORT))
 
 
 def examples(r):

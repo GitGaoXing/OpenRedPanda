@@ -55,9 +55,7 @@ def leg(kind, side, frames, toes, chest=None, raised=0.):
         g.joints = np.array([frames[1](hip), frames[2](kne), frames[3](ank), frames[3](bal), toes(toe)])
         g.angles = dict(hip=P.angle(g.joints[0]+frames[0].R@np.array([12, 0, 3.6]), g.joints[0], g.joints[1]), knee=P.angle(*g.joints[:3]), ankle=P.angle(*g.joints[1:4]))
         g.stretch = np.linalg.norm(g.joints[2]-g.joints[0])/sum(P.length(P.HIND)[:2])
-    tip = P.TIP[kind]
-    w = np.clip((b[:, 0, 0]-tip[0]+1.4)/2.2, 0, 1)
-    g.solid = [P.carry(a, m, P.leg_weights(a[:, 2], *rig.BLUR[kind]), on), P.move(b, np.c_[1-w, w], [frames[3], toes])]
+    g.solid = [P.carry(a, m, P.leg_weights(a[:, 2], *rig.BLUR[kind]), on), P.tread(b, frames[3], kind, toes)]
     return g
 
 
@@ -76,12 +74,12 @@ class Posed:
             f = [frame(T[f'{b}.{n}'], p) for b, p in zip(('blade', 'upperarm', 'forearm', 'hand'), (pin, *(q*m for q in P.FORE[1:4])))]
             sole = f[3](P.LEGS['fore'][1].reshape(-1, 3)*m)[:, 2].min()
             up = float(step((sole-7)/4))                 # the hand hangs free or holds something
-            g = self.legs['fore'+n] = leg('fore', k, f, frame(T[f'fingers.{n}'], P.TIP['fore']), self.chest, up)
+            g = self.legs['fore'+n] = leg('fore', k, f, frame(T[f'fingers.{n}'], P.BALL['fore']), self.chest, up)
             g.free = up
             if bends is not None:
                 g.digits = np.asarray(bends[(1-k)//2], float)
             f = [self.pelvis, *(frame(T[f'{b}.{n}'], p) for b, p in zip(('thigh', 'shin', 'foot'), (q*m for q in P.HIND[:3])))]
-            self.legs['hind'+n] = leg('hind', k, f, frame(T[f'toes.{n}'], P.TIP['hind']))
+            self.legs['hind'+n] = leg('hind', k, f, frame(T[f'toes.{n}'], P.BALL['hind']))
         self.hands = [self.legs[k].free for k in rig.KINDS[:2]]
         self._tail(np.array([T[f'tail{i+1:02}'] for i in range(rig.TAILS)]), rest)
         self._flesh()

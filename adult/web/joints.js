@@ -76,12 +76,12 @@ class Bones {
     }));
     const D = M.digits;
     sides.forEach(([k, n], j) => {
-      const hand = T['hand.'+n], v = axis(mul(flip(hand), still(T['fingers.'+n]))), a = Math.hypot(...v), first = D.first*Math.max(a-D.closed*rad, 0)/(a+1e-9), base = by(v.map(x => x*first)), rest = by(v.map(x => x*(1-first)));
+      const hand = T['hand.'+n], v = axis(mul(flip(hand), still(T['fingers.'+n]))), a = Math.hypot(...v), up = v[1] < 0, first = D.first*Math.max(a-D.closed*rad, 0)/(a+1e-9), base = D.laid.map(u => by(v.map(x => x*(up ? u : first)))), rest = by(v.map(x => up ? 0 : x*(1-first)));
       const mirrored = R => { const o = Float64Array.from(R), g = [1, k, 1, 1]; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[4*r+c] *= g[r]*g[c]; return o; };
       for (let i = 0; i < 5; i++) {
         const [bend, spread] = [s.digits[12*j+2*i], s.digits[12*j+2*i+1]].map(x => x*rad), z = left(Math.atan2(D.go[i][1], D.go[i][0])), curl = x => mul(mul(z, nose(-x)), flip(z));
         const mid = D.short.includes(i) ? D.middle[i] : [M.tip[0], 0, M.tip[2]];
-        let low = about(base, m(D.root[i], k)), up = about(rest, m(mid, k));
+        let low = about(base[i], m(D.root[i], k)), up = about(rest, m(mid, k));
         if (bend || spread) { low = mul(low, mirrored(about(mul(left(spread), curl(bend*(1-D.upper))), D.root[i]))); up = mul(up, mirrored(about(curl(bend*D.upper), D.middle[i]))); }
         low = mul(hand, low); out.push(low, mul(low, up));
       }

@@ -530,7 +530,7 @@ def _standing():
 
 class Skeleton:
     def __init__(self):
-        self.bones = bones(); paw = S.Paw('hind'); self.knuckles = [knuckle(paw, k) for k in range(5)]; paw = S.Paw('fore'); self.middles = [middle(paw, k) for k in range(5)]
+        self.bones = bones(); paw = S.Paw('hind'); self.knuckles = [knuckle(paw, k) for k in range(5)]; self.laid = np.clip([1-(P.BALL['hind'][0]-a[0])/(b[0]+.3-a[0]) for a, b in zip(self.knuckles, paw.b)], 0, 1); paw = S.Paw('fore'); self.middles = [middle(paw, k) for k in range(5)]
         self.at, self.R, self.long = column()
         n = LOIN
         self.base = self.at[n:n+CHEST][::-1]            # first to last vertebra of the chest
@@ -558,10 +558,11 @@ class Skeleton:
             for k in range(5):
                 low, up = hands[i, 2*k], hands[i, 2*k+1]; at = self.middles[k]*m; out['hand', k+1, 0, n] = low      # the skin closes along one line, every finger in its own joint
                 out['hand', k+1, 1, n] = np.c_[up[:, :3], put(low, at[None])[0]-up[:, :3]@at]
-            g = b.legs['hind'+n]; F = g.frames; t = mat(g.toes.R, g.toes.old, g.toes.new)
+            g = b.legs['hind'+n]; F = g.frames
             out['thigh', n], out['shin', n], out['foot', 0, 0, n] = (mat(f.R, f.old, f.new) for f in F[1:4])
-            for k in range(5):                              # every toe bends at its own knuckle
-                at = self.knuckles[k]*m; out['foot', k+1, 0, n] = out['foot', k+1, 1, n] = np.c_[t[:, :3], put(out['foot', 0, 0, n], at[None])[0]-t[:, :3]@at]
+            bent = Rotation.from_matrix(F[3].R.T@g.toes.R).as_rotvec(); up = bent[1] < 0
+            for k in range(5):                              # every toe bends at its own knuckle; as the heel lifts, those whose knuckles lie farther back leave the ground first
+                at = self.knuckles[k]*m; R = F[3].R@Rotation.from_rotvec(bent*(self.laid[k] if up else 1)).as_matrix(); out['foot', k+1, 0, n] = out['foot', k+1, 1, n] = np.c_[R, put(out['foot', 0, 0, n], at[None])[0]-R@at]
             # The kneecap slides in the groove of the thigh bone: it turns with the thigh, and the tendon below it keeps its length to the crest of the shin.
             hip, kne, ank = (p*m for p in P.HIND[:3]); D = F[1].R; K = F[2].new
             d, f_ = (D@(x*m) for x in along(P.HIND[0], P.HIND[1])[:2]); s = F[2].R@(along(P.HIND[1], P.HIND[2])[0]*m)

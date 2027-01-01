@@ -182,7 +182,8 @@ def leg_weights(z, joints, blur):
     return w
 
 
-TIP = dict(hind=np.array([A.HINDFOOT[-1, 0]-1.6, 0, 0]), fore=np.array([41.0, 0, 0]))       # where the foot rolls off the ground
+TIP = dict(hind=np.array([A.HINDFOOT[-1, 0]-1.6, 0, 0]), fore=np.array([41.0, 0, 0]))       # the front of the sole, where the foot stands; a closing hand bends about this line
+BALL = dict(hind=np.array([10.65, 0, 1.35]), fore=np.array([39.85, 0, 1.55]))                # the knuckles at the roots of the toes: about them the foot rolls off the ground, while the toes stay on it
 
 
 class Leg:
@@ -196,12 +197,15 @@ def bend(chain):
     return b-a-u*((b-a)@u)
 
 
-def tread(paw, foot, tip, toes, yaw=0.):
-    """The foot as a solid whose toes, in front of `tip`, have a turn of their own; `yaw` (degrees, nose to the left) is where the foot points."""
-    if toes is None:
-        return foot(paw)
-    w = np.clip((paw[:, 0, 0]-tip[0]+1.4)/2.2, 0, 1)
-    return move(paw, np.c_[1-w, w], [foot, Frame(tip, foot(tip), turn(yaw, 'z')@turn(toes))])
+def front(x, kind):
+    """How far a point of the standing foot belongs to the toes, which bend at their knuckles."""
+    return np.clip((x-BALL[kind][0]+1.1)/2.2, 0, 1)
+
+
+def tread(paw, foot, kind, toes):
+    """The foot as a solid whose toes have a frame of their own."""
+    w = front(paw[:, 0, 0], kind)
+    return foot(paw) if toes is foot else move(paw, np.c_[1-w, w], [foot, toes])
 
 
 def hand(q):
@@ -264,8 +268,8 @@ def fore(chest, sign, wrist=None, paw=None, blade=0., pole=None, aim=None, toes=
     # The bone slides under the skin: the flesh of the shoulder goes along fore and aft, but takes only half of the turn and a third of the rise.
     rise = (S-chest(sho))@chest.R
     skin = Frame(sho, chest(sho)+chest.R@(rise*[1, 1, .3 if rise[2] > 0 else 1]), chest.R@turn(blade/2))
-    g.toes = g.frames[3] if toes is None else Frame(TIP['fore'], g.frames[3](TIP['fore']), turn(yaw*sign, 'z')@turn(toes))
-    g.solid = [carry(a, m, w, [skin, slack(g, 'fore', sign), *g.frames[2:]]), tread(b if aim is None else hand(b), g.frames[3], TIP['fore'], toes, yaw*sign)]
+    g.toes = g.frames[3] if toes is None else Frame(BALL['fore'], g.frames[3](BALL['fore']), turn(yaw*sign, 'z')@turn(toes))
+    g.solid = [carry(a, m, w, [skin, slack(g, 'fore', sign), *g.frames[2:]]), tread(b if aim is None else hand(b), g.frames[3], 'fore', g.toes)]
     g.joints = np.array([f0(top), S, E, W, g.toes(toe)])
     g.angles = dict(shoulder=angle(g.joints[0], S, E), elbow=angle(S, E, W), wrist=angle(E, W, end))
     return g
@@ -286,8 +290,8 @@ def hind(pelvis, sign, ankle, foot=0., pole=None, yaw=0., toes=None, rolls=True)
     a, b = LEGS['hind']
     b = b*m
     w = leg_weights(a[:, 2], (19.5, 10.4, 4.0), (7, 6, 3))
-    g.toes = g.frames[3] if toes is None else Frame(TIP['hind'], g.frames[3](TIP['hind']), turn(yaw*sign, 'z')@turn(toes))
-    g.solid = [carry(a, m, w, [pelvis, slack(g, 'hind', sign), *g.frames[2:]]), tread(b, g.frames[3], TIP['hind'], toes, yaw*sign)]
+    g.toes = g.frames[3] if toes is None else Frame(BALL['hind'], g.frames[3](BALL['hind']), turn(yaw*sign, 'z')@turn(toes))
+    g.solid = [carry(a, m, w, [pelvis, slack(g, 'hind', sign), *g.frames[2:]]), tread(b, g.frames[3], 'hind', g.toes)]
     back = pelvis.R@np.array([12, 0, 3.6])              # the line of the pelvis, against which the hip angle is counted
     g.angles = dict(hip=angle(H+back, H, K), knee=angle(H, K, ankle), ankle=angle(K, ankle, g.joints[3]))
     g.joints[4] = g.toes(toe)                            # the toes go with their fur, which rolls over the front of the sole
@@ -417,20 +421,20 @@ ASIDE = dict(hind=.6, fore=3.3)              # how far a swinging foot goes out 
 
 def footstep(kind, p):
     """Place of the ankle or wrist, turn of the foot, turn of its toes and whether it bears weight, at share p of the stride counted from landing; seen from the body."""
-    tip, j = TIP[kind], HIND[2] if kind == 'hind' else FORE[3]
+    tip, ball, j = TIP[kind], BALL[kind], HIND[2] if kind == 'hind' else FORE[3]
     side = np.array([0, TRACK[kind], 0])
     a = SHIFT[kind]+DUTY*STRIDE/2
 
     def on(share, table):
         k = np.interp(share, *np.array(table, float).T)
-        return tip+turn(YAW[kind], 'z')@turn(k)@(j*[1, 0, 1]-tip), k
+        return tip+turn(YAW[kind], 'z')@(ball-tip+turn(k)@(j*[1, 0, 1]-ball)), k
     if p < DUTY:
         q, k = on(p/DUTY, GROUND[kind])
         return q+side+[a-STRIDE*p, 0, 0], k, 0., True
     s = (p-DUTY)/(1-DUTY)
     q0, q1 = on(1, GROUND[kind])[0]+[a-STRIDE*DUTY, 0, 0], on(0, GROUND[kind])[0]+[a, 0, 0]
     k = np.interp(s, *np.array(SWING[kind], float).T)
-    q = q0+(q1-q0)*(.35*s+.65*ease(s))
+    q = q0+(q1-q0)*(.28*s+.72*ease(s))
     return q+side+[0, ASIDE[kind]*np.sin(np.pi*s), LIFT[kind]*np.sin(np.pi*s)**1.2], k, k*min(s/.15, 1), False
 
 

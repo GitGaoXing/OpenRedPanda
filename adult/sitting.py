@@ -43,8 +43,7 @@ def grip(g, much):
     if not g.rolls:                                     # else poses.fore has done it
         g.share = .5
         lower.R = Rotation.from_rotvec(axis*a*.5).as_matrix()@lower.R
-    tip = P.TIP['fore']
-    g.toes = P.Frame(tip, hand(tip), hand.R@P.turn(-much))
+    g.toes = P.Frame(P.BALL['fore'], hand(P.BALL['fore']), hand.R@P.turn(-much))
     return g
 
 
