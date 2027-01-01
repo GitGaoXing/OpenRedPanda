@@ -177,6 +177,9 @@ CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6, 50, 1.1, .1    
 KNEES = dict(back=[(-9, 0), (-5, -.8), (-2, -2.8), (.5, -4.2), (2.5, -2.4), (4.7, -.1), (6, -.1), (8.5, -.9), (10.5, 0)],      # the hind legs of a trunk that stands upright: cm by which the skin comes out behind and in front of the leg and at its sides;
              front=[(-7, 0), (-3.5, -1.2), (-.3, .9), (1.5, .2), (3.5, -.7), (6, -.4), (9, 0)],                     # first the place, cm from the knee down the shank, or, below nothing, up the thigh. Evened out afterwards, less than half of it is left
              side=[(-7, 0), (-3, -.35), (-.3, .45), (2.5, -.5), (5.5, -.2), (9, 0)]), (98, 18), 4                  # from what angle of the knee on, and over how many degrees; rounds
+PARTED = 1.8, 1.2, .5, 1., (3.2, 2.4), (2.4, 1.8), .6, .3, (5.2, 1.2), .35, 4       # where the thighs of an upright trunk leave the belly: depth of the groove, how far the thigh swells below it and the belly above it, cm; width of the groove, middle and width of the two swellings;
+                                                        # how the groove lies: share of the thigh's forward lean and how much it rises towards the flank; how far in front of the hips and beside the middle it ends in the groin, cm; how much weaker all this is on the outer side, or the outline has a step there; rounds
+BUTTOCKS = np.array([1., 4.6, -2.2]), np.array([4.4, 3.9, 6.2]), .65, .6, 20   # the same animal from behind: middle of a buttock seen from between the hips (backwards, outwards, up along it) and its half axes, cm; how much it leans from the trunk towards the thigh; how softly it runs into the skin, cm; rounds
 BEHIND = (43., 4.3, 22.), 4., 40, 1.05, .1                 # the same right behind the foot of the ear, where the neck comes up against it as the head turns back
 POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
@@ -409,7 +412,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.parted(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -644,6 +647,25 @@ class Flesh:
             f, o = n@fore_, n@out; mine = step((self.w[:, 8+5*j:13+5*j].sum(1)-.15)/.5)*on
             go += ((way['front']*np.clip(f, 0, 1)**1.5-way['back']*np.clip(-f, 0, 1)**.8)*mine)[:, None]*fore_+(way['side']*o*np.abs(o)*mine)[:, None]*out
         return new if n is None else new+self.smooth(go, KNEES[2])
+
+    def parted(self, new, b):
+        """In a trunk that stands upright the thighs stand apart from the belly: a groove runs from the groin up to the flank, the thigh swells below it and the belly hangs over it. Behind, each haunch is round
+        from the rump down into the thigh. Without that trunk and legs are one sack with two flat sides, for the skin lies two to three centimetres over the muscles there and bridges every gap between them."""
+        up = self.upright(b)
+        if not up:
+            return new
+        depth, thigh, belly, width, low, high, lean, rise, groin, flank, rounds = PARTED; at, axes, tilt, soft, wide = BUTTOCKS
+        n = self.smooth(mesh.normals(new, self.q)[0], 12); n /= np.linalg.norm(n, axis=1, keepdims=True); go, ball, D = np.zeros(len(new)), np.zeros_like(new), b.pelvis.R
+        hips = [np.asarray(b.legs[k].joints[0], float) for k in KINDS[2:]]; e = new-(hips[0]+hips[1])/2
+        free = 1-step((self.w[:, 28:28+TAILS].sum(1)-.1)/.3); body = free*step((.5-self.w[:, 8:18].sum(1))/.5)*step((new[:, 2]-5)/4)          # neither the tail nor the forelegs
+        for j, s in ((2, 1), (3, -1)):
+            side = D[:, 1]*s; d = unit((np.asarray(b.legs[KINDS[j]].joints[1], float)-hips[j-2])[None])[0]; far = e@side
+            h = (e+groin[0]*D[:, 2]-groin[1]*side)@unit((d*[lean, 1, 1]+rise*side)[None])[0]          # how far below the groove, which lies in one plane
+            go += (thigh*np.exp(-((h-low[0])/low[1])**2)+belly*np.exp(-((h+high[0])/high[1])**2)-depth*np.exp(-(h/width)**2))*step((.45-n@D[:, 2])/.7)*step((n[:, 2]+.75)/.4)*step((far-.3)/1.2)*(1-flank*step((n@side-.4)/.5))*body
+            long = unit(((1-tilt)*D[:, 0]-tilt*d)[None])[0]; back = D[:, 2]-D[:, 0]; back = unit((back-back@long*long)[None])[0]; out = np.cross(long, back); out *= np.sign(out@side)
+            M = np.stack([back, out, long]); p = e@M.T-at; k = np.linalg.norm(p/axes, axis=1)+1e-6; push = soft*np.logaddexp(0, np.linalg.norm(p, axis=1)*(1/k-1)/soft)*step(3-k)
+            ball += (push*step((np.maximum(n@back, .8*(n@out))+.1)/.5)*step((far-1.5)/1.5)*free)[:, None]*unit(p@M)
+        return new+up*(self.smooth(go[:, None]*n, rounds)+self.smooth(ball, wide))
 
     def webbed(self, new, b):
         """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""
