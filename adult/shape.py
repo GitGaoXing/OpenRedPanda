@@ -8,7 +8,7 @@ import hashlib
 import sys
 from pathlib import Path
 import numpy as np
-from scipy.interpolate import PchipInterpolator
+from scipy.interpolate import PchipInterpolator, RectBivariateSpline
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, spline_filter
 from scipy.spatial import cKDTree
 
@@ -473,9 +473,14 @@ def share(t, a, b, c):
 ROOT = np.array([(-6, 0, 0, 0), (-4, .1, -.05, 0), (-2, .25, -.15, 0), (0, .1, -.8, -.1), (2, -.1, -1.1, -.2), (4, -.1, -1.15, -.1), (6, .05, -1.1, 0), (8, .15, -.6, 0), (10, .1, -.2, 0), (12, 0, 0, 0)], float)
 
 
+# The bare head behind the ears, and the nape: how much deeper than the base of the fur the skin lies there, so that it covers skull and muscles of the neck with about 9 mm, cm. Place along x of the head, then from the crown (0 degrees)
+# round to the throat (150) in steps of 30. The face and the front of the ears stay as they are.
+NAPE = np.array([(-2., 0, 0, 0, 0, 0, 0), (-.5, .2, .3, .1, 0, 0, 0), (1, .7, 1., 1., .4, .1, 0), (2.5, 1.5, 1.8, 2., 1.3, .7, 0), (4, 2.2, 2.5, 2.7, 2.5, 1.5, .2), (5.5, 2., 2.3, 2.6, 2.1, 1.5, .4), (7, 1., 1.2, 1.4, .9, .5, .1), (8.5, .2, .3, .3, .1, 0, 0), (10, 0, 0, 0, 0, 0, 0)])
+
+
 class Skin:
     """Distance to the surface of the body, in the animal's own measure. Without `lean` it is the base of the fur one sees: all fur is laid out on it, and all furred pictures, exports and pages show it.
-    With `lean` it is the bare skin, as deep below the long fur of trunk and legs as the drawing of the skin says; head, paws and tail are the same in both."""
+    With `lean` it is the bare skin, as deep below the long fur of trunk and legs as the drawing of the skin says; paws, tail and face are the same in both; behind the ears and on the nape it lies on skull and muscles (NAPE)."""
     TRUNK, TAIL, LEG, FOOT, CROWN, CHEEK, MUZZLE = 2.0, 2.3, 1.9, .42, 1.0, 1.5, .17
 
     def __init__(self, lean=False):
@@ -508,7 +513,7 @@ class Skin:
         self.even = Smooth(plain, (-38, -2.8, -1.2), .4, hi=(60, 11.6, 31), wide=.55,
                            more=(1.5, lambda p: step((9.-np.abs(p[:, 0]-8.))/5)*step((p[:, 1]-3.)/2)*step((p[:, 2]-6.5)/3)*step((22-p[:, 2])/4)), after=self.fleshed)          # the thigh is one round form
         c = back(self.ear.c)
-        self.ears = Smooth(lambda p: self.eared(own(p), self(p, False)/SIZE)*SIZE, c-[4.4, 4.6, 6.8], .1, hi=c+[4.4, 4.0, 4.6], wide=.15)
+        self.ears = Smooth(lambda p: self.eared(own(p), self(p, False)/SIZE)*SIZE, c-[6.4 if self.lean else 4.4, 4.6, 6.8], .1, hi=c+[4.4, 4.0, 4.6], wide=.15)
 
     def head_fur(self, h):
         """Thickness of the coat on the head, centimetres, at a point in the measure of the head."""
@@ -609,6 +614,8 @@ class Skin:
             t = self.head_fur(h)
             head = join(skull_[0]+t, skull_[1], jaw_[0]+np.minimum(t, .24+.17*np.maximum(10-h[:, 0], 0)), jaw_[1], 1.2)
             d[k], n[k] = blend(d[k], n[k], *head, np.interp(p[k, 2], (15, 21), (6.5 if self.lean else 4.5, 7.)))
+            if self.lean:                               # crown behind the ears and nape: down to the muscles
+                a = np.degrees(np.arctan2(np.abs(h[:, 1]), h[:, 2]+4)); d[k] += RectBivariateSpline(NAPE[:, 0], np.arange(0, 151, 30), NAPE[:, 1:], kx=3, ky=3).ev(np.clip(h[:, 0], -2, 10), np.clip(a, 0, 150)).clip(0)*(1-step((a-120)/30))
         return d, n
 
     def __call__(self, p, features=True):
@@ -640,7 +647,7 @@ class Skin:
             head = cut(d[i], n, *E.hollow(h[i]), .45)
             cup = cut(*E.cup(h[i]), *E.hollow(h[i], True), .30)
             low = E.p[0][2]+(E.p[-1][2]-E.p[0][2])*np.clip((h[i, 1]-E.p[0][1])/(E.p[-1][1]-E.p[0][1]), 0, 1)
-            a, m = join(*head, *cup, .9+1.9*step((low+.6-h[i, 2])/1.2))                  # below, the ear grows out of the head in a wide sweep
+            a, m = join(*head, *cup, .9+1.9*step((low+.6-h[i, 2])/1.2)+self.lean*.9*step((E.c[0]-1.-h[i, 0])/2))                  # below, the ear grows out of the head in a wide sweep
             a, m = join(a, m, *E.arm(h[i], 1.5), 1.2)
             d[i] = join(a, m, *E.rim(h[i], 1.5), .22)[0]
         return d
