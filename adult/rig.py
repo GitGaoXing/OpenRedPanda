@@ -173,10 +173,12 @@ ROLLS = (2.1, 3., .3, 2.5, 1.), (1.5, 1.9, .2, 2., 1.2)   # the two rolls of suc
                                                         # how much rather the skin goes to the open side of the roll than away from its axis; how deep below the axis skin still goes along, cm
 ROLLED = .55, .8, .6, 14, 6, 12                         # how far up from the shoulder to the end of the blade the second roll goes, and how many cm outwards; how far beyond the plane to the forearm skin belongs to the arm, cm; rounds; how far a push spreads; rounds over which all of it is evened out
 NOOK = 2.4, 3.5, 1.5, 60, .3                            # the bend of the elbow after that: cm in front of the joint, cm round about and cm over which it fades; rounds; what share of the shrinking is taken back
-FILLED = 4.8, 4., 2.5, 3.5, 3., 12, 4                   # the flesh pressed together between upper arm and forearm: how far from the joint the skin lies in the middle of the bend, cm; how wide the bend is open along the arm and how round across it (radii), cm; how far along and across this reaches, cm; rounds; how far a push spreads
-BROAD = np.array([-7., 4., 2.]), 9., 4., 80, 40, 3.      # the broad muscle of the back below such a shoulder: middle of the place, seen from the shoulder joint (towards the head, outwards, towards the back), cm round it and cm over which it fades; rounds; over how many rings a hollow is measured; what share of it is filled in a round
 RUNS = .3, 1.5, 6.5, 3., 120, .1                        # the same as SHOULDER for such an arm
 HELD = -.2, 6., .3, .02, .15                            # the skin in front of its upper arm that `webbed` leaves where it is: from how many cm in front of the axis on; cm round a place that lies this share up the upper arm; from what share of its length on, and over how much that begins
+SNUG = .6, .45, 5.8, 3., .45, 14, 6, 12                 # after that the skin is drawn onto the muscles of the arm: what lies between, cm, over the shoulder blade and at the elbow; how far from the bones this reaches, and over what length it fades; down to what share of the forearm;
+                                                        # rounds; how far a step spreads; how many points of the muscles next to it a piece of skin looks at
+HOLLOW = np.array([-1., 1., -2.5]), 7.5, 120, 60, 3.    # between neck, shoulder and chest the skin spans the hollow: middle of the place, seen from the shoulder joint (towards the head, outwards, towards the back), cm round it; rounds; over how many rings a hollow is measured; what share of it is filled in a round
+CROOKED = .3, -1.5, 5., 40                              # the bend of the elbow after that: how far down the upper arm and how many cm towards the back the middle of the place lies where folded skin is laid flat, cm round it; rounds
 SAGS = (15., 10.5), (3., 1.8)                          # the belly of a trunk that stands upright: middle and half length of the place where it comes out, along x at rest; how far it comes out there, in front and at the sides, cm
 HAMS = 1.6, .45, .9, 14                                 # the thighs of a trunk that stands upright: how far they swell outwards, cm; where between hip and knee most, and over what share of that way it fades; rounds
 BELLY = np.array([(3, 0), (8, .4), (12, .9), (22, .9), (30, 0)])          # the same upwards, for the belly between the thighs
@@ -421,7 +423,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.parted(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.parted(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b), b); new = self.snug(self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -589,20 +591,31 @@ class Flesh:
                 new = new+self.smooth((np.minimum(push*own, 1.)*.6)[:, None]*go, ROLLED[4])
         return was+high*self.smooth(new-was, ROLLED[5])
 
-    def packed(self, new, b, j, k, high):
-        """Where a raised arm is bent sharply biceps and forearm press against each other and fill the corner of the elbow. Left open, it is a notch that parts shoulder and arm and makes the upper arm a thin stub."""
-        g = [np.asarray(x, float) for x in b.legs[k].joints]; u, f = unit((g[1]-g[2])[None])[0], unit((g[3]-g[2])[None])[0]; up, side = unit((u+f)[None])[0], unit((u-f)[None])[0]; over = np.cross(up, side); was = new
-        mine = step((self.v[:, 1]*(1-2*j)+.5)/1.5)*(1-step(self.w[:, 7]/.3))*(1-step(self.w[:, 18:28].sum(1)/.3))
-        for _ in range(FILLED[5]):
-            e = new-g[2]; along, across, far = e@side, e@over, e@up; face = step(self.smooth(mesh.normals(new, self.q)[0], 4)@up/.3)
-            go = np.clip(FILLED[0]+along**2/(2*FILLED[1])-across**2/(2*FILLED[2])-far, 0, 1)*face*step(far-.5)*step((FILLED[3]-np.abs(along))/1.5)*step(FILLED[4]-np.abs(across))*mine
-            new = new+self.smooth(go[:, None]*.6, FILLED[6])*up
-        c = g[1]+b.chest.R@(BROAD[0]*[1, 1-2*j, 1]); near = step((BROAD[1]-np.linalg.norm(new-c, axis=1))/BROAD[2])*(1-step(self.w[:, 7]/.3))*(1-step(self.w[:, [10+5*j, 11+5*j, 12+5*j, 47+2*j]].sum(1)/.3))*step((self.v[:, 1]*(1-2*j)+.5)/1.5)
-        near = self.smooth(near[:, None], 4)[:, 0]
-        for _ in range(BROAD[3]):                     # the broad muscle of the back runs from the arm down to the loins: the shoulder does not overhang the ribs
-            n = unit(self.smooth(mesh.normals(new, self.q)[0], 4)); go = np.einsum('ij,ij->i', self.smooth(new, BROAD[4])-new, n)
-            new = new+self.smooth((np.clip(go*BROAD[5], 0, .5)*near)[:, None], 3)*n
-        return was+high*(new-was)
+    def snug(self, new, b):
+        """The skin of a high raised arm lies on its muscles: deltoid, triceps, point of the elbow and the edge of the shoulder blade show. What the steps before leave there is one to two centimetres too thick and buries them,
+        so that the arm seems stuck to a round shoulder from outside. The corner between upper arm and forearm stays open: there is no flesh in it."""
+        for j, k in enumerate(KINDS[:2]):
+            high = self.high(b, k)
+            if not high:
+                continue
+            g = [np.asarray(x, float) for x in b.legs[k].joints]; d, f, C, sign = g[2]-g[1], g[3]-g[2], b.chest.R, 1-2*j; rings = self.laid.m.lay(b); out = unit(rings-rings.mean(2, keepdims=True))
+            p, n = (np.concatenate([x.reshape(-1, 3), (x[:, 1:]+x[:, :-1]).reshape(-1, 3)/2]) for x in (rings, out)); i = np.linalg.norm(p-g[1]-d/2, axis=1) < 14; p, n = p[i], n[i]
+            bones = cKDTree(np.concatenate([x[0] for m, x in self.laid.s.lay(b).items() if m.endswith('.'+'LR'[j]) and m.startswith(('scapula', 'humerus', 'ulna', 'radius'))])); flesh = cKDTree(p); was = new
+            along = lambda a, c: np.linalg.norm(new-a-np.clip((new-a)@(c-a)/((c-a)@(c-a)), 0, 1)[:, None]*(c-a), axis=1); far = np.minimum(np.minimum(along(g[0], g[1])+.5, along(g[1], g[2])), along(g[2], g[2]+SNUG[4]*f)+2)
+            mine = (1-step(self.w[:, 7]/.15))*step((self.v[:, 1]*sign+.5)/1.5); neck = step((new-g[1])@C[:, 0]/2)*step((2.5-sign*(new-g[1])@C[:, 1])/2)
+            near = self.smooth((step((SNUG[2]-far)/SNUG[3])*mine*step((SNUG[4]+.25-(new-g[2])@f/(f@f))/.25)*(1-neck))[:, None], 4)[:, 0]; i = np.flatnonzero(near > .003); share = np.clip((new[i]-g[1])@d/(d@d), 0, 1); fat = SNUG[0]*(1-share)+SNUG[1]*share
+            for _ in range(SNUG[5]):
+                x = new[i]; r, m = flesh.query(x, k=SNUG[7]); w = np.exp((r[:, :1]-r)/.25); inside = (np.einsum('ijk,ijk->ij', x[:, None]-p[m], n[m])*w).sum(1)/w.sum(1)
+                go = np.zeros(len(new)); go[i] = np.clip(np.minimum(np.where(inside > 0, r[:, 0], inside), bones.query(x)[0])-fat, -.6, .6)*near[i]
+                new = new-self.smooth(go[:, None], SNUG[6])*unit(self.smooth(mesh.normals(new, self.q)[0], 3)); new = new+(self.smooth(new, 2)-new)*near[:, None]*.5
+            for _ in range(6):
+                new = new+(self.smooth(new, 2)-new)*near[:, None]; new = new-(self.smooth(new, 2)-new)*near[:, None]*.5
+            place = step((HOLLOW[1]-np.linalg.norm(new-g[1]-C@(HOLLOW[0]*[1, sign, 1]), axis=1))/3)*(1-step(self.w[:, 7]/.3))*step((self.v[:, 1]*sign-.5)/2.5); place = self.smooth(place[:, None], 4)[:, 0]
+            for _ in range(HOLLOW[2]):
+                n_ = unit(self.smooth(mesh.normals(new, self.q)[0], 4)); go = np.einsum('ij,ij->i', self.smooth(new, HOLLOW[3])-new, n_); new = new+self.smooth((np.clip(go*HOLLOW[4], 0, .5)*place)[:, None], 3)*n_
+            new = self.laid_flat(new, step((CROOKED[2]-np.linalg.norm(new-g[1]-CROOKED[0]*d-CROOKED[1]*C[:, 2], axis=1))/2)*(1-step(self.w[:, 7]/.3)), CROOKED[3], 1., .15)
+            new = was+high*(new-was)
+        return new
 
     def unfolded(self, new, b):
         """The shoulder of a raised arm runs into the upper arm, and does not sit on it like a ball. Where the skin in the bend of the elbow has folded over, and only there, it is laid flat again;
@@ -621,7 +634,7 @@ class Flesh:
         for j, k in enumerate(KINDS[:2]):
             high = self.high(b, k)
             if high:
-                new = self.packed(self.onearm(new, b, j, k, high, 2), b, j, k, high); g = b.legs[k].joints; c = g[2]+NOOK[0]*unit((unit((g[1]-g[2])[None])+unit((g[3]-g[2])[None])))[0]
+                new = self.onearm(new, b, j, k, high, 2); g = b.legs[k].joints; c = g[2]+NOOK[0]*unit((unit((g[1]-g[2])[None])+unit((g[3]-g[2])[None])))[0]
                 soft = self.smooth(step((NOOK[1]-np.linalg.norm(new-c, axis=1))/NOOK[2])[:, None], 4)*(self.sleeve(j)*high)[:, None]
                 for _ in range(NOOK[3]):
                     new = new+(self.smooth(new, 2)-new)*soft; new = new-(self.smooth(new, 2)-new)*soft*NOOK[4]
