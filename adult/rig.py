@@ -142,6 +142,8 @@ LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
             seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, -.6]), np.array([-.3, .3, -.9])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
 HAUNCH = 3.6, 5.6, np.array([.95, .95, 1.06]), 1., 14, 24, .8       # a bare animal that sits: cm that the thigh is thick at knee and hip, how large its cushion is beside that of the fur, how softly they run into each other,
                                                         # in how many turns the skin comes out to them, and rounds of smoothing at the end
+KNUCKLES = (30., 70.), .3, 1., (10, 8, 6, 5, 4, 4, 3, 2, 2, 1), 1.5  # a closed hand: degrees of bend from which on the skin of its back is laid over the bones of the fingers, and altogether; cm of skin over them, how much less a bone lifts skin beside it, and rounds of smoothing turn by turn
+HEELBONE = np.array([[-1.6, .2, -1.32], [-1.5, -.35, -2.], [-1.5, .75, -2.], [-1.4, -.5, -2.8], [-1.4, .9, -2.8]]), np.array([.2, .2, -1.9]), .7, 8, 20          # the end of the heel bone beside the ankle and the pad below it, a place within the foot, how far from there the skin lies at least, cm, in how many turns, and rounds of smoothing
 HEEL = np.array([-1.5, 0, -.5]), 3.5, 12                 # where the back of the heel lies beside the ankle, how far round about the skin is evened out, cm, and in how many rounds
 GIRTH = (.95, 1.05), .1, 5, (1., .92), (2.2, 3.2), (0., .2), .6 # share of its thickness at rest that a leg keeps between two joints (fore, hind), how far beyond the joints that reaches, in how many turns;
                                                         # how much less of that there is where the leg lies folded against itself (fore, hind), up to how far from the bone (fore, hind), cm;
@@ -398,7 +400,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.filmed(new, b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.knuckled(self.heeled(self.filmed(new, b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -966,6 +968,35 @@ class Flesh:
                 new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
         return new
 
+    def heeled(self, new, b):
+        """The skin of the heel lies round the heel bone and the pad below it: what rounds off a foot that is bent up far draws it in over them."""
+        at, mid, thick, turns, rounds = HEELBONE
+        for j in (2, 3):
+            f = b.legs[KINDS[j]].frames[3]; m = [1, 1 if j == 2 else -1, 1]; c = f.new+f.R@(mid*m); own = step((self.w[:, 10+5*j]+self.w[:, 11+5*j]-.3)/.3)
+            for _ in range(turns):
+                u = new-c; r = np.linalg.norm(u, axis=1)+1e-6; u /= r[:, None]; far = r
+                for p in at:                             # seen from within the foot, where the balls round the bone end
+                    way = f.R@((p-mid)*m); t = u@way; e = thick**2-way@way+t**2; far = np.maximum(far, np.where((t > 0) & (e > 0), t+np.sqrt(np.maximum(e, 0)), 0))
+                new = new+self.smooth(((far-r)*own)[:, None]*u, rounds)*1.6
+        return new
+
+    def knuckled(self, new, b):
+        """The back of a closed hand runs over the bones of the fingers, which bend in the middle of their own thickness. The weights of the skin draw it straight across the bend instead."""
+        bent, hands = None, digits.bones(b)
+        for j, side in enumerate('LR'):
+            low, up = (hands[11*j+k, :, :3] for k in (4, 5)); hand = b.legs[KINDS[j]].frames[3].R
+            much = float(step((np.degrees(np.arccos(np.clip((np.trace(hand.T@up)-1)/2, -1, 1)))-KNUCKLES[0][0])/(KNUCKLES[0][1]-KNUCKLES[0][0])))
+            if not much:
+                continue
+            bent = bent or self.laid.s.lay(b); p = np.concatenate([x[0][::3] for k, x in bent.items() if k.startswith('hand, ') and k.endswith(side) and 'claw' not in k and ('digit' in k or 'meta' in k)])
+            back = step(self.smooth(self.n[:, 2:], 4)[:, 0]/.5+.3)*step((self.led[:, -22:][:, 11*j:11*j+10].sum(1)+self.w[:, 11+5*j]+self.w[:, 12+5*j]-.4)/.4); i = np.flatnonzero(back > .05)
+            for times in KNUCKLES[3]:
+                n = self.smooth(mesh.normals(self.smooth(new, 4), self.q)[0], 3); n /= np.linalg.norm(n, axis=1, keepdims=True); d, k = cKDTree(new[i]).query(p, k=16); k = i[k]; h = np.einsum('ijk,ijk->ij', p[:, None]-new[k], n[k])
+                far = np.where(h > 0, d, h); h = np.maximum(h+KNUCKLES[1]-KNUCKLES[2]*np.maximum(d**2-h**2, 0), (far+KNUCKLES[1])*(np.arange(16) < 3)*(h > .1*d))          # the end of a bone that stands out at a corner of the skin draws the three nearest points along
+                push = np.zeros(len(new)); np.maximum.at(push, k.ravel(), np.maximum(h, 0).ravel()); to = np.zeros_like(new); w = np.maximum(h, 0)**4; np.add.at(to, k.ravel(), ((p[:, None]-new[k])/(d[..., None]+.05)*(w*(far > 0))[..., None]).reshape(-1, 3)); all_ = np.zeros(len(new)); np.add.at(all_, k.ravel(), w.ravel())
+                way = n+KNUCKLES[4]*to/(all_[:, None]+1e-9); way /= np.linalg.norm(way, axis=1, keepdims=True); new = new+self.smooth((np.minimum(push, 1.)*back)[:, None]*way, times)*much
+        return new
+
     def rolled(self, new, c, reach, r):
         """Balls of radius `r` or a little more round c that touch the skin from outside: their middles, and how far each is from the skin."""
         h, far = FILM[0], reach+r+1.2; on = np.linalg.norm(new-c, axis=1) < far+r+1.5; q = self.q[on[self.q].all(1)]; at = np.arange(-far, far+h, h)
@@ -1195,8 +1226,7 @@ class Rig:
         left = {'L': S.step(v[:, 1]/1.6+.5), 'R': S.step(-v[:, 1]/1.6+.5)}
         for j, k in enumerate(KINDS):
             f = P.leg_weights(z, *BLUR[k[:4]])
-            tip = P.TIP[k[:4]][0]
-            roll = np.clip((x-tip+1.4)/2.2, 0, 1)*step((4.5-z)/2)
+            roll = (P.front(x, 'hind') if k[:4] == 'hind' else np.clip((x-P.TIP['fore'][0]+1.4)/2.2, 0, 1))*step((4.5-z)/2)          # digits.py says how the fingers bend
             a = 8+5*j
             much = part[k[:4]]*left[k[4]]
             W[:, a:a+3] = much[:, None]*f[:, :3]

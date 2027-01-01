@@ -61,12 +61,12 @@ def joints():
         add('upperarm', 'blade', sho, axes(elb-sho, Y, X, Y, wri-elb, Y))
         add('forearm', 'upperarm', elb, axes(wri-elb, Y, X, Y, X, Y))
         add('hand', 'forearm', wri, axes(X, Y, -Z, Y, -Y, Z))
-        add('fingers', 'hand', P.TIP['fore'], axes(X, Y, -Z, Y, -Y, Z))
+        add('fingers', 'hand', P.BALL['fore'], axes(X, Y, -Z, Y, -Y, Z))
         hip, kne, ank = P.HIND[:3]
         add('thigh', 'pelvis', hip, axes(kne-hip, Y, X, Y, X, Y))
         add('shin', 'thigh', kne, axes(ank-kne, Y, Z, Y, X, Y))
         add('foot', 'shin', ank, axes(X, Y, Z, Y, -Y, Z))
-        add('toes', 'foot', P.TIP['hind'], axes(X, Y, -Z, Y, -Y, Z))
+        add('toes', 'foot', P.BALL['hind'], axes(X, Y, -Z, Y, -Y, Z))
     for i in range(rig.TAILS):
         out.append(Joint(f'tail{i+1:02}', f'tail{i:02}' if i else 'pelvis', TAIL[i], axes(TAILAXES[i][:, 0], TAILAXES[i][:, 1], Z, Y, Y, Z)))
     return out

@@ -26,6 +26,7 @@ RINGS = 0., 6., 13., 24., 38.                           # way of the controls al
 HIPS = P.HIND[0]*[1, 0, 1]
 PIN = P.FORE[0]+(P.FORE[1]-P.FORE[0])*P.PIVOT
 GROUND = dict(hind=np.array([P.TIP['hind'][0], 4.3, 0]), fore=np.array([P.TIP['fore'][0], 4.4, 0]))        # what a foot turns about: the front of its sole
+BALL = {k: P.BALL[k]+[0, GROUND[k][1], 0] for k in GROUND}        # and what its toes bend about as it rolls off the ground
 POLE = 18.                                              # how far the points that knee and elbow face stand from hip and shoulder
 FAR = 30.                                               # how far in front of the eyes stands what they look at
 EYE = np.radians(22)                                    # how far an eye turns before its edge would show
@@ -253,13 +254,13 @@ def aim(s, kind, k, n, base):
 
 
 def foot_(s, kind, k, n, base, free=None):
-    """Heel and front of a foot on its control `base`: the heel lifts about the front of the sole, the front bends about the same line."""
+    """Heel and front of a foot on its control `base`: the heel lifts about the knuckles of the toes, which stay on the ground."""
     at = side(GROUND[kind], k)
     ctl = f"ctl_{'foot' if kind == 'hind' else 'hand'}.{n}"
     s.prop(ctl, 'heel', 0., -30, 90, '脚跟抬起，脚尖留在地上（度）')
     s.prop(ctl, 'toes', 0., -40, 130, '脚掌前端往下弯（度）')
     s.prop(ctl, 'roll', 1., 0, 1, '大臂或大腿绕自己的长轴转，让肘或膝只往一个方向弯；0：不转（只有吃竹叶这段用）')
-    s.bone(f'mch_roll_{kind}.{n}', at, base)
+    s.bone(f'mch_roll_{kind}.{n}', side(BALL[kind], k), base)
     s.drive(f'mch_roll_{kind}.{n}', 'rotation_euler', 0, 'radians(a)'+('*(1-b)' if free else ''), a=(ctl, 'heel'), **(dict(b=free) if free else {}))
     s.bone(f'mch_front_{kind}.{n}', at, base)
     s.drive(f'mch_front_{kind}.{n}', 'rotation_euler', 0, 'radians(a)', a=(ctl, 'toes'))
@@ -273,7 +274,7 @@ def hind(s, carry, k, n):
     up, low, skin = limb(s, ('thigh', 'shin'), n, 'ctl_hips', joints, roll, aim(s, 'hind', k, n, 'ctl_hips'), f'ctl_foot.{n}')
     s.bone(f'mch_foot.{n}', joints[2], low)
     s.con(f'mch_foot.{n}', 'COPY_ROTATION', roll)
-    s.bone(f'mch_toes.{n}', side(GROUND['hind'], k), f'mch_foot.{n}')
+    s.bone(f'mch_toes.{n}', side(BALL['hind'], k), f'mch_foot.{n}')
     s.con(f'mch_toes.{n}', 'COPY_ROTATION', front)
     carry.update({f'hip.{n}': 'ctl_hips', f'thigh.{n}': skin, f'shin.{n}': low, f'foot.{n}': f'mch_foot.{n}', f'toes.{n}': f'mch_toes.{n}'})
 
@@ -341,7 +342,7 @@ def fore(s, carry, k, n):
     s.drive(low, 'rotation_euler', 1, 'a*b', a=(f'mch_twist.{n}', 'TWIST_Y'), b=(ctl, 'twist'))
     s.bone(f'mch_hand.{n}', wri, low)
     s.con(f'mch_hand.{n}', 'COPY_ROTATION', roll)
-    s.bone(f'mch_fingers.{n}', at, f'mch_hand.{n}')
+    s.bone(f'mch_fingers.{n}', side(BALL['fore'], k), f'mch_hand.{n}')
     s.con(f'mch_fingers.{n}', 'COPY_ROTATION', front)
     carry.update({f'shoulder.{n}': f'mch_shoulder.{n}', f'upperarm.{n}': skin, f'forearm.{n}': low, f'hand.{n}': f'mch_hand.{n}', f'fingers.{n}': f'mch_fingers.{n}'})
     # Helper bones that make half of the turn of a joint.
@@ -350,8 +351,8 @@ def fore(s, carry, k, n):
         s.bone(f'mch_{name}.{n}', p, a)
         s.con(f'mch_{name}.{n}', 'COPY_ROTATION', f'mch_{name}_full.{n}', influence=.5)
         carry[f'{name}.{n}'] = f'mch_{name}.{n}'
-    # Digits: digits.py in bones. A front of the foot that bends far turns the roots of the digits too: `first` is their share of the turn.
-    bent = dict(a=(f'mch_fingers.{n}', f'FROM mch_hand.{n}'))
+    # Digits: digits.py in bones. A front of the foot that bends far turns the roots of the digits too: `first` is their share of the turn. Bent upwards (s < 0), as the hand rolls off the ground, they turn at the roots alone.
+    bent = dict(a=(f'mch_fingers.{n}', f'FROM mch_hand.{n}'), s=(f'mch_fingers.{n}', 'TWIST_X'))
     first = f'{digits.FIRST}*max(a-{np.radians(digits.CLOSED):.4f},0)/(a+.00001)'
     for i in range(5):
         go = side(digits.GO[i], k)
@@ -359,14 +360,14 @@ def fore(s, carry, k, n):
         c, lo, fr, hi = f'ctl_digit{i+1}.{n}', f'mch_digit{i+1}.{n}', f'mch_digit{i+1}_front.{n}', f'mch_digit{i+1}_tip.{n}'
         s.bone(c, root, f'mch_hand.{n}', to=root+go*2.4)
         s.bone(f'mch_digit{i+1}_root.{n}', root, f'mch_hand.{n}')
-        s.con(f'mch_digit{i+1}_root.{n}', 'COPY_ROTATION', f'mch_fingers.{n}', driven=(first, bent), local=True)
+        s.con(f'mch_digit{i+1}_root.{n}', 'COPY_ROTATION', f'mch_fingers.{n}', driven=(f'{digits.LAID[i]:.4f} if s<0 else {first}', bent), local=True)
         s.bone(lo, root, f'mch_digit{i+1}_root.{n}', to=root+go)
         turn = f'{{}}*clamp(a+{np.radians(FIST):.4f}*f,-1,1.6)'                      # a digit bends towards the palm
         var = dict(a=(c, 'rawRX'), f=(ctl, 'fist'))
         s.drive(lo, 'rotation_euler', 0, turn.format(f'{1-digits.UPPER:.2f}'), **var)
         s.drive(lo, 'rotation_euler', 2, 'clamp(a,-.4,.4)', a=(c, 'rawRZ'))
         s.bone(fr, mid if i in digits.SHORT else at, lo)
-        s.con(fr, 'COPY_ROTATION', f'mch_fingers.{n}', driven=(f'1-{first}', bent), local=True)
+        s.con(fr, 'COPY_ROTATION', f'mch_fingers.{n}', driven=(f'0 if s<0 else 1-{first}', bent), local=True)
         s.bone(hi, mid, fr, to=mid+go)
         s.drive(hi, 'rotation_euler', 0, turn.format(f'{digits.UPPER:.2f}'), **var)
         carry[f'digit{i+1}.{n}'], carry[f'digit{i+1}_tip.{n}'] = lo, hi
@@ -465,7 +466,7 @@ class Values:
         foot, front = (np.array([TURN@R@TURN.T for R in q]) for q in ([g.frames[3].R for g in legs], [g.toes.R for g in legs]))
         rel = foot.transpose(0, 2, 1)@front
         a = np.degrees(np.unwrap(np.arctan2(rel[:, 2, 1], rel[:, 2, 2])))
-        self.put(ctl, location=np.array([TURN@(g.frames[3](p)-p) for g in legs]), rotation=euler(foot if closed else front), heel=np.zeros(len(a)) if closed else -a, toes=a if closed else np.zeros(len(a)),
+        self.put(ctl, location=np.array([TURN@((g.frames[3] if closed else g.toes)(p)-p) for g in legs]), rotation=euler(foot if closed else front), heel=np.zeros(len(a)) if closed else -a, toes=a if closed else np.zeros(len(a)),
                  roll=np.full(len(a), float(getattr(legs[0], 'rolls', True))))
 
     def leg(self, legs, kind, k, s, n):

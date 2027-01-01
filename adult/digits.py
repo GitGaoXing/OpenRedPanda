@@ -13,6 +13,7 @@ import poses as P
 
 COUNT = 11                                              # bones of a hand: lower and upper one of every digit, then the false thumb
 NAMES = [f'digit{k}{part}' for k in range(1, 6) for part in ('', '_tip')]+['false_thumb']
+LAID = np.clip(1-(P.BALL['fore'][0]-np.array([a[0] for a in S.Paw('fore').a]))/np.array([b[0]+.3-a[0] for a, b in zip(S.Paw('fore').a, S.Paw('fore').b)]), 0, 1)          # share of the turn of the front of the foot that each digit makes as the heel of the hand lifts: those whose knuckles lie farther back leave the ground first
 UPPER = .55                                             # share of the bend that the upper bone takes
 WEB = 14                                                # how often the shares are averaged over the skin, on the net of 48,737 points
 PRESS = np.array([.12, .42, -.30])                      # way of the skin over the false thumb, left hand, cm
@@ -48,11 +49,11 @@ def joints(k, bend, spread):
 
 
 def closing(hand, toes):
-    """The bend of the whole front of the foot within the hand, as the turns of the roots of the digits and of what lies beyond. A hand that closes far bends at the roots too, or it would
-    fold along one line like a hinge. controls.py has the same as drivers."""
+    """The bend of the whole front of the foot within the hand, as the turns (5, 3, 3) of the roots of the digits and of what lies beyond. A hand that rolls off the ground bends at the roots alone.
+    One that closes far bends at the roots too, or it would fold along one line like a hinge. controls.py and web/joints.js have the same."""
     a = Rotation.from_matrix(hand[:, :3].T@toes[:, :3]).as_rotvec(); much = np.linalg.norm(a)
-    first = FIRST*max(much-np.radians(CLOSED), 0)/(much+1e-9)
-    return [Rotation.from_rotvec(a*x).as_matrix() for x in (first, 1-first)]
+    first = FIRST*max(much-np.radians(CLOSED), 0)/(much+1e-9); up = float(a[1] < 0)
+    return [Rotation.from_rotvec(a*np.asarray(x)[:, None]).as_matrix() for x in (LAID*up+first*(1-up), np.full(5, (1-first)*(1-up)))]
 
 
 def bones(b):
@@ -66,7 +67,7 @@ def bones(b):
         base, rest = closing(hand, toes)
         for k in range(5):
             at = MIDDLE[k] if k in SHORT else P.TIP['fore']*[1, 0, 1]
-            low, up = about(base, ROOT[k]*[1, side, 1]), about(rest, at*[1, side, 1])
+            low, up = about(base[k], ROOT[k]*[1, side, 1]), about(rest[k], at*[1, side, 1])
             if d[k].any():
                 one, two = (mirrored(m, side) for m in joints(k, *d[k]))
                 low, up = times(low, one), times(up, two)
