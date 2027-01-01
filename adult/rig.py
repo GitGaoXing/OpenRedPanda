@@ -144,6 +144,10 @@ HAUNCH = 3.6, 5.6, np.array([.95, .95, 1.06]), 1., 14, 24, .8       # a bare ani
                                                         # in how many turns the skin comes out to them, and rounds of smoothing at the end
 KNUCKLES = (30., 70.), .3, 1., (10, 8, 6, 5, 4, 4, 3, 2, 2, 1), 1.5  # a closed hand: degrees of bend from which on the skin of its back is laid over the bones of the fingers, and altogether; cm of skin over them, how much less a bone lifts skin beside it, and rounds of smoothing turn by turn
 HEELBONE = np.array([[-1.6, .2, -1.32], [-1.5, -.35, -2.], [-1.5, .75, -2.], [-1.4, -.5, -2.8], [-1.4, .9, -2.8]]), np.array([.2, .2, -1.9]), .7, 8, 20          # the end of the heel bone beside the ankle and the pad below it, a place within the foot, how far from there the skin lies at least, cm, in how many turns, and rounds of smoothing
+TENDON = .12, 7., .15, .2, (8, 2), 6, 1.3, .5, 119.              # the skin runs along the triceps to the point of the elbow (`pointed`): cm of skin over the muscle; how far from the elbow that reaches, cm; how far a piece of the muscle stands out when it lifts the skin in full; from what slant outwards on skin of the trunk goes along;
+                                                        # in how many turns it comes up before and after its folds are laid flat; rounds over which a push spreads, and how strongly it is taken; how far the last evening out may move a point, cm; from what angle of the elbow on the arm props the body: there its skin runs smoothly into the trunk as it is
+PLEATS = (.45, 1., 5., 30, 1., .2), (.6, 1., 4.5, 14, 1.05, .15, 3.)          # where these folds are laid flat: how far up the upper arm and how many cm above it the middle lies, cm round it, and three numbers as in UNFOLD; the same again at the end, and from how far off the elbow
+CAPPED = 1.1, .33, 1.2, 2.3, 9, 6                           # the round point over the end of the ulna: how many cm of the bone belong to it, how far the skin lies above it (a straight elbow has a seventh of it, or it becomes a knob), how sharply it is bent, cm; how far from its axis it reaches, cm; turns; rounds over which a push spreads
 HEEL = np.array([-1.5, 0, -.5]), 3.5, 12                 # where the back of the heel lies beside the ankle, how far round about the skin is evened out, cm, and in how many rounds
 GIRTH = (.95, 1.05), .1, 5, (1., .92), (2.2, 3.2), (0., .2), .6 # share of its thickness at rest that a leg keeps between two joints (fore, hind), how far beyond the joints that reaches, in how many turns;
                                                         # how much less of that there is where the leg lies folded against itself (fore, hind), up to how far from the bone (fore, hind), cm;
@@ -400,7 +404,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.knuckled(self.heeled(self.filmed(new, b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -646,7 +650,7 @@ class Flesh:
         """The bare skin over bones and muscles (laid.py)."""
         if self.laid is None:
             import laid
-            self.laid = laid.Laid(self, *self.fine); rest = self.laid.s.lay(P.standing()); up = [rest[f'ulna.{s}'][0][:, 2] for s in 'LR']; self.tips = [np.flatnonzero(z > z.max()-.35) for z in up]
+            self.laid = laid.Laid(self, *self.fine); rest = self.laid.s.lay(P.standing()); up = [rest[f'ulna.{s}'][0][:, 2] for s in 'LR']; self.tips = [np.flatnonzero(z > z.max()-.35) for z in up]; self.ends = [np.flatnonzero(z > z.max()-CAPPED[0])[::8] for z in up]
         return self.laid(new, b)
 
     def evener(self, place, times):
@@ -966,6 +970,34 @@ class Flesh:
             for _ in range(CAP[0]):
                 d = new-c; r = np.linalg.norm(d, axis=1)+1e-6
                 new = new+self.smooth((np.maximum(thick+CAP[1]*round_-r, 0)*near/r)[:, None]*d, 1)
+        return new
+
+    def pointed(self, new, b):
+        """The skin of the elbow runs slanting from the trunk along the triceps to the end of the ulna, and lies over both. Before this it sank in between arm and trunk, and the elbow was a square block with the bone standing out of it.
+        An arm that is raised has the flat muscle of `webbed` there, and a straight one that props the body runs smoothly into the trunk: of these only the point is laid over its bone."""
+        held, bones, rings = 1-getattr(b, 'lying', 0.), self.laid.s.lay(b), self.laid.m.lay(b); hull = self.laid.hull
+        if held <= 0:
+            return new
+        for j, side in enumerate('LR'):
+            g = b.legs[KINDS[j]].joints; s = 1-2*j; end = bones[f'ulna.{side}'][0][self.ends[j]]; c = g[2]+.25*(end.mean(0)-g[2]); out = s*b.chest.R[:, 1]
+            mine = step((self.v[:, 1]*s+.3)/.6)*(1-step(self.w[:, [11+5*j, 12+5*j]].sum(1)/.5))*(1-step(self.w[:, 7]/.3))*held; arm = step((self.w[:, 8+5*j:12+5*j].sum(1)+self.w[:, 46+2*j:48+2*j].sum(1)-.3)/.3)
+            u, w = g[1]-g[2], g[3]-g[2]; bent = np.degrees(np.arccos(u@w/np.linalg.norm(u)/np.linalg.norm(w))); down = (1-min(1., 2.2*float(self.lifted(b, KINDS[j]))))*(1-step((bent-TENDON[8])/10))
+            if down:
+                line = np.concatenate([rings[k] for k, n in enumerate(self.laid.m.names) if n[0].startswith('triceps') and n[2] == side]); at = line.mean(1); i = np.linalg.norm(at-g[2], axis=1) < TENDON[1]; line, at = line[i], at[i]
+                thick = np.maximum(np.linalg.norm(line-at[:, None], axis=2).min(1)+TENDON[0], .3); x = line.reshape(-1, 3); hull.set(new); bare = np.where(hull.outside(x), cKDTree(new).query(x)[0], 0).reshape(len(at), -1).max(1); bare = step(bare/TENDON[2])*down
+                for turn, times in enumerate(TENDON[4]):
+                    for _ in range(times):
+                        e = new-c; d = np.linalg.norm(e, axis=1)+1e-6; i = np.flatnonzero((mine > 0) & (d < TENDON[1]+2)); w = e[i]/d[i, None]; t = w@(at-c).T; q = thick**2-((at-c)**2).sum(1)+t**2
+                        far = (np.where((t > 0) & (q > 0), t+np.sqrt(np.maximum(q, 0)), 0)-(TENDON[1]+2)*(1-bare)).max(1); push = np.zeros_like(new)          # seen from within the elbow: where the muscle ends
+                        push[i] = (np.clip(far-d[i], 0, 1)*mine[i]*step((TENDON[1]-d[i])/3.5)*np.maximum(arm[i], step((w@out-TENDON[3])/.4)))[:, None]*w; new = new+self.smooth(push, TENDON[5])*TENDON[6]
+                    if not turn:
+                        up, above, reach, *flat = PLEATS[0]; near = step((reach-np.linalg.norm(new-g[2]-up*(g[1]-g[2])-[0, 0, above], axis=1))/2)*mine*down; new = self.laid_flat(new, near, *flat)
+            way = end[np.argsort(-((end-c)@(end.mean(0)-c)))[:max(len(end)//3, 3)]].mean(0)-c; way /= np.linalg.norm(way); far = ((end-c)@way).max()+CAPPED[1]*(1-.85*step((bent-85)/45))
+            for _ in range(CAPPED[4]):                   # few points of the skin lie there when the elbow is bent: they come up along the bone, and as far as the smooth skin between them needs it
+                e = self.smooth(new, 1)-c; h = e@way; off = np.linalg.norm(e-h[:, None]*way, axis=1)
+                new = new+self.smooth((np.clip(far-off**2/(2*CAPPED[2])-h, 0, 1)*step(h/.6)*step((CAPPED[3]-off)/.8)*mine*arm)[:, None]*way, CAPPED[5])*1.6
+            if down:
+                up, above, reach, *flat, clear = PLEATS[1]; near = step((reach-np.linalg.norm(new-g[2]-up*(g[1]-g[2])-[0, 0, above], axis=1))/2)*step((np.linalg.norm(new-g[2], axis=1)-clear)/1.5)*mine*down; go = self.laid_flat(new, near, *flat)-new; new = new+go*np.minimum(1, TENDON[7]/(np.linalg.norm(go, axis=1)+1e-6))[:, None]
         return new
 
     def heeled(self, new, b):
