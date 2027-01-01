@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import splu
+from scipy.interpolate import PchipInterpolator
 from scipy import ndimage
 from scipy.spatial import cKDTree
 import shape as S
@@ -173,6 +174,9 @@ BELLY = np.array([(3, 0), (8, .4), (12, .9), (22, .9), (30, 0)])          # the 
 FLANK = np.array([(0, 0), (6, 1.5), (11, 2.7), (15, 2.7), (24, 0)])          # along x: cm by which the soft flank gives way to a thigh that is folded up against it, or it would swallow the knee; the corner of the belly beside the groin goes along, or the crease there folds over
 CHIN = (44.8, 16.3), 2.5, 30, 1.05, .1, 7.                 # where the chin meets the throat at rest, x and z; cm round it within which folded skin is laid flat, in how many rounds; as in UNFOLD; how far from the middle, or the cheeks grow thin
 CORNERS = np.array([(15.5, 4.7, 14.), (32., 4.7, 14.)]), 5., .6, 50, 1.1, .1     # the same where the belly runs into groin and armpit, x, y and z at rest; cm round them; from what share of the trunk on, or elbow and knee would be worn off; rounds and the last two as in UNFOLD
+KNEES = dict(back=[(-9, 0), (-5, -.8), (-2, -2.8), (.5, -4.2), (2.5, -2.4), (4.7, -.1), (6, -.1), (8.5, -.9), (10.5, 0)],      # the hind legs of a trunk that stands upright: cm by which the skin comes out behind and in front of the leg and at its sides;
+             front=[(-7, 0), (-3.5, -1.2), (-.3, .9), (1.5, .2), (3.5, -.7), (6, -.4), (9, 0)],                     # first the place, cm from the knee down the shank, or, below nothing, up the thigh. Evened out afterwards, less than half of it is left
+             side=[(-7, 0), (-3, -.35), (-.3, .45), (2.5, -.5), (5.5, -.2), (9, 0)]), (98, 18), 4                  # from what angle of the knee on, and over how many degrees; rounds
 BEHIND = (43., 4.3, 22.), 4., 40, 1.05, .1                 # the same right behind the foot of the ear, where the neck comes up against it as the head turns back
 POCKET = .3, 7., 80, 1.08, .1, 12, .3, .3                # behind the knee of an animal that sits, where the flank runs into the thigh: how far from knee to hip its middle lies; four numbers as in CHIN; rounds for the way the skin faces there; from what share of the shank on skin may only be filled, not worn off; how much the whole place is evened out at the end
 INWARD = 4.5, 7.5, .5                                    # cm beside the middle where a knee counts as swung in, and where not at all, and how much farther out the skin of the flank then lies than that of the leg
@@ -405,7 +409,7 @@ class Flesh:
             pressed, new = new, self.limbed(self.armed(new, b), b)
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
-            new = self.capped(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            new = self.capped(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b); new = self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
             return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
@@ -600,10 +604,15 @@ class Flesh:
         new = new.astype(x.dtype); new[k] = x
         return new
 
+    @staticmethod
+    def upright(b):
+        """How far the trunk stands upright on the hind legs, 0 to 1."""
+        return float(step(np.clip((b.back[1].R[2, 0]/2+b.back[2].R[2, 0]/2-.35)/.55, 0, 1)))*(1-getattr(b, 'lying', 0.))*(1-(getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.))
+
     def sagged(self, new, b):
         """What fills the belly is soft. In a trunk that stands upright it sinks towards the pelvis and comes out in front and at the sides, so that the trunk grows wider from the chest down.
         Without that it is a tube, for on four feet the belly hangs between chest and pelvis and is as deep as the chest. An animal that sits rests its belly on its lap and is left as it is."""
-        up = float(step(np.clip((b.back[1].R[2, 0]/2+b.back[2].R[2, 0]/2-.35)/.55, 0, 1)))*(1-getattr(b, 'lying', 0.))*(1-(getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.))
+        up = self.upright(b)
         if not up:
             return new
         x, y, z = self.v.T; (at, half), (out, wide) = SAGS; front = step((19-z)/3)
@@ -618,6 +627,23 @@ class Flesh:
         for s in (1, -1):
             near = step((RUMP[1]-np.linalg.norm(new-root-RUMP[0]*[1, s, 1], axis=1))/RUMP[2])*up; new = new+(self.smooth(new, RUMP[3])-new)*self.smooth(near[:, None], 6)
         return new
+
+    def kneed(self, new, b):
+        """Hind legs that carry the whole animal are stretched: the loose skin behind the knee is drawn in to the muscles, the kneecap stands out in front, and the shank tapers down to the heel.
+        Without that the skin runs straight down from the rump to the heel, three centimetres behind the muscles, and the leg is a post."""
+        up, go, n = self.upright(b), np.zeros_like(new), None
+        for j, s in ((2, 1), (3, -1)):
+            g = b.legs[KINDS[j]]; on = up*float(step((g.angles['knee']-KNEES[1][0])/KNEES[1][1]))
+            if not on:
+                continue
+            if n is None:
+                n = self.smooth(mesh.normals(new, self.q)[0], 6); n /= np.linalg.norm(n, axis=1, keepdims=True)
+            hip, knee, ankle = (np.asarray(p, float) for p in g.joints[:3]); thigh, shank = unit((knee-hip)[None])[0], unit((ankle-knee)[None])[0]
+            fore_ = unit((thigh-shank)[None])[0]; out = np.cross(shank, fore_); out = unit(out[None])[0]*np.sign(out[1])*s; e = new-knee
+            at = np.where(e@(thigh+shank) < 0, e@thigh, e@shank); way = {k: PchipInterpolator(*np.array(c, float).T)(np.clip(at, c[0][0], c[-1][0])) for k, c in KNEES[0].items()}
+            f, o = n@fore_, n@out; mine = step((self.w[:, 8+5*j:13+5*j].sum(1)-.15)/.5)*on
+            go += ((way['front']*np.clip(f, 0, 1)**1.5-way['back']*np.clip(-f, 0, 1)**.8)*mine)[:, None]*fore_+(way['side']*o*np.abs(o)*mine)[:, None]*out
+        return new if n is None else new+self.smooth(go, KNEES[2])
 
     def webbed(self, new, b):
         """The flat muscle from the point of the elbow to the side of the chest (tensor fasciae antebrachii) and the loose skin on it: without it the elbow of a raised arm hangs below the arm like a knob."""
