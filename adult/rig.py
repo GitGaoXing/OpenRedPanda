@@ -16,6 +16,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 import shape as S
 import digits
+import gloves
 import muscles
 import mesh
 import poses as P
@@ -144,6 +145,10 @@ LEAN = dict(slack=(32., 3.5, 13., 7.),                   # behind the elbow
             seat=(np.array([.4, .7, 0]), .3), thigh=(np.array([0, .3, -.6]), np.array([-.3, .3, -.9])))      # how much smaller cushion and thighs of an animal that sits are than sitting.py and sleeping.py say
 HAUNCH = 3.6, 5.6, np.array([.95, .95, 1.06]), 1., 14, 24, .8       # a bare animal that sits: cm that the thigh is thick at knee and hip, how large its cushion is beside that of the fur, how softly they run into each other,
                                                         # in how many turns the skin comes out to them, and rounds of smoothing at the end
+CUFF = 3.8, 1.8, 500, .5, .40, 4., (30, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 3), .15, 2.      # round the wrist of a lifted hand the skin is evened out: cm about the joint, over how many cm that fades, rounds, and how far a round goes in and out again; then it comes up over the bones: cm about the joint, rounds of smoothing turn by turn, cm of skin over them; last, how far along the foot this reaches: cm beyond the place where the digits begin, which keep their own skin
+ALOFT = 1.6                                             # a hand that is lifted by 1/1.6 of its way has the skin of a hand in the air
+FINGERED = 37.6, 1.4                                    # from where on along the foot, and over how many cm, the digits of a lifted hand get their own skin
+SPAN = 4.5, 8., np.array([-2., -1., 2.]), .5, 24, .8      # the dip between the knee of a seated animal and its flank: radius of the ball that goes into it, how far about its middle this reaches, cm; that middle seen from the knee; how far below the knee it ends; rounds in which it is evened out, and how far about the kneecap it is not
 KNUCKLES = (30., 70.), .3, 1., (10, 8, 6, 5, 4, 4, 3, 2, 2, 1), 1.5  # a closed hand: degrees of bend from which on the skin of its back is laid over the bones of the fingers, and altogether; cm of skin over them, how much less a bone lifts skin beside it, and rounds of smoothing turn by turn
 HEELBONE = np.array([[-1.6, .2, -1.32], [-1.5, -.35, -2.], [-1.5, .75, -2.], [-1.4, -.5, -2.8], [-1.4, .9, -2.8]]), np.array([.2, .2, -1.9]), .7, 8, 20          # the end of the heel bone beside the ankle and the pad below it, a place within the foot, how far from there the skin lies at least, cm, in how many turns, and rounds of smoothing
 TENDON = .12, 7., .15, .2, (8, 2), 6, 1.3, .5, 119.              # the skin runs along the triceps to the point of the elbow (`pointed`): cm of skin over the muscle; how far from the elbow that reaches, cm; how far a piece of the muscle stands out when it lifts the skin in full; from what slant outwards on skin of the trunk goes along;
@@ -298,6 +303,7 @@ class Flesh:
         self.free *= 1-step((1.6-v[:, 2])/1.)
         self.balls = {k: np.max([rig.skin.leg_fur(P.LEGS[k][0][:, 2], k, np.tile(way, (len(P.LEGS[k][0]), 1))) for way in ([1, 0, 0], [-1, 0, 0], [0, 1, 0])], 0) for k in ('fore', 'hind')}
         self.n_ = n
+        self.glove = gloves.fitted(self.v, step(self.w[:, [10, 11, 12, 15, 16, 17]].sum(1)/.6), self.g).astype('f') if self.lean else None
         lift = np.interp(v[:, 0], *BELLY.T)*step(-n[:, 2]/.8)
         self.flank = self.smooth(np.c_[0*lift, -np.interp(v[:, 0], *FLANK.T)*np.clip(v[:, 1]/4, -1, 1)*(1-step((n[:, 2]-.2)/.6)), lift]*self.w[:, :7].sum(1)[:, None], 6)          # the back stays as broad as it is
         self._raised()
@@ -425,9 +431,11 @@ class Flesh:
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
             new = self.capped(self.parted(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b), b); new = self.snug(self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
+            if sits:
+                new = self.spanned(new, b, sits*(1-lying))
             return self.corded(new+(pressed-new)*lying if lying else new, b, turn), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
-        rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
+        rest = (self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v)+self.gloved(b, self.v, self.glove)
         p = np.einsum('ijk,ik->ij', G[:, :, :3], rest)+G[:, :, 3]
         U, _, V = np.linalg.svd(G[:, :, :3])
         new = self.smooth(p, self.TIMES)+np.einsum('ijk,ik->ij', U@V, self.delta)
@@ -518,7 +526,7 @@ class Flesh:
             return new
         rig, reads, off, middle, near = self.under
         with LOCK:                                      # `place` runs in several threads at once, and laid.py keeps the flesh of the last pose
-            skin = reads@rig.flesh.shape(b, T)[0]
+            under = copy.copy(b); under.furred = True; skin = reads@rig.flesh.shape(under, T)[0]
         U, _, V = np.linalg.svd(np.einsum('ijk,ijl->ikl', skin[near]-skin[near].mean(1, keepdims=True), middle)); U[:, :, 2] *= np.sign(np.linalg.det(U@V))[:, None]
         go = self.smooth((much*self.loose)[:, None]*(skin+np.einsum('ijk,ik->ij', U@V, off)-new), CARRIED[2])*self.free[:, None]; new, far = new+go, step(np.linalg.norm(go, axis=1)/.3)
         for _ in range(CARRIED[3]):                     # skin that folds over by that is laid flat again, as in `unfolded`
@@ -1240,6 +1248,15 @@ class Flesh:
                 new = self.unwaisted(new, g, j, 1-open_)
         return new
 
+    def spanned(self, new, b, much):
+        """The loose skin of the flank runs over onto the knee of an animal that sits, as in hairless cats: a broad shallow dip and not a line cut round the kneecap."""
+        bones = self.laid.s.lay(b)
+        for j, s in ((2, 1), (3, -1)):
+            knee = np.asarray(b.legs[KINDS[j]].joints[1], float); c = knee+SPAN[2]*[1, s, 1]; far = np.linalg.norm(new-c, axis=1)
+            near = self.smooth((step((SPAN[1]-far)/2.5)*step((new[:, 2]-knee[2]+SPAN[3])/2)*step((self.v[:, 1]*s+.5)/1.5)*(1-step(self.w[:, 8:18].sum(1)/.3)))[:, None], 4)[:, 0]
+            to = self.film(new, c, near, SPAN[1], SPAN[0]); cap = bones['patella.'+'RL'[s > 0]][0].mean(0); to = to+(self.smooth(to, SPAN[4])-to)*(near*step((np.linalg.norm(new-cap, axis=1)-SPAN[5])/2))[:, None]; new = new+(to-new)*much
+        return new
+
     def unwaisted(self, new, g, j, much):
         """Between the round end of a folded elbow and the flesh of the forearm no waist stays: seen from any side the skin runs straight from one to the other."""
         long = np.linalg.norm(g[3]-g[2]); u = (g[3]-g[2])/long; to = g[1]-g[2]; to = unit((to-to@u*u)[None])[0]; side = np.cross(u, to)
@@ -1293,9 +1310,20 @@ class Flesh:
                 new = new+self.smooth(push, wide)
         return new
 
+    @staticmethod
+    def aloft(b):
+        """How far each hand counts as lifted: altogether once it is a little way up."""
+        return [float(step(ALOFT*x)) for x in getattr(b, 'hands', (0, 0))]
+
+    @staticmethod
+    def gloved(b, v, glove):
+        """How far the skin of the hands goes in onto bones and muscles as they are lifted: see gloves.py. The base of the fur does not take part in that."""
+        up = Flesh.aloft(b)
+        return 0. if glove is None or getattr(b, 'furred', False) or not any(up) else glove*np.where(v[:, 1:2] > 0, *up).astype('f')
+
     def __call__(self, b, T):
         G = blend(self.led, T, digits.bones(b))
-        p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v)+G[:, :, 3]
+        p = np.einsum('ijk,ik->ij', G[:, :, :3], self.v+self.gloved(b, self.v, self.glove))+G[:, :, 3]
         return self.much@(self.shape(b, T)[0]-p)
 
 
@@ -1350,6 +1378,13 @@ class Rig:
         v, q = self.v, self.q
         self.palm = step((sum(self.w[:, 8+5*j+k] for j in (0, 1) for k in (3, 4))-.5)/.4)        # the hands
         self.palms = np.flatnonzero(self.palm > 0)
+        self.glove = gloves.fitted(v, step(self.w[:, [10, 11, 12, 15, 16, 17]].sum(1)/.6), averages(q, len(v))).astype('f') if self.skin.lean else None
+        if self.skin.lean:
+            self.wrists = np.flatnonzero((np.linalg.norm(v*[1, 0, 1]+np.abs(v)*[0, 1, 0]-P.FORE[3], axis=1) < 6.5) & (self.w[:, 8:18].sum(1) > .5))
+            g = averages(q, len(v))[self.wrists][:, self.wrists]; self.cuff = diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1e-6))@g
+            at = np.full(len(v), -1); at[self.wrists] = np.arange(len(self.wrists)); self.cuffs = at[q][(at[q] >= 0).all(1)]; self.halves = []
+            for s in (1, -1):
+                h = v[self.wrists, 1]*s > 0; self.halves.append((np.cumsum(h)-1)[self.cuffs[h[self.cuffs].all(1)]])
         self.knuckles = q[(self.palm[q] > 0).any(1)]
         g = averages(q, len(v))[self.palms][:, self.palms]; self.near = diags(1/np.maximum(np.asarray(g.sum(1)).ravel(), 1e-6))@g
 
@@ -1566,6 +1601,7 @@ class Rig:
             if much:
                 w = self.w[:, 8+5*j+3]+self.w[:, 8+5*j+4]
                 p[:, 0] += much*.45*np.maximum(P.FORE[3][0]-p[:, 0], 0)*w
+        p += self.flesh.gloved(b, v, self.glove)
         if look.breath:
             p += (look.breath*self.ribs)[:, None]*self.n
         small = look.nose or look.brow or look.puff
@@ -1593,6 +1629,7 @@ class Rig:
             J = Q.astype('f')
         out = np.einsum('ijk,ik->ij', G[:, :, :3], p)+G[:, :, 3]+self.flesh(b, T)
         pressed = self.closed(out, b)
+        self.fingered(out, b); self.cuffed(out, b)
         sits = getattr(b, 'sits', 1.) if getattr(b, 'seat', None) is not None else 0.
         if sits and self.skin.lean:                      # the fine skin between the legs and the tail, read from the coarse one, stays above the ground too
             low = .5*GROUND
@@ -1624,6 +1661,42 @@ class Rig:
                 lift += .5*(self.near@lift-lift)
             out[i] += (lift[:, None]*back).astype(out.dtype); pressed += (np.minimum(2*on, 1)*(1-upper)).astype('f')
         return pressed
+
+    def fingered(self, out, b):
+        """The digits of a bare hand that is lifted stand apart, also when it closes: see `bent` in gloves.py."""
+        up = self.flesh.aloft(b)
+        if not self.skin.lean or not any(up):
+            return
+        m = self.flesh.laid.s.frames(b)
+        for j, (side, s) in enumerate((('L', 1), ('R', -1))):
+            if up[j]:
+                h = np.flatnonzero(self.v[self.wrists, 1]*s > 0); i = self.wrists[h]; u = self.led[i][:, -22:][:, 11*j:11*j+10]; k = np.array([1, s, 1.])
+                f = np.array([m['hand', 0, 0, side]]+[m['hand', d+1, t, side] for d in range(5) for t in (0, 1)]+[m['radius', side]]); f = np.concatenate([f[:, :, :3]*k*k[:, None], f[:, :, 3:]*k[:, None]], 2)
+                out[i] = (gloves.bent(out[i].astype(float)*k, (self.v[i]+self.glove[i])*k, np.c_[1-np.clip(u.sum(1), 0, 1), u], up[j]*step((self.v[i, 0]-FINGERED[0])/FINGERED[1]), f, self.cuff[h][:, h], self.halves[j])*k).astype(out.dtype)
+
+    def cuffed(self, out, b):
+        """Round the wrist of a bare hand that is lifted the skin runs evenly from the forearm onto the hand. The heel of the hand, which stood at a right angle to the forearm, would stay there as a corner."""
+        up = self.flesh.aloft(b)
+        if not self.skin.lean or not any(up):
+            return
+        i = self.wrists; x = out[i].astype(float); much = 0
+        for j, k in enumerate(KINDS[:2]):
+            much = much+up[j]*step((CUFF[0]-np.linalg.norm(x-np.asarray(b.legs[k].joints[3]), axis=1))/CUFF[1])*(self.v[i, 1]*(1-2*j) > 0)
+        much = (much*step((FINGERED[0]+CUFF[8]-self.v[i, 0])/FINGERED[1]))[:, None]
+        for _ in range(CUFF[2]):
+            x = x+(self.cuff@x-x)*much*CUFF[3]; x = x-(self.cuff@x-x)*much*CUFF[4]
+        bones = self.flesh.laid.s.lay(b); q = self.cuffs
+        for j, side in enumerate('LR'):                  # and over the bones that lie close below it
+            if not up[j]:
+                continue
+            p = np.concatenate([y[0] for k, y in bones.items() if k.endswith('.'+side) and ('digit' not in k and k.startswith('hand, ') or k.startswith(('radius', 'ulna')))]); p = p[np.linalg.norm(p-np.asarray(b.legs[KINDS[j]].joints[3]), axis=1) < CUFF[5]]
+            for times in CUFF[6]:
+                n = mesh.normals(x, q)[0]; d, k = cKDTree(x).query(p, k=6); h = np.einsum('ijk,ijk->ij', p[:, None]-x[k], n[k]); h = (h+CUFF[7])*(np.sqrt(np.maximum(d**2-h**2, 0)) < .35)
+                push = np.zeros(len(x)); np.maximum.at(push, k.ravel(), np.clip(h, 0, .8).ravel())
+                for _ in range(times):
+                    push = np.maximum(self.cuff@push, .6*push)
+                x = x+(push[:, None]*much)*n; x = x+.5*(self.cuff@x-x)*much
+        out[i] = x.astype(out.dtype)
 
     def combed(self, out, R):
         """The fur of the hands keeps its angle to the skin. Over the knuckles of a closed hand the skin turns farther than the mean of its bones, and the short hair there would run under it."""

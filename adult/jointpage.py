@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 WORKERS = min(4, os.cpu_count() or 1)
 STEPS = 11                                              # places at which a slider is tried
 MOST = 8                                                # bones for a point while a slider is dragged
-PROGRAMS = 'audit animal fur coat shape panda skin surface mouth muscles poses sheet earmove rear oblique lips mesh grid topo paint unwrap motion bamboo sitting sleeping glancing food device made rig digits face posed jointed laid fat bones anatomy'.split()
+PROGRAMS = 'audit animal fur coat shape panda skin surface mouth muscles poses sheet earmove rear oblique lips mesh grid topo paint unwrap motion bamboo sitting sleeping glancing food device made rig digits face posed jointed laid fat bones anatomy gloves'.split()
 CLIPS = dict(walk_side='走路', idle='站定', yawn='打哈欠', eat='坐着吃苹果', leaves='坐着吃竹叶', sleep='抱着尾巴睡觉', tilt='歪头', glance='回头看', threat='站起来恐吓')
 
 # ---------------------------------------------------------------- the sliders
