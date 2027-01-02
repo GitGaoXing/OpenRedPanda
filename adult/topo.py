@@ -418,7 +418,9 @@ def draft(skin):
     first = len(C.q)
     legs(C, I, hold, skin)
     C.q[first:] = [f[::-1] for f in C.q[first:]]          # their rings run the other way round
-    tail(C, I, G, skin)
+    first = len(C.v); tail(C, I, G, skin)
+    if skin.lean:                                       # a thin cord: points that slide to the middle of their neighbours would draw its tip in
+        hold.update({k: C.v[k] for k in range(first, len(C.v)) if C.v[k][0] < -4})
     v, q = np.array(C.v), np.array(C.q)
     held = np.zeros(len(v), bool)
     for k, p in hold.items():
@@ -484,8 +486,8 @@ def toes(C, end, paw):
 def tail(C, I, G, skin):
     s, line = A.axis()
     size = np.interp(s, *A.TAIL.T)
-    end = s[-1]+size[-1]-skin.TAIL
-    at_ = np.linspace(3.5, end-1.4, TAIL+1)
+    end = S.TAILEND if skin.lean else s[-1]+size[-1]-skin.TAIL
+    at_ = np.linspace(3.5, end-(.9 if skin.lean else 1.4), TAIL+1)
     way = unit(np.gradient(line, axis=0))
     rows = []
     a = np.linspace(0, np.pi, 9)
@@ -519,7 +521,7 @@ def tail(C, I, G, skin):
         C.q += [(rim[k], rim[k+1], new[k+1], new[k]) for k in range(8)]
         rim = new
     g = {**dict(zip([(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (3, 2), (4, 2), (4, 1), (4, 0)], rim))}
-    tip = np.array([line[-1, k] for k in range(3)])+(end-s[-1])*way[-1]
+    tip = np.array([np.interp(end, s, line[:, k]) for k in range(3)]) if skin.lean else np.array([line[-1, k] for k in range(3)])+(end-s[-1])*way[-1]
     P = lambda k: C.v[g[k]]
     for i in (1, 2, 3):
         edge = P((i, 2)); mid = P((0, 0))*(1-i/4)+P((4, 0))*i/4
@@ -758,6 +760,8 @@ def nets(skin, levels):
     hold = np.where(ringed, hold, np.where(v[:, 2] < 4, .2, .6)*hold)              # what is no feature may move from here on
     hold[(tag[:, 0] == 1) & (tag[:, 2] == 1)] = .9
     hold[(held > 0) & ~ringed & (np.linalg.norm(v-corner, axis=1) < 3.2)] = .98          # and the bend behind the corner of the mouth
+    if skin.lean:
+        hold[(held > 0) & (v[:, 0] < -4)] = .98          # the bare tail
     for n in range(1, levels+1):
         v, q, tag, hold = finer(v, q, tag, hold, feature)
         mid = np.abs(v[:, 1]) < 1e-9

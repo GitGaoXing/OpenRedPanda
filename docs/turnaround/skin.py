@@ -4,7 +4,8 @@ The outline of every other sheet is the outer edge of the fur. Here the skin is 
 Three things hold the depth down to a narrow range: the bones of the size table must lie inside the skin, the ribcage of the mounted skeleton is 9.5 cm wide,
 and the volume of the skin has to weigh what an adult weighs (3.7 to 6.2 kg, animaldiversity.org; nine captive adults 3.7 to 6.0, mean 4.65, Makungu 2015).
 The flank is no deeper in fur than the back: with 4 cm there the waist was 8.5 cm wide and 13 cm deep, and the animal looked starved from the front.
-The lower hind leg follows the soft-tissue edge on the radiographs of the same paper, scaled by the length of the tibia. The rest of the skin was not measured on any animal."""
+The lower hind leg follows the soft-tissue edge on the radiographs of the same paper, scaled by the length of the tibia. The thickness of the bare tail was measured on photographs of red pandas that had lost its hair.
+The rest of the skin was not measured on any animal."""
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 import shapely
@@ -25,7 +26,9 @@ JAW = np.array([(5.6, 0, .5, .6), (10, 0, .6, .7), (13.62, 0, .3, .3)])
 FORE = np.array([(0, .35, .35, .4), (2.5, .9, .9, 1.1), (6, 1.3, 1.1, 1.4), (10, 2.3, 1.1, 1.7), (15, 3.1, 2.5, 2.3), (21.5, 2.7, 2.5, 2.3)])
 HIND = np.array([(0, .35, .35, .4), (2.5, .8, .7, 1.15), (4.4, .9, .75, 1.4), (6, .85, 1.7, 1.45), (8.5, .4, 3.4, 1.6), (10.5, .35, 3.7, 1.7), (15, 1.8, 3.6, 1.9), (22, 2.2, 2.7, 1.9)])
 FOOT = (.55, .55, .35)                      # over the toes, at the sides, wool of the sole
-TAIL = np.array([(0, 1.75), (4, 2.85), (12, 3.65), (25, 3.95), (34.9, 3.45), (37.2, 2.47), (38.4, 0.74)])
+# Tail, way along it. Its bare cord is 1.5 to 1.8 cm thick from a quarter of its length to the middle, measured on photographs of two red pandas that had lost the hair there (see README.md). Towards the rump, where the bellies of its muscles lie,
+# it grows thicker as in other carnivores; that part was not measured.
+TAIL = np.array([(0, 1.9), (3, 2.95), (6, 3.55), (10, 3.87), (14, 4.), (18, 4.07), (25, 4.19), (31, 4.16), (34.9, 3.61), (37.2, 2.47), (38.4, 0.74)])
 
 
 GROW, BASE = np.r_[np.full(4, A.SIZE), 1, 1, 1], A.grown(A.HEAD)       # the head tables in the measure of the animal
@@ -69,7 +72,10 @@ def solids():
     s, p = A.axis()
     r = PchipInterpolator(*A.TAIL.T)(s)
     k = s < A.TAILBONES                               # the last hairs reach further than the bones
-    out['tail'] = (p, r), (p[k], np.maximum(r-depth(TAIL, s)[:, 0], .5)[k])
+    out['tail'] = (p, r), (p[k], np.maximum(r-depth(TAIL, s)[:, 0], .35)[k])
+    # The rump narrows into the thin cord of the tail over 7 cm, without a step.
+    q = out['trunk'][1]; cord, thin = out['tail'][1]; c = np.interp(-q[:, 0], -cord[:, 0], cord[:, 2]); t = np.interp(-q[:, 0], -cord[:, 0], thin); w = np.clip((4-q[:, 0])/7, 0, 1); w = (w*w*(3-2*w))[:, None]
+    q[:, 1:4] += (np.stack([c+t, c-t, t], 1)-q[:, 1:4])*w
     return out
 
 
@@ -205,7 +211,7 @@ ROWS = [  # place, depth of the fur, length of the hair, where it comes from
     ('大腿、大臂外侧', row(HIND, 15)[3], '3–4', '估；肘尖约 1.1，膝盖前面只有约 0.2'),
     ('小腿、小臂', row(HIND, 6)[3], '约 2', '小腿照 X 光片，后面更厚；小臂照小腿估'),
     ('脚背', FOOT[0], '约 1', '估；脚底短绒厚约 0.4'),
-    ('尾巴', row(TAIL, 20)[1], '4–5', '尾骨很细，粗细几乎全是毛；估'),
+    ('尾巴', row(TAIL, 20)[1], '4–5', '尾骨和薄肌肉；照三张没毛的尾巴量'),
     ('头顶', row(HEAD, 4)[1]*A.SIZE, '约 2.5', '估；头骨上只有薄肉'),
     ('脸颊', row(HEAD, 5)[2]*A.SIZE, '约 4', '颧骨宽 8.1（两个头骨）加薄肉'),
     ('嘴套、鼻梁', row(HEAD, 13)[1]*A.SIZE, '0.5 以下', '照片里毛很短')]
