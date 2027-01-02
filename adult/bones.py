@@ -5,7 +5,7 @@
 `audit_bones.py` measures in all motions whether they lie under the skin and stay together, and draws them through the skin without Blender.
 
 Measured on the mounted skeleton of one adult Ailurus styani, looked at from all sides in the viewer of its page (https://sketchfab.com/3d-models/ab29aaccbfdc4160bbf77b312b0fd6f2);
-only lengths, widths and places were read off, the solids are built here from tubes, plates and balls. Checked against Makungu et al. 2015 (foreleg, doi 10.4102/ojvr.v82i1.953; hind leg, doi 10.1111/ahe.12077)
+only lengths, widths and places were read off, the solids are built here from tubes, plates and balls. Skull, lower jaw and teeth have a file of their own, `skull.py`. Checked against Makungu et al. 2015 (foreleg, doi 10.4102/ojvr.v82i1.953; hind leg, doi 10.1111/ahe.12077)
 and, for the number of bones, against Roberts & Gittleman 1984 and Lynch et al. 2019: 7 vertebrae of the neck, 14 of the chest with a pair of ribs each, 6 of the loin, 3 of the sacrum, up to 19 of the tail.
 
 The body of this animal is not that of the skeleton: the trunk is shorter and the head larger (AGENTS.md, "Deliberate exaggerations"). The bones follow the body: see `SIZES`.
@@ -99,10 +99,10 @@ def solid(parts, step_=.07, blend=.12, holes=()):
     n = np.ceil((hi-lo)/step_).astype(int)+1
     G = np.stack(np.meshgrid(*[np.arange(k) for k in n], indexing='ij'), -1).reshape(-1, 3)*step_+lo
     F = np.full(len(G), 3.)
-    for f, a, b in parts:
-        i = np.flatnonzero(((G > a-3*blend) & (G < b+3*blend)).all(1)); x = f(G[i]); y = F[i]
-        h = np.maximum(blend-abs(x-y), 0)/blend
-        F[i] = np.minimum(x, y)-h*h*blend/4
+    for f, a, b, *own in parts:                          # a fourth member is the width of this part's own seam
+        w = own[0] if own else blend; i = np.flatnonzero(((G > a-3*w) & (G < b+3*w)).all(1)); x = f(G[i]); y = F[i]
+        h = np.maximum(w-abs(x-y), 0)/w
+        F[i] = np.minimum(x, y)-h*h*w/4
     for f, a, b in holes:
         i = np.flatnonzero(((G > a-2*blend) & (G < b+2*blend)).all(1)); x = -f(G[i]); y = F[i]
         h = np.maximum(blend/2-abs(x-y), 0)/(blend/2)
@@ -271,55 +271,6 @@ def sk(e, up, side=0.):
     return np.stack([M.JOINT[0]+.91*(c*e+s*up), .91*side, M.JOINT[2]+.91*(-s*e+c*up)], -1)
 
 
-def skull():
-    turn = np.array([sk(1, 0)-sk(0, 0), sk(0, 0, 1)-sk(0, 0), sk(0, 1)-sk(0, 0)]).T/.91
-    egg = lambda e, up, r, side=0.: ball(sk(e, up, side), np.array(r)*.91, turn)
-    out = [egg(-1.0, 1.75, (2.35, 1.95, 1.85)), egg(.7, 1.95, (2.6, 1.55, 1.65)), egg(-1.5, .45, (1.6, .95, .7)),                                                                                                                 # brain case
-           tube(sk([-3.1, -2.6, -1.2, .3, 1.8], [2.0, 2.9, 3.62, 3.72, 3.3]), [.14, .2, .2, .2, .16], .12),                                                                                       # crest on the crown
-           tube(sk([-3.1, -2.95, -2.2, -1.3], [2.1, 1.7, .6, -.1], [0, .9, 1.5, 1.6]), [.18, .2, .22, .2]), tube(sk([-3.1, -2.95, -2.2, -1.3], [2.1, 1.7, .6, -.1], [0, -.9, -1.5, -1.6]), [.18, .2, .22, .2]),
-           egg(2.6, 1.9, (1.9, 1.15, 1.35)), tube(sk([2.6, 3.8, 5.2, 6.3], [1.7, 1.4, .7, .1]), [1.1, 1.2, 1.05, .72], [1.0, 1.15, 1.1, .8]), egg(6.35, -.25, (.85, .85, .55)), tube(sk([3., 4.6, 6.6], [.3, 0, -.45]), [.55, .55, .4], [1.5, 1.45, .85])]
-    for s in (1, -1):
-        out += [tube(sk([-.55, -.1, 1., 2.2, 3.2, 3.9, 4.1], [.35, .75, 1.35, 1.2, .85, .55, .15], s*np.array([2.1, 3.2, 4.0, 3.95, 3.3, 2.5, 2.0])), [.3, .34, .32, .32, .42, .5, .45], [.32, .22, .17, .17, .2, .26, .3]),      # cheek arch
-                tube(sk([3.1, 2.95, 2.75], [2.5, 2.2, 1.85], s*np.array([1.1, 1.65, 1.9])), [.3, .24, .1]), tube(sk([2.75, 2.7], [1.0, 1.6], s*np.array([3.65, 3.45])), [.25, .08]),              # brow spine and its counterpart below
-                egg(-.9, -.3, (.75, .5, .45), s*1.1), egg(-2.45, -.15, (.4, .3, .4), s*.55), gums(M.UPPER, 1, s), gums(M.UPPER, 1, s, 1.35, .74, 1.2)]                                                                                             # bulla, joint for the atlas
-    holes = [egg(3.35, 1.3, (.9, .85, .85), s*1.85) for s in (1, -1)]+[egg(1.8, .9, (1.3, .6, 1.2), s*2.35) for s in (1, -1)]+[tube(sk([6.5, 7.6], [.75, .55]), [.5, .5], [.42, .42]), egg(-2.9, .05, (.7, .42, .4))]
-    return out, dict(holes=holes, blend=.3, step_=.09)
-
-
-def gums(rows, up, s, high=.62, narrow=.94, thick=1.):
-    """The bone that holds a row of teeth."""
-    p = np.array([(x-.12, s*y*narrow, float(M.bite(x))+up*high) for _, x, y, *_ in rows]); return tube(p[::-1], [.32*thick]*len(p), thick*np.interp(p[::-1, 0], (9, 12, 13.2), (.36, .3, .2)))
-
-
-def teeth(rows, up):
-    out = []
-    for name, x, y, l, w, h in rows:
-        z = float(M.bite(x)); r = np.array([l, w, .75*h])*(1.05 if name != 'C' else 1.)
-        for s in (1, -1):
-            if name == 'C':
-                out.append(tube([(x, s*y, z+up*.7), (x+.05, s*y, z+up*.25), (x-.02, s*y, z-up*.42)], [.26, .22, .05], [.19, .17, .04]))
-            else:
-                out.append(ball((x, s*y, z+up*.3), r))
-    return out
-
-
-def upper_teeth():
-    return teeth(M.UPPER, 1), dict(blend=.05, step_=.07)
-
-
-def mandible():
-    """Steep branch, high coronoid process, joint above the row of teeth; strongly bent lower edge."""
-    out = []
-    branch = [(.0, .15), (.55, 1.25), (1.0, 1.5), (1.5, 1.2), (1.75, .2), (2.2, -1.0), (2.1, -2.3), (1.2, -2.7), (.3, -2.0), (-.35, -1.6), (-.4, -1.35), (.2, -1.1), (.05, -.4), (-.2, -.1)]
-    f = np.array([sk(1, 0)-sk(0, 0), sk(0, 1)-sk(0, 0), [0, 0, 0]])/.91
-    for s in (1, -1):
-        lean = f.copy(); lean[2] = [0, s, 0]
-        o = sk(0, 0, 2.35*s)
-        out += [plate(np.array(branch)*.91, .17, lambda u: 0*u[:, 0], lean, o), tube(sk([-.05, .0, .05], [0, 0, 0], s*np.array([1.9, 2.35, 2.9])), [.22, .26, .2]),
-                tube(sk([1.4, 2.8, 4.4, 5.8, 6.5], [-2.0, -2.2, -2.0, -1.65, -1.35], s*np.array([2.25, 2.0, 1.55, 1.0, .3])), [.8, .72, .7, .68, .6], [.27, .32, .36, .4, .4]), gums(M.LOWER, -1, s)]
-    return out+teeth(M.LOWER, -1), dict(blend=.18, step_=.08)
-
-
 LOIN, CHEST, NECK = 6, 14, 7
 SLOPE = 54                                              # degrees between ilium and ground in the standing animal; 59 in the mounted skeleton, whose tail hangs
 # The middle line of the bodies of the vertebrae in the standing animal, from the front of the sacrum to the skull. It lies under the line of joints `poses.SPINE` by about a centimetre: a spinous process
@@ -468,9 +419,9 @@ def built():
     for kind, n in (('fore', 'hand'), ('hind', 'foot')):
         for name, v, q, part, tip in foot(kind):
             both(f'{n}, {name}', (v, q), (n, part, tip))
-    parts, how = skull(); add('skull', (lambda v, q: (A.grown(v+A.HEAD), q))(*solid(parts, **how)), ('head',))
-    parts, how = upper_teeth(); add('upper teeth', (lambda v, q: (A.grown(v+A.HEAD), q))(*solid(parts, **how)), ('head',))
-    parts, how = mandible(); add('mandible', (lambda v, q: (A.grown(v+A.HEAD), q))(*solid(parts, **how)), ('jaw',))
+    import skull as K
+    for name, (v, q), key in (('skull', K.skull(), 'head'), ('upper teeth', K.teeth(1), 'head'), ('mandible', K.jaw(), 'jaw')):
+        add(name, (A.grown(sk(v[:, 0], v[:, 2], v[:, 1])+A.HEAD), q), (key,))
     for k, x in enumerate(TAIL):
         parts, how = caudal(k, x); add(f'Ca{k+1}', solid(parts, **how), ('tail', k))
     return out
@@ -479,7 +430,7 @@ def built():
 @lru_cache(None)
 def bones():
     """`built`, kept in out/ until this file or the size table changes."""
-    key = hashlib.sha256(b''.join(Path(f).read_bytes() for f in (__file__, A.__file__, S.__file__))).hexdigest()[:8]
+    key = hashlib.sha256(b''.join(Path(f).read_bytes() for f in (__file__, HERE/'skull.py', A.__file__, S.__file__))).hexdigest()[:8]
     f = HERE/'out'/f'bones_{key}.npz'
     if not f.exists():
         b = built(); f.parent.mkdir(exist_ok=True)
