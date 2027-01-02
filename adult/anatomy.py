@@ -4,7 +4,8 @@
     python anatomy.py measure POSE [POSE ...]      how far the muscles stand out of the skin of a pose, before and after they give way to it, and what that does to their volume
 
 Attachments: foreleg and shoulder Fisher et al. 2009 (doi 10.1111/j.1469-7580.2009.01156.x), hind leg as in `muscles.py`, after Fisher et al. 2008 (doi 10.1111/j.1469-7580.2008.00987.x), dissections of
-four red pandas; back, neck and belly as in the cat, for want of a dissection. Weights: foreleg Burkholder & Prilutsky 2024 (see muscles.py); all others are estimates that only set the largest thickness.
+four red pandas; back, neck and belly as in the cat, for want of a dissection, and so the tail: the muscles and what each of them does after the experiments of Wada et al. 1994 (PubMed 7696400), six on each side and the
+small ones between neighbouring vertebrae; the places are those of carnivores in general. Weights: foreleg Burkholder & Prilutsky 2024 (see muscles.py); all others are estimates that only set the largest thickness.
 
 A muscle is one strand or several. A strand is a line through places that are fixed to bones, with rings round it. In the standing animal every ring grows until it meets the skin (less the fat), a bone or a
 neighbour, and never beyond what its weight allows: so the muscles lie against each other as they do in a body. In a pose the line runs through the places where the bones have taken them, and the
@@ -126,11 +127,35 @@ TABLE = {
 # Between the ribs: one strand in every gap.
 _ribs = [B.rib_at(k) for k in range(B.CHEST)]
 TABLE['between the ribs'] = (.9*(B.CHEST-1), .3, (0, 1), [[tr(*(a[i]+b[i])/2) for i in (2, 12, 24, 38)] for a, b in zip(_ribs, _ribs[1:])])
+# The tail. On each side lie five long cords round the vertebrae. The two outer ones come from the sacrum with a belly each and send long thin tendons far back, one behind the other; the three others are short bundles from vertebra to
+# vertebra, one over the other like tiles, so that where the tail bends the inner ones grow short and thick and the outer ones long and thin. Two more come from the pelvis and turn and lower the root.
+ROUND = np.array([(0, 1.2), (3, 1.2), (5, 1.), (6, .8), (7, .68), (9, .62), (13, .47), (17, .3)])            # how far from the middle of the tail bones its muscles reach, by the number of the vertebra, cm
+def ca(k, turn, far=.62, x=0.):
+    """A place beside vertebra k of the tail: `turn` degrees from straight above, `far` of the way from its middle to the outside of the muscles."""
+    r = np.interp(k, *ROUND.T)*far; i = int(np.clip(round(k), 0, len(B.TAIL)-1)); return 'tail', i, np.array([x, r*np.sin(np.radians(turn)), r*np.cos(np.radians(turn))])
+
+
+def cords():
+    out = {}; size = lambda k: np.interp(k, *ROUND.T)**2
+    for name, turn, grams, start in (('outer lifter of the tail', 52, 7.5, [tr(14.5, 1.0, 25.6), tr(11, .9, 24.9)]), ('outer lowerer of the tail', 128, 6.5, [tr(11.5, .8, 22.9)])):
+        ends = 6, 9, 12, 15, 17; much = np.array([size(k-3) for k in ends])*[6+k for k in ends]
+        for i, (k, m) in enumerate(zip(ends, much/much.sum())):         # the one that reaches farthest lies outermost, its belly ends some vertebrae before its tendon does
+            out[f'{name}, to vertebra {k+1}'] = grams*m, .8, (0, [.9, .8, .72, .66, .62][i]), [[*start, *(ca(j, turn+(i-2)*7*(1 if turn < 90 else -1), .5+.09*i) for j in range(1, k+1, 2)), ca(k, turn, .6)]]
+    for name, turn, grams, first in (('inner lifter of the tail', 17, 4, [tr(12.5, .35, 25.3), tr(9.8, .35, 24.4)]), ('inner lowerer of the tail', 163, 2.5, [tr(10.5, .3, 22.7)]), ('between the vertebrae of the tail', 91, 3, [])):
+        runs = [(a, min(a+4, 17)) for a in range(0, 15, 2)]; much = np.array([size((a+c)/2)*(c-a) for a, c in runs])
+        for i, ((a, c), m) in enumerate(zip(runs, much/much.sum())):
+            out[f'{name} {i+1}'] = grams*m, .9, (0, 1), [[*(first if a == 0 else []), *(ca(j, turn, .6) for j in range(a, c+1))]]
+    out['coccygeus'] = 3, .35, (0, 1), [[pe(-.9, -1.5, .5), ca(2, 100, .6)], [pe(-1.0, -1.45, .2), ca(4, 105, .6)]]
+    out['iliocaudalis'] = 3, .3, (0, .9), [[pe(1.2, -1.9, 1.2), pe(-1., -2.3, .9), ca(5, 140, .6)], [pe(.6, -1.9, .2), pe(-1.6, -2.4, .3), ca(6, 150, .6)]]
+    return out
+
+
+CORDS = cords(); TABLE |= CORDS
 BELLY = 'rectus abdominis', 'oblique of the belly'     # the wall of the belly: it goes with what it holds
 WALL = 'between the ribs', 'oblique of the belly'      # these reach from one strand to the next, however far that is
 
 # Broad muscles are sheets: between two of their strands lie this many more, on the straight way from one to the other.
-SHEETS = {'trapezius, neck': 4, 'trapezius, chest': 4, 'rhomboideus': 4, 'serratus ventralis': 4, 'latissimus': 6, 'pectoralis superficialis': 3, 'pectoralis profundus': 4, 'subscapularis': 2, 'infraspinatus': 1, 'brachiocephalicus': 2,
+SHEETS = {'coccygeus': 2, 'iliocaudalis': 2, 'trapezius, neck': 4, 'trapezius, chest': 4, 'rhomboideus': 4, 'serratus ventralis': 4, 'latissimus': 6, 'pectoralis superficialis': 3, 'pectoralis profundus': 4, 'subscapularis': 2, 'infraspinatus': 1, 'brachiocephalicus': 2,
           'oblique of the belly': 7, 'biceps femoris': 3, 'semimembranosus': 1, 'adductors': 2, 'gracilis': 3, 'sartorius': 3, 'masseter': 3, 'temporalis': 2}
 
 
@@ -145,7 +170,7 @@ class Muscles:
         for name, (grams, flat, belly, strands) in TABLE.items():
             for i, places in enumerate(strands):
                 for side, n in SIDES:
-                    self.names.append((name, i, n)); self.at.append([(p, x*[1, side, 1.]) for p, x in places]); self.cap.append((grams/len(strands), flat, belly))
+                    self.names.append((name, i, n)); self.at.append([(x[0], x[-1]*[1, side, 1.], *x[1:-1]) for x in places]); self.cap.append((grams/len(strands), flat, belly))
         self.pairs = []                                  # (one strand, the next, how far between them)
         for name, more in SHEETS.items():
             for _, n in SIDES:
@@ -157,7 +182,7 @@ class Muscles:
             self.cap.append(self.cap[a])
         many = {name: sum(x[0] == name for x in self.names)/2 for name in TABLE}
         self.cap = [(TABLE[x[0]][0]/many[x[0]], *c[1:]) for x, c in zip(self.names, self.cap)]
-        self.trunk = np.array([x for places in self.at for p, x in places if p == 'trunk'])
+        self.trunk = np.array([x[1] for places in self.at for x in places if x[0] == 'trunk']); self.back = [np.vstack([np.c_[f[:, :3].T, -f[:, :3].T@f[:, 3]], [0, 0, 0, 1]]) for f in skeleton.tail(P.standing())]
         rest = P.standing(); self.first, self.share = None, []; line, out, T = self.lines(rest); self.sole = [np.array([[f/max(w, 1e-9) if w else f for f, w in zip(row, ws)] for row, ws in zip(x, y)]) for x, y in zip(T, self.share)]; u, _ = self.axes(line, out); self.first = u, np.gradient(line, axis=1)
         self.long = np.linalg.norm(np.diff(line, axis=1), axis=2).sum(1)
         key_ = hashlib.sha256(Path(__file__).read_bytes()+Path(B.__file__).read_bytes()+skin[0].astype('f4').tobytes()).hexdigest()[:8]; kept = Path(__file__).resolve().parent/'out'/f'anatomy_{key_}.npz'
@@ -183,13 +208,15 @@ class Muscles:
 
     def lines(self, b, jaw=0.):
         """Middle lines (strands, stations, 3), the way outwards at every station and, in the standing animal, the turns of the bones there."""
-        m = self.s.frames(b, jaw); col = B.column_frames(b, self.trunk); i = 0; L, O, T = [], [], []
+        m = self.s.frames(b, jaw); tail = [f@g for f, g in zip(self.s.tail(b), self.back)]; col = B.column_frames(b, self.trunk); i = 0; L, O, T = [], [], []
         middle = B.column_frames(b, np.stack([np.linspace(4, 46, 40), np.zeros(40), np.interp(np.linspace(4, 46, 40), (4, 12, 24, 34, 40, 46), (21.5, 21, 21, 20.5, 20.3, 20.5))], 1)); mid = np.array([f[:, 3]+f[:, :3]@np.array([x, 0, z]) for f, x, z in zip(middle, np.linspace(4, 46, 40), np.interp(np.linspace(4, 46, 40), (4, 12, 24, 34, 40, 46), (21.5, 21, 21, 20.5, 20.3, 20.5)))])
         for (name, _, n), places in zip(self.names, self.at):
             p, w, g = [], [], []
-            for part, x in places:
+            for part, x, *k in places:
                 if part == 'trunk':
                     f = col[i]; i += 1
+                elif part == 'tail':                        # how the vertebra has turned since the animal stood
+                    f = tail[k[0]]; x = np.linalg.solve(self.back[k[0]], [*x, 1])[:3]
                 else:
                     f = m[key(part, n)]
                 p.append(B.put(f, x[None])[0]); w.append(part); g.append(f[:, :3])
@@ -208,6 +235,8 @@ class Muscles:
                 o = B.unit(line-B.put(m['head',], he(.5, .8, 0)[1][None]))
             else:
                 d, near_ = cKDTree(mid).query(line); o = B.unit(line-mid[near_])
+            if w.count('tail') >= len(w)/2:
+                c = np.array([f[:, 3] for f in self.s.tail(b)]); c = np.vstack([c[:1]+(c[:1]-c[1:2])*6, c]); c = muscles.path(c, 200); o = B.unit(line-c[cKDTree(c).query(line)[1]])
             O.append(o)
         L = np.array(L)
         if self.first is not None:
@@ -272,7 +301,7 @@ class Muscles:
             d, k = tl.query(p, k=24); mine = own[k] == i[:, 0][:, None]; e = d/weigh[k]
             ok &= np.where(mine, e, 9e9).min(1) <= np.where(mine, 9e9, e).min(1)*1.02
             best[tuple(i[ok].T)] = (cap[going]*t)[ok]; going[tuple(i[~ok].T)] = False
-        best = np.maximum(best, np.minimum(cap, .07)); knee = [any(p == 'patella' for p, _ in x) for x in self.at]+[False]*len(self.pairs); best[knee] = np.maximum(best[knee], .15)      # the strong tendon that carries the kneecap; the skin is too tight there still
+        best = np.maximum(best, np.minimum(cap, .07)); knee = [any(p[0] == 'patella' for p in x) for x in self.at]+[False]*len(self.pairs); best[knee] = np.maximum(best[knee], .15)      # the strong tendon that carries the kneecap; the skin is too tight there still
         for _ in range(3):                              # without steps from one ring to the next
             best = (best+(np.roll(best, 1, 2)+np.roll(best, -1, 2))/2)/2; best[:, 1:-1] = (best[:, 2:]+2*best[:, 1:-1]+best[:, :-2])/4
         return best

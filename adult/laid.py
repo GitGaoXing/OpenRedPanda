@@ -26,7 +26,7 @@ WEB = (('ulna', 5, {'triceps, long head': (9, 13, 17), 'triceps, outer head': (9
 ALONG = .2, .4, .6, .8
 # Muscles of neck and trunk are pressed flat where the body curls up, they do not stand out in lumps: what is more than GIVE cm outside counts for at most twice that.
 SOFT, GIVE = ('splenius', 'semispinalis', 'longissimus', 'longissimus of the neck', 'iliocostalis', 'multifidus', 'scalenus', 'longus colli', 'sternomastoid', 'sternohyoid', 'brachiocephalicus', 'omotransversarius', 'trapezius, neck', 'trapezius, chest',
-              'rhomboideus', 'serratus ventralis', 'latissimus', 'pectoralis superficialis', 'pectoralis profundus', 'rectus abdominis', 'oblique of the belly', 'iliopsoas'), .25
+              'rhomboideus', 'serratus ventralis', 'latissimus', 'pectoralis superficialis', 'pectoralis profundus', 'rectus abdominis', 'oblique of the belly', 'iliopsoas', *anatomy.CORDS), .25
 ARMPIT = (33., 2., 14.5), 5.2                           # middle and radius, at rest, of the skin of the armpit: it hangs in its own way too, or it is pressed into creases as the arm goes up
 POINT, NEAR = (30.2, 4.5, 11.5), .8                    # but not the point of the elbow
 THROAT = 41., 20.                                       # in front of and below this, at rest, the skin of the throat hangs in its own way: it folds under the jaw
@@ -77,7 +77,7 @@ class Laid:
         # Which limb a piece of flesh belongs to, and which ones a piece of skin may come to lie on when it slides: the flank over the knee, but never the belly over a hand.
         fore, hind = ('scapula', 'humerus', 'ulna', 'radius', 'hand', 'blade', 'arm'), ('femur', 'patella', 'tibia', 'fibula', 'foot', 'thigh', 'shin')
         limb = lambda x, side: next((2*j+1+(side == 'R') for j, k in enumerate((fore, hind)) if x.startswith(k)), 0)
-        of = [max((limb(a, n[2]) for a, _ in x), default=0) for n, x in zip(self.m.names, self.m.at)]; of += [of[a] for a, *_ in self.m.pairs]
+        of = [max((limb(a, n[2]) for a, *_ in x), default=0) for n, x in zip(self.m.names, self.m.at)]; of += [of[a] for a, *_ in self.m.pairs]
         self.whose = np.array([limb(k, k[-1]) for k, i in zip(self.names, self.pick) for _ in i]+[of[strand(j)] for j in self.ring])
         z = np.concatenate([laid[k][0][i] for k, i in zip(self.names, self.pick)]+[x[self.ring]])[:, 2]; low = np.where(self.whose < 3, P.FORE[2][2]+2.5, P.HIND[1][2]-1.5)
         self.whose = np.where((self.whose > 0) & (z < low), self.whose+4, self.whose)          # 5 to 8: elbow and forearm, shank; they are covered by nothing but the skin of their own leg

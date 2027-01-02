@@ -28,6 +28,7 @@ KINDS = 'foreL', 'foreR', 'hindL', 'hindR'
 NAPE = 27., 46., 1.                                     # the skin over the neck of the standing animal, from its shoulders to the back of the head; when it lies curled up this rises by so many cm above the straight line between the two ends
 GROUND = .5                                              # how high the skin of a seated animal lies above the ground, on its pressed fur
 BENT = 10, 22                                           # degrees between pelvis and root of the tail: from where on, and from where on fully, the root goes with the tail whole
+CORD = 2.5, 6.                                          # from there to there along the tail its bare skin goes over from the rump into a cord of its own thickness
 TAILFUR = 2.3                                           # length of its fur, as in shape.py
 TAILS = 18                                              # frames along the tail
 BLUR = dict(fore=((17.6, 9.6, 2.6), (6, 5, 2.6)), hind=((19.5, 10.4, 4.0), (7, 6, 3)))        # as in poses.py: heights at which one bone hands over to the next, and over what length
@@ -333,7 +334,7 @@ class Flesh:
             self.over[k] = i, near, self.height(v[i], n[i], m, near), step((y[i]+.5)/1.5)*self.free[i]*step((v[i, 2]-1.5)/2.5)*np.maximum(step((y[i]-self.k.within)/1.6), step((10.5-v[i, 2])/1.5))
         body = self.w[:, 28:28+TAILS].sum(1)+self.w[:, :7].sum(1)
         self.root = step((6.5-v[:, 0])/5)*step(body/.5), cKDTree(rig.rest.tail_line).query(v, workers=8)[1]
-        self.under = None
+        self.under, self.cord = None, None
         if not self.lean:
             low = Under(); T = matrices(rig.rest, rig.rest).astype('f'); reads = read(low.flesh.v, low.flesh.n, v, n); skin = reads@low.flesh.shape(rig.rest, T)[0]
             near = cKDTree(v).query(v, k=CARRIED[0], distance_upper_bound=CARRIED[1], workers=8)[1]; near = np.where(near < len(v), near, np.arange(len(v))[:, None])
@@ -424,7 +425,7 @@ class Flesh:
             if sits:
                 new = self.shanked(self.bridged(new, 'hock', GIRTH[6]*sits*(1-lying)), b, sits*(1-lying))
             new = self.capped(self.parted(self.kneed(self.sagged(self.unfolded(self.webbed(self.elbowed(new, b), b), b), b), b), b), b); new = self.snug(self.knuckled(self.heeled(self.pointed(self.filmed(new, b), b), b), b), b); new[:, 2] = np.maximum(new[:, 2], .02)
-            return (new+(pressed-new)*lying if lying else new), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
+            return self.corded(new+(pressed-new)*lying if lying else new, b, turn), turn        # curled up asleep the legs are pressed between trunk and tail, and have no room for their full thickness
         G = blend(self.led, T, digits.bones(b))
         rest = self.v+self.flank*b.squeezed if getattr(b, 'squeezed', 0.) else self.v
         p = np.einsum('ijk,ik->ij', G[:, :, :3], rest)+G[:, :, 3]
@@ -888,12 +889,21 @@ class Flesh:
         whole = np.einsum('ijk,ik->ij', M[:, :, :3], self.v)+M[:, :, 3]
         return new+(whole-new)*self.root[0][:, None]
 
-    @staticmethod
-    def tube(b, first=0., wider=2.1):
+    def tube(self, b, first=0., wider=2.1):
         """Points along the tail from `first` on and how thick its skin is there; by `wider` it widens into the rump."""
         s = np.arange(first, b.way[-1]-4.5, .6)
         line = np.stack([np.interp(s, b.way, b.tail_line[:, k]) for k in range(3)], 1)
-        return line, np.interp(s, P.A.TAIL[:, 0], P.A.TAIL[:, 1])-TAILFUR+wider*np.exp(-(s/9)**2)
+        fur = S.tail_fur(s) if self.lean else TAILFUR
+        return line, np.interp(s, P.A.TAIL[:, 0], P.A.TAIL[:, 1])-fur+wider*np.exp(-(s/9)**2)
+
+    def corded(self, new, b, turn):
+        """The bare tail keeps its thickness. It is a thin cord: evening out the skin between its many bones, as all of the body has it, would shrink it to a thread wherever it bends."""
+        if self.cord is None:
+            rest = P.standing(); s = np.arange(0, rest.way[-1], .05); line = np.stack([np.interp(s, rest.way, rest.tail_line[:, k]) for k in range(3)], 1); v = self.v.astype(float); k = cKDTree(line).query(v, workers=8)[1]
+            on = step((s[k]-CORD[0])/(CORD[1]-CORD[0]))*step(self.w[:, 28:28+TAILS].sum(1)/.6); i = np.flatnonzero(on > .01); ahead = unit(np.gradient(line, axis=0))[k[i]]; off = v[i]-line[k[i]]; self.cord = i, s[k[i]], on[i], off, np.einsum('ij,ij->i', off, ahead)
+        i, s, on, off, along = self.cord; at = lambda s: np.stack([np.interp(s, b.way, b.tail_line[:, k]) for k in range(3)], 1)
+        ahead = unit(at(s+.6)-at(s-.6)); e = np.einsum('ijk,ik->ij', turn[i], off); e -= np.einsum('ij,ij->i', e, ahead)[:, None]*ahead; thick = np.sqrt(np.maximum((off**2).sum(1)-along**2, 0))
+        new[i] += on[:, None]*(at(s)+unit(e)*thick[:, None]+ahead*along[:, None]-new[i]); return new
 
     def drooping(self, new, b, T):
         """The rump of an animal that stands upright, with the tail bent down from it."""

@@ -233,7 +233,7 @@ def smax(a, b, k):
 
 class Smooth:
     """A distance function on a grid, evened out over `wide` centimetres. Sharp valleys come from joining parts and from going far inwards from the edge of the coat; skin has none."""
-    def __init__(self, f, lo, step, d=None, hi=None, wide=0., part=200000, more=None, after=None):
+    def __init__(self, f, lo, step, d=None, hi=None, wide=0., part=200000, more=None, after=None, thin=None):
         self.lo, self.step, self.d = np.asarray(lo, float), float(step), d
         if d is not None:
             return
@@ -251,6 +251,8 @@ class Smooth:
             at = np.linalg.norm((g*[1, 0, 1]+np.abs(g)*[0, 1, 0]-[15.8, 5., 13.3])/[1, 1.6, 1], axis=1).reshape(n)
             at = np.clip((4.4-at)/2.8, 0, 1)
             out = out+(gaussian_filter(np.clip(out, -4, 4), 1.1/step, mode='nearest')-.12-out)*.75*at*at*(3-2*at)          # above the knee thigh and flank run into each other
+        if thin is not None:                             # what is thinner than `wide` would be lost in it: it is added at the end
+            out = smin(out, thin(g).reshape(n), .6)
         self.d = spline_filter(out, 3, mode='nearest')
 
     def __call__(self, p):
@@ -454,12 +456,29 @@ def drawn():
     """The tables of the drawing of the skin, read as they stand there: importing skin.py would need the fonts of the sheets."""
     out = {}
     for a in ast.parse((DRAWINGS/'skin.py').read_text(encoding='utf-8')).body:
-        if isinstance(a, ast.Assign) and getattr(a.targets[0], 'id', '') in ('TRUNK', 'FORE', 'HIND'):
+        if isinstance(a, ast.Assign) and getattr(a.targets[0], 'id', '') in ('TRUNK', 'FORE', 'HIND', 'TAIL'):
             out[a.targets[0].id] = np.array(ast.literal_eval(a.value.args[0]), float)
-    return out['TRUNK'][:, [0, 1, 3, 2]], out['FORE'], out['HIND']            # place, then the two opposite sides, then the flanks
+    return out['TRUNK'][:, [0, 1, 3, 2]], out['FORE'], out['HIND'], out['TAIL']            # place, then the two opposite sides, then the flanks
 
 
-D_TRUNK, D_FORE, D_HIND = drawn()
+D_TRUNK, D_FORE, D_HIND, D_TAIL = drawn()
+
+
+def tail_fur(s):
+    """Depth of the fur of the tail down to its bare skin, `s` cm along it: what lies below is the thin cord of bones, muscles and tendons. Behind the last bone there is hair only."""
+    return PchipInterpolator(*D_TAIL.T)(np.clip(s, 0, D_TAIL[-1, 0]))+2.5*np.clip((s-A.TAILBONES+.2)/1.5, 0, 1)
+
+
+ALONG_TAIL = A.axis()                                   # way along it, and its points in the standing animal
+TAILEND = A.TAILBONES+.3                                # where its bare skin ends
+
+
+def cord(p):
+    """Distance to the bare skin of the tail alone."""
+    s = np.linspace(0, TAILEND-.4, 240); line = np.stack([np.interp(s, ALONG_TAIL[0], ALONG_TAIL[1][:, k]) for k in range(3)], 1)
+    thick = np.maximum(PchipInterpolator(*A.TAIL.T)(s)-PchipInterpolator(*D_TAIL.T)(s), .4); out = np.full(len(p), 9.); i = np.flatnonzero(p[:, 0] < 8)
+    far, k = cKDTree(line).query(p[i]); way = np.gradient(line, axis=0); way /= np.linalg.norm(way, axis=1)[:, None]; t = np.einsum('ij,ij->i', p[i]-line[k], way[k]); inner = (k > 0) & (k < len(line)-1)
+    out[i] = np.where(inner, np.sqrt(np.maximum(far**2-t**2, 0)), far)-np.interp(s[k]+t*inner, s, thick); return out
 
 
 def share(t, a, b, c):
@@ -480,7 +499,7 @@ NAPE = np.array([(-2., 0, 0, 0, 0, 0, 0), (-.5, .2, .3, .1, 0, 0, 0), (1, .7, 1.
 
 class Skin:
     """Distance to the surface of the body, in the animal's own measure. Without `lean` it is the base of the fur one sees: all fur is laid out on it, and all furred pictures, exports and pages show it.
-    With `lean` it is the bare skin, as deep below the long fur of trunk and legs as the drawing of the skin says; paws, tail and face are the same in both; behind the ears and on the nape it lies on skull and muscles (NAPE)."""
+    With `lean` it is the bare skin, as deep below the long fur of trunk, legs and tail as the drawing of the skin says; paws and face are the same in both; behind the ears and on the nape it lies on skull and muscles (NAPE)."""
     TRUNK, TAIL, LEG, FOOT, CROWN, CHEEK, MUZZLE = 2.0, 2.3, 1.9, .42, 1.0, 1.5, .17
 
     def __init__(self, lean=False):
@@ -511,7 +530,7 @@ class Skin:
             return plain(p)*w+soft(p)*(1-w)
         self.muzzle = Smooth(muzzle, soft.lo, .08, hi=back([15.4, 4.6, -1.5]), wide=.05)
         self.even = Smooth(plain, (-38, -2.8, -1.2), .4, hi=(60, 11.6, 31), wide=.55,
-                           more=(1.5, lambda p: step((9.-np.abs(p[:, 0]-8.))/5)*step((p[:, 1]-3.)/2)*step((p[:, 2]-6.5)/3)*step((22-p[:, 2])/4)), after=self.fleshed)          # the thigh is one round form
+                           more=(1.5, lambda p: step((9.-np.abs(p[:, 0]-8.))/5)*step((p[:, 1]-3.)/2)*step((p[:, 2]-6.5)/3)*step((22-p[:, 2])/4)), after=self.fleshed, thin=cord if self.lean else None)          # the thigh is one round form
         c = back(self.ear.c)
         self.ears = Smooth(lambda p: self.eared(own(p), self(p, False)/SIZE)*SIZE, c-[6.4 if self.lean else 4.4, 4.6, 6.8], .1, hi=c+[4.4, 4.0, 4.6], wide=.15)
 
@@ -539,11 +558,11 @@ class Skin:
 
     def body_fur(self, x, n):
         """Depth of the fur there. Down to the bare skin of the trunk it is that of the drawing of the skin (docs/turnaround/skin.py): back, flank and belly each have
-        their own. The tail has only the fur one sees: how thin it is below that is an estimate, and it stays as it was approved."""
+        their own, and the tail is a thin cord (see skin.py; the muscles of anatomy.py fill it)."""
         if not self.lean:
             return self.seen_fur(x)
         t = PchipInterpolator(D_TRUNK[:, 0], D_TRUNK[:, 1:])(np.clip(x, -1., 44.6))
-        tail = self.seen_fur(x)
+        tail = tail_fur(np.interp(-x, -ALONG_TAIL[1][:, 0], ALONG_TAIL[0]))
         more = PchipInterpolator(ROOT[:, 0], ROOT[:, 1:])(np.clip(x, *ROOT[[0, -1], 0]))
         return tail+(share(t, n[:, 2], -n[:, 2], n[:, 1])-tail)*step((x+1.)/8)+share(more, n[:, 2], -n[:, 2], n[:, 1])
 
