@@ -7,7 +7,9 @@ OLD is the commit that counts as right, origin/main if none is named. POSE and V
 --cpu renders on the processor (slow, 5 to 12 GB of memory). Run nothing else that renders beside it.
 
 The old pictures are never taken from a folder of stills: they are drawn anew from the commit and kept under its number. OLD is drawn twice, the second time with other random hairs, and what differs
-between those two is no fault. Places are matched by where they lie on the skin and not in the picture, so that a leg that moved is not taken for one that changed its colour.
+between those two is no fault. Places are matched by where they lie on the skin, so that a leg that moved is not taken for one that changed its colour, and also by where they lie in the picture:
+what looks as before at either of the two has not changed. A change of form lays the net of the skin anew, and then the skin alone finds the neighbour instead of the place itself, at the edge of a marking above all.
+After a change of form a few small false reports remain (three for #37, which the eye does not see).
 Blind to what is smaller than about half a centimetre, and to every side and pose that no view shows.
 """
 import hashlib
@@ -134,6 +136,9 @@ def compared(a, b):
     gap, j = cKDTree(a.key[a.on]).query(b.key[b.on], workers=4)
     part[b.on] = a.part[a.on][j]
     off = np.zeros(b.on.shape); off[b.on] = np.linalg.norm(b.smooth[b.on]-a.smooth[a.on][j], axis=1)*(gap < .6)
+    here = a.on & b.on if a.on.shape == b.on.shape else None                        # the same pixel in both pictures
+    if here is not None:
+        off[here] = np.minimum(off[here], np.linalg.norm(b.smooth[here]-a.smooth[here], axis=1))
     out = distance_transform_edt(~a.on)/px-distance_transform_edt(a.on)/px           # how far outside the old outline
     edge = b.on & (distance_transform_edt(b.on) < 1.5)
     edge[[0, -1]] = edge[:, [0, -1]] = False
@@ -144,8 +149,12 @@ def compared(a, b):
         if min(was.sum(), now.sum()) < 4*px*px:         # a sliver
             continue
         e = out[edge & now]
-        parts[str(name)] = dict(colour=np.linalg.norm(b.colour[now].mean(0)-a.colour[was].mean(0)), outline=e.mean() if len(e) > 1.5*px else 0., texture=100*(np.sqrt(b.grain[now].mean()/a.grain[was].mean())-1),
-                                way=b.colour[now].mean(0)-a.colour[was].mean(0))
+        ways = [b.colour[now].mean(0)-a.colour[was].mean(0)]
+        if here is not None and (was & here).sum() >= 4*px*px:
+            ways.append(b.colour[was & here].mean(0)-a.colour[was & here].mean(0))
+        way = min(ways, key=np.linalg.norm)
+        parts[str(name)] = dict(colour=np.linalg.norm(way), outline=e.mean() if len(e) > 1.5*px else 0., texture=100*(np.sqrt(b.grain[now].mean()/a.grain[was].mean())-1),
+                                way=way)
     spot, n = label(off > STEP)
     clumps = []
     for k in range(1, n+1):
