@@ -88,6 +88,16 @@ All commands run in `adult/`. Results go to `adult/out/`, which is not part of t
 
 Rendering takes 10-20 GB of memory: run one at a time.
 
+### Did a change spoil something else?
+
+```sh
+.venv/bin/python -W ignore compare.py                                       # the files as they are now against origin/main
+.venv/bin/python -W ignore compare.py 519e16f walk=walk_side@0.9:42,8       # against another commit, and with one more view
+```
+
+It draws both versions of the furred animal from the same cameras (standing, threat, sitting up after sleep, and the face) and marks every part whose colour, outline or texture changed: see `out/compare/report.png`.
+It never fails, and it cannot tell a change that was meant from one that was not. Without a graphics chip add `--cpu`: about 2 minutes for each of up to 12 pictures, and 10 minutes more when the skin has to be built first. The pictures of the old version are kept for the next time.
+
 ### Page for checking joints
 
 A white model with a checkerboard on its bare skin, and a slider for every way in which a joint can turn (105 of them). The page runs `rig.py` itself in the browser, so any mix of joints gets the skin of the films, about a second after the slider stops.
